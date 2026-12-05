@@ -100,6 +100,12 @@ def test_no_update_or_delete_in_events_code():
         assert not re.search(r"\b(UPDATE|DELETE)\b", text), path
 
 
+def test_creates_missing_db_directory(tmp_path):
+    path = tmp_path / "nowy" / "katalog" / "g.db"
+    EventStore(path, "gmina").close()
+    assert path.is_file()
+
+
 def test_wal_mode(tmp_path):
     store = EventStore(tmp_path / "events.db", "gmina")
     assert store._db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"

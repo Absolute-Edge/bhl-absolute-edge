@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from golab.events.backup import auto_backup
 from golab.events.store import EventStore
 from golab.profiles import filter_for_export
-from golab.schemas import Bundle, FacilityProfile, Source
+from golab.schemas import Bundle, FacilityProfile, Source, event_id
 from golab.sync.crypto import NodeKeys, PublicKeys
 
 __all__ = [
@@ -172,6 +172,10 @@ def import_bundle(
             raise BundleError(
                 f"Pakiet {path.name} zawiera zdarzenie {e.id} z węzła {e.node}, a nadawca to {bundle.from_node}"
             )
+        # Id liczymy od nowa: inaczej podrobione id przeszłoby bez podpisu, a kolizja z istniejącym
+        # zdarzeniem zostałaby po cichu uznana za duplikat.
+        if e.id != event_id(e.node, e.type, e.subject, e.value, e.source):
+            raise BundleError(f"Pakiet {path.name} zawiera zdarzenie {e.id}, którego id nie zgadza się z treścią")
 
     auto_backup(store, f"import_{bundle.from_node}")
     added = sum(store.append(e) for e in bundle.events)
