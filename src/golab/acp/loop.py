@@ -254,8 +254,12 @@ def run_turn(
             last.append(_without_sources(fixed))
         return last[-1]
 
+    if cancelled.is_set():
+        return TurnResult("", "cancelled", results)
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
     answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
+    if cancelled.is_set():
+        return TurnResult("", "cancelled", results)
     box.response(session, answer.text, answer.verified, answer.problems)
     reply_text = last[-1].strip()
     return TurnResult(answer.text, "end_turn", results, answer.verified, reply_text, _history_entry(text, called, reply_text, answer.verified))
