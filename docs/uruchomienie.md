@@ -65,7 +65,7 @@ Test: wyłącz Wi-Fi i wykonaj kroki 4 i 7.
 uv run golab doctor
 ```
 
-Sprawdza po kolei: wersję Pythona, zależności, zapis do `var/`, profile w `config/profiles/`, pliki danych demo, klucze w `var/keys/` (tylko informacyjnie), czy Ollama odpowiada i czy jest pobrany model z `GOLAB_MODEL`. Każdy problem ma ❌ i linię `→` z poprawką. Kod wyjścia 0 oznacza, że wszystko jest gotowe. Bez Ollamy dostajesz ❌, bo agent w Air jej potrzebuje, ale plan B z kroku 8 działa i bez niej.
+Sprawdza po kolei: wersję Pythona, zależności, zapis do `var/`, profile w `config/profiles/`, pliki danych demo, klucze w `var/keys/` (brak kluczy to ❌, bo od #78 węzeł bez kluczy odrzuca pakiety), czy Ollama odpowiada i czy jest pobrany model z `GOLAB_MODEL`. Każdy problem ma ❌ i linię `→` z poprawką. Kod wyjścia 0 oznacza, że wszystko jest gotowe. Bez Ollamy dostajesz ❌, bo agent w Air jej potrzebuje, ale plan B z kroku 8 działa i bez niej.
 
 ## 5. Dane demo i klucze
 
@@ -84,7 +84,7 @@ uv run golab trust --node gmina --pub var/keys/gmina.pub
 uv run golab trust --node stacja-orlik --pub var/keys/stacja-orlik.pub
 ```
 
-`golab keys` zapisuje klucz tajny `var/keys/<węzeł>.key` i publiczny `var/keys/<węzeł>.pub`. `golab trust` dopisuje cudzy klucz publiczny do `var/keys/trusted.json`. W demo oba węzły są na jednym komputerze i dzielą `var/keys/`. W terenie każdy węzeł ma swój katalog, a plik `.pub` przenosi się na pendrivie. Węzeł z kluczami przyjmuje tylko podpisane pakiety, a węzeł bez kluczy tylko niepodpisane. Plików `.key` nie wysyłaj nikomu (`var/` jest w `.gitignore`).
+`golab keys` zapisuje klucz tajny `var/keys/<węzeł>.key` i publiczny `var/keys/<węzeł>.pub`. `golab trust` dopisuje cudzy klucz publiczny do `var/keys/trusted.json`. W demo oba węzły są na jednym komputerze i dzielą `var/keys/`. W terenie każdy węzeł ma swój katalog, a plik `.pub` przenosi się na pendrivie. Węzeł z kluczami przyjmuje tylko podpisane pakiety. Węzeł bez kluczy odrzuca każdy pakiet: `golab export` i `golab import` (także w Air) kończą się błędem „pakiety bez podpisu są wyłączone” (#78). Tylko do testów i szybkiej próby można to wyłączyć: `export GOLAB_ALLOW_UNSIGNED=1` (PowerShell: `$env:GOLAB_ALLOW_UNSIGNED = "1"`) przed uruchomieniem Air i CLI; wtedy CLI pisze NIEPODPISANY. Plików `.key` nie wysyłaj nikomu (`var/` jest w `.gitignore`).
 
 ## 6. Konfiguracja Air (`acp.json`)
 
@@ -154,7 +154,8 @@ Zacznij od `uv run golab doctor`.
 | Windows: Air zgłasza błąd JSON (np. „invalid escape”) | pojedyncze `\` w ścieżkach | Wygeneruj plik komendą PowerShell z kroku 6. Każdy `\` w `acp.json` musi być zapisany jako `\\`. |
 | Windows: nie ma `golab.exe` | `uv sync` nie przeszedł albo ścieżka wskazuje `.venv/bin/golab` | `uv sync` w katalogu repo. W `acp.json` ma być `.venv\\Scripts\\golab.exe`. |
 | „Nie ma pliku data/…” albo „Brak pakietów dla węzła gmina w var/inbox ani var/outbox” | projekt w Air otwarty w innym katalogu niż repo albo pakiet nie trafił do `var/inbox/` | Otwórz w Air katalog repo. Przenieś plik `.golab` z `var/outbox/` do `var/inbox/`. |
-| „Brak klucza węzła gmina w var/keys/trusted.json” albo import odrzuca podpis | klucze ma tylko jeden węzeł | `scripts/reset_demo.sh --keys` albo `golab trust` z kroku 5. Oba węzły z kluczami albo oba bez. |
+| „Węzeł … nie ma kluczy w var/keys/, a pakiety bez podpisu są wyłączone” | brak kluczy węzła (od #78 to błąd, nie tryb bez podpisu) | `scripts/reset_demo.sh --keys` albo `golab keys` i `golab trust` z kroku 5. Tylko na próbę: `GOLAB_ALLOW_UNSIGNED=1`. |
+| „Brak klucza węzła gmina w var/keys/trusted.json” albo import odrzuca podpis | klucze ma tylko jeden węzeł albo brak wzajemnego zaufania | `scripts/reset_demo.sh --keys` albo `golab trust` z kroku 5. Oba węzły muszą mieć klucze i ufać sobie nawzajem. |
 | Odpowiedź trwa ponad minutę | model liczy na CPU | Zamknij inne programy. Pierwsze pytanie ładuje model. Czasy na CPU: `docs/modele.md`, „Pomiar na CPU”. |
 | `uv` albo `ollama` nieznane po instalacji | stary PATH w terminalu | Otwórz nowy terminal. |
 | `scripts/reset_demo.sh` nie działa na Windowsie | PowerShell nie uruchamia skryptów bash | Uruchom go w Git Bash. |
