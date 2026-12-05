@@ -32,7 +32,7 @@ Jeśli masz już `~/.jetbrains/acp.json` z innymi agentami, nie nadpisuj go. Dop
 
 1. Zrestartuj IDE (Air wczytuje `acp.json` przy starcie).
 2. W czacie wybierz agenta „GołąbAI – Gmina” albo „GołąbAI – Stacja Orlik”.
-3. Napisz cokolwiek. Na tym etapie agent odpowiada echem: `GołąbAI [gmina]: <twoja wiadomość>`.
+3. Zadaj pytanie, np. gminie: `Które agregaty skończą się najszybciej?`. Agent sam wczytuje Excel swojego węzła, woła narzędzia i odpowiada z cytatami `[ev:…]`. Wymaga działającej Ollamy z modelem `qwen3.5:4b` (`GOLAB_MODEL`). Pełny scenariusz: `docs/demo.md`.
 
 Test offline: wyłącz Wi-Fi i powtórz krok 3.
 
