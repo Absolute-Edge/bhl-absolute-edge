@@ -23,6 +23,8 @@ AUTHOR = "ingest_source"
 
 # Arkusze, których nie czytamy nigdy (dane klientów zostają w placówce).
 SKIPPED_SHEETS = {"klienci"}
+# Zdjęcia zeszytu agregatu czyta model wizyjny (`ingest/photo.py`).
+PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 STATION_HEADER = ("pole", "wartosc")
 GENERATOR_TEXT = ("id", "obiekt", "node")
@@ -223,9 +225,20 @@ def ingest_generators_excel(store, path: str | Path) -> list[Event]:
     return _parse(store, path, only=_parse_generators).events
 
 
-def ingest_source(store, path: str | Path) -> ToolResult:
-    """Narzędzie agenta: wczytuje Excela, parser wybiera po nagłówkach arkusza, nie po nazwie pliku."""
+def ingest_source(store, path: str | Path, reader=None) -> ToolResult:
+    """Narzędzie agenta: wczytuje Excela, parser wybiera po nagłówkach arkusza, nie po nazwie pliku.
+
+    Zdjęcie (.jpg/.png) idzie do modelu wizyjnego `reader` (prawdziwy w #49); bez niego nic nie zapisujemy.
+    """
     path = Path(path)
+    if path.suffix.lower() in PHOTO_SUFFIXES:
+        if reader is None:
+            file = source_file(path)
+            msg = f"{file} to zdjęcie: do odczytu potrzebny lokalny model wizyjny (#49), którego ten węzeł jeszcze nie ma. Nic nie zapisano."
+            return ToolResult(summary=msg, data={"file": file, "events": [], "warnings": [msg]}, event_ids=[])
+        from golab.ingest.photo import ingest_photo  # import w funkcji: photo importuje z excel
+
+        return ingest_photo(store, path, reader)
     out = _parse(store, path)
     file = source_file(path)
 
