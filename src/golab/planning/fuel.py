@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import UTC, datetime
 
@@ -142,11 +143,15 @@ def hours_to_empty(g: Generator) -> float:
 
 
 def hours_range(g: Generator) -> tuple[float, float]:
-    """Czas do wyczerpania przy spalaniu wyższym i niższym o BURN_UNCERTAINTY."""
-    return (
-        round(g.paliwo_litry / (g.spalanie_l_h * (1 + BURN_UNCERTAINTY)), 2),
-        round(g.paliwo_litry / (g.spalanie_l_h * (1 - BURN_UNCERTAINTY)), 2),
-    )
+    """Czas do wyczerpania przy spalaniu wyższym i niższym o BURN_UNCERTAINTY.
+
+    Jedno miejsce po przecinku, bo walidator cytatów porównuje liczby dokładnie, a model sam skraca 3.125 do 3.1.
+    Dolna granica w dół, górna w górę: zaokrąglenie nie może zawęzić zakresu.
+    """
+    lo = g.paliwo_litry / (g.spalanie_l_h * (1 + BURN_UNCERTAINTY))
+    hi = g.paliwo_litry / (g.spalanie_l_h * (1 - BURN_UNCERTAINTY))
+    # round(x, 6) przed floor/ceil: 0.1 * 50 to w float 5.000000000000001, a nie 5
+    return math.floor(round(lo * 10, 6)) / 10, math.ceil(round(hi * 10, 6)) / 10
 
 
 def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str]]:

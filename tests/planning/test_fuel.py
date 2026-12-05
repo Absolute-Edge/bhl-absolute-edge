@@ -110,18 +110,18 @@ def test_forecast_gives_range_for_burn_rate_uncertainty(store):
     result = forecast_generators(store)
 
     rows = result.data["generators"]
-    # 30 l przy 8 l/h ±20%: 30/9.6 i 30/6.4; środek (hours_left) i kolejka planu bez zmian
+    # 30 l przy 8 l/h ±20%: 30/9.6 = 3.125 → 3.1 w dół, 30/6.4 = 4.6875 → 4.7 w górę; środek i kolejka bez zmian
     assert [(r["id"], r["hours_min"], r["hours_left"], r["hours_max"]) for r in rows] == [
-        ("AGR-P3", 3.12, 3.75, 4.69),
-        ("AGR-SZTAB", 4.17, 5.0, 6.25),
+        ("AGR-P3", 3.1, 3.75, 4.7),
+        ("AGR-SZTAB", 4.1, 5.0, 6.3),
         ("AGR-DPS", 5.0, 6.0, 7.5),
     ]
-    assert "zakres 3.12–4.69 h" in result.summary and "±20%" in result.summary
+    assert "zakres 3.1–4.7 h" in result.summary and "±20%" in result.summary
 
     from golab.audit.citations import validate_answer
 
     gens = {g.id: g for g in load_generators(store)}
-    answer = f"AGR-P3 wystarczy na 3,75 h, zakres 3,12–4,69 h przy spalaniu ±20% [ev:{gens['AGR-P3'].event_id[:8]}]."
+    answer = f"AGR-P3 wystarczy na 3,75 h, zakres 3,1–4,7 h przy spalaniu ±20% [ev:{gens['AGR-P3'].event_id[:8]}]."
     assert validate_answer(answer, [result], store).ok
 
 
