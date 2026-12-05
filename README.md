@@ -52,8 +52,11 @@ uv run golab export --db var/stacja-orlik.db --profile config/profiles/stacja_pa
 mv var/outbox/*.golab var/inbox/
 uv run golab import --db var/gmina.db --node gmina var/inbox/*.golab
 uv run golab ledger --db var/gmina.db --node gmina
+uv run golab status --db var/gmina.db --node gmina   # ekran TERAZ w terminalu: kolejka, czasy, plan
 uv run golab backup --help                # kopie zapasowe dziennika, też na pendrive (GOLAB_BACKUP_DIR)
 ```
+
+Coś nie działa? `uv run golab doctor` sprawdza Pythona, `var/`, profile, dane, klucze i Ollamę.
 
 Zmienne środowiskowe: `GOLAB_MODEL` (model Ollamy), `GOLAB_OPERATOR` (kto zatwierdza), `GOLAB_BACKUP_DIR` (gdzie trafiają kopie dziennika).
 
@@ -76,9 +79,11 @@ Zmienne środowiskowe: `GOLAB_MODEL` (model Ollamy), `GOLAB_OPERATOR` (kto zatwi
 - **Biała lista w kodzie.** Profil stacji (`config/profiles/stacja_paliw.yaml`) wymienia pola, które mogą wyjść. Filtr działa niezależnie od modelu, a operator widzi pakiet przed wysłaniem.
 - **Rachunki robi kod, nie LLM.** Czas do wyczerpania paliwa, kolejkę i litry liczy `golab.planning`. Model tylko wybiera narzędzie i przytacza wynik.
 - **Walidator cytatów.** Każda liczba w odpowiedzi musi pochodzić z wyniku narzędzia i mieć cytat istniejącego zdarzenia. Odpowiedź bez pokrycia wraca do modelu do poprawy, a po drugiej porażce dostaje oznaczenie „niezweryfikowane”.
-- **Zgoda człowieka.** Eksport pakietu i zatwierdzenie planu wymagają kliknięcia w oknie `session/request_permission` w Air. Odmowa też zostaje zapisana w dzienniku.
+- **Zgoda człowieka.** Eksport i import pakietu, zatwierdzenie planu, zapis tankowania i odczyt zdjęcia wymagają kliknięcia w oknie `session/request_permission` w Air. Odmowa też zostaje zapisana w dzienniku.
 - **Pakiety `.golab`.** JSON skompresowany zstd, z podpisem i szyfrowaniem PyNaCl, gdy węzły mają klucze. Węzeł z kluczami odrzuca niepodpisane pakiety.
 - **Zero sieci w runtime.** Model działa w lokalnej Ollamie, dane przenosi patrol.
+
+Szczegóły (model zdarzeń, bramki prywatności przy eksporcie i imporcie, format pakietu, mapa modułów): [`docs/architektura.md`](docs/architektura.md).
 
 ## Co działa, a co jest docelowe
 
@@ -86,12 +91,13 @@ Zmienne środowiskowe: `GOLAB_MODEL` (model Ollamy), `GOLAB_OPERATOR` (kto zatwi
 |---|---|---|
 | **P0 (MVP)** | Agent ACP w Air z lokalnym modelem i narzędziami, import Excela, dziennik zdarzeń, biała lista i zgoda na eksport, pakiet plikowy, wykrywanie zablokowanego paliwa, prognoza agregatów, plan liczony kodem, zatwierdzenie planu, ewidencja tankowań, walidator cytatów, czarna skrzynka | działa, test scenariusza przechodzi wszystkie etapy |
 | **P1** | Podpis i szyfrowanie pakietów (też w agencie w Air, #41), komendy bez LLM, zakres niepewności prognozy (spalanie ±20%) | działa |
-| **P1** | Przepływ zapytanie–oferta między firmami, analiza efektu domina, mapa niewiedzy, dashboard z mapą, więcej placówek i meldunki mieszkańców | docelowe, niezrobione |
+| **P1 (v2)** | Gmina Leśna po nawałnicy: 9 placówek i 3 służby, profile nowych typów placówek, oferty z rezerwą właściciela, prognoza dowolnego zasobu, graf zależności i analiza skutków, kolejka priorytetów, mapa niewiedzy, dopasowanie potrzeb do ofert, trasy z objazdem zablokowanej drogi, meldunki służb, ewidencja wydań ([`docs/wersja_v2.md`](docs/wersja_v2.md)) | działa w kodzie i w `golab status`, testy ze złotą prawdą; plan operacyjny i narzędzia v2 w agencie w Air w toku (#104), demo v2 w toku (#108) |
+| **P1** | Panel decydenta w przeglądarce z mapą (#106, #107), meldunki mieszkańców z wykrywaniem duplikatów | odłożone; projekt interfejsu sztabu w #67 |
 | **P2** | Automatyczne kopie dziennika przed importem, zatwierdzeniem planu i tankowaniem | działa (#45) |
-| **P2** | Odczyt zdjęć zeszytu agregatu lokalnym modelem wizyjnym (#53) | dane ze złotą prawdą (#48) i filtr pakietu (#52) gotowe; odczyt modelem i import (#49–#51) w toku |
-| **P2** | QR, głos, dynamiczny dobór modeli, trasy patroli | docelowe, niezrobione |
+| **P2** | Odczyt zdjęć zeszytu agregatu lokalnym modelem wizyjnym (#53) | działa: odczyt modelem, walidacja kodem, potwierdzenie operatora w Air i filtr pakietu (#48–#52) |
+| **P2** | QR, głos, dynamiczny dobór modeli | docelowe, niezrobione |
 
-Demo pokazuje dwa węzły: stację i gminę. Docelowo w gminie jest wiele placówek, a koncepcja ([`docs/Golab_better.md`](docs/Golab_better.md) §15) opisuje cały zakres. Podpisy i szyfrowanie są gotowe w kodzie, ale MVP działa wyłącznie na danych syntetycznych i nie deklarujemy bezpiecznego wdrożenia na prawdziwych danych.
+Demo MVP pokazuje dwa węzły: stację i gminę. Wersja v2 pokazuje sieć placówek jednej gminy, a koncepcja ([`docs/Golab_better.md`](docs/Golab_better.md) §15) opisuje cały zakres. Podpisy i szyfrowanie są gotowe w kodzie, ale MVP działa wyłącznie na danych syntetycznych i nie deklarujemy bezpiecznego wdrożenia na prawdziwych danych.
 
 ## Metryki
 
@@ -110,6 +116,8 @@ Szczegóły pomiarów modeli: [`docs/modele.md`](docs/modele.md).
 
 Używamy wyłącznie **danych syntetycznych** wygenerowanych przez zespół. Stacja, agregaty, firmy, NIP-y i osoby są fikcyjne. Skrypt `scripts/gen_scenario.py` (seed 20261205) generuje je powtarzalnie, bez sieci i bez bieżącej daty. Arkusz `Klienci` w Excelu stacji to celowa przynęta: test sprawdza, że żadna jego wartość nie trafia do gminy. Do rozszerzenia o odczyt zdjęć `scripts/gen_zeszyt.py` generuje zdjęcia kartek z zeszytu agregatu DPS (wyraźne, krzywe, z poprawką i kleksem) i oczekiwany odczyt.
 
+Wersja v2 ma osobny zbiór: syntetyczną gminę Leśna „dobę po nawałnicy” (`scripts/gen_gmina_v2.py`, seed 20170812, pliki w `data/gmina_v2/`). Przebieg i rodzaje problemów są wzorowane na nawałnicy z 11–12 sierpnia 2017 r. opisanej przez NIK i lokalną prasę, ale placówki, nazwy i liczby są wymyślone. Karty placówek też mają przynęty (ceny, obroty, klienci), których test szuka w pakietach.
+
 Opis zbiorów (źródło, licencja, skrypt, seed) i zbiory rozważane poza MVP: [`docs/dane.md`](docs/dane.md). Formaty plików: [`data/README.md`](data/README.md).
 
 ## Struktura repo
@@ -117,19 +125,20 @@ Opis zbiorów (źródło, licencja, skrypt, seed) i zbiory rozważane poza MVP: 
 ```
 src/golab/
   acp/         serwer ACP po stdio, pętla narzędzi, okna zgody
-  llm/         klient Ollamy, test dymny modeli
-  events/      dziennik zdarzeń SQLite, ewidencja tankowań, kopie zapasowe
-  profiles/    profile węzłów i biała lista pól
-  sync/        pakiety .golab, podpis i szyfrowanie, komendy bez LLM
-  ingest/      import Excela do zdarzeń
-  planning/    zablokowane zasoby, prognoza agregatów, plan tankowania
+  llm/         klient Ollamy, test dymny modeli, odczyt zdjęć modelem wizyjnym
+  events/      dziennik zdarzeń SQLite, ewidencja tankowań i wydań, kopie zapasowe, mapa niewiedzy
+  profiles/    profile węzłów, biała lista pól, oferty z rezerwą właściciela
+  sync/        pakiety .golab, podpis i szyfrowanie, komendy bez LLM, ekran TERAZ (golab status)
+  ingest/      import Excela, karty placówek i rejestr gminy, meldunki służb, zdjęcia zeszytu
+  planning/    zablokowane zasoby, prognozy, plan tankowania, graf skutków, kolejka priorytetów
+  logistics/   dopasowanie potrzeb do ofert, sieć dróg, trasy pojazdów i patroli
   audit/       czarna skrzynka i walidator cytatów
   schemas/     wspólne kontrakty (Pydantic)
 config/        acp.json (wzór dla Air), profile węzłów
-data/          dane syntetyczne scenariusza
-scripts/       generator danych, reset demo
-tests/         testy modułów i test całego scenariusza (tests/scenarios)
-docs/          demo, uruchomienie, dane, modele, koncepcja, treść zadania
+data/          dane syntetyczne: MVP, zeszyt agregatu DPS, gmina Leśna v2
+scripts/       generatory danych, reset demo, benchmark modeli na CPU
+tests/         testy modułów i testy scenariuszy (tests/scenarios)
+docs/          architektura, demo, uruchomienie, dane, modele, wersja v2, koncepcja, treść zadania
 tools/board    tablica zespołu (issue #1)
 ```
 

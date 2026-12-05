@@ -18,7 +18,7 @@ Te zbiory są w koncepcji (`docs/Golab_better.md` §13), ale MVP ich nie potrzeb
 |---|---|---|---|
 | BATADAL (odczyty SCADA sieci wodociągowej z okresami cyberataków) | https://www.batadal.net/data.html | węzeł wodociągu: stany zbiorników, praca pomp | wodociąg to P1; do prognozy z historii odczytów (§7.4) |
 | disaster-response-messages | https://www.kaggle.com/datasets/sidharth178/disaster-response-messages | meldunki mieszkańców, duplikaty i kategorie | meldunki i wykrywanie duplikatów to P1 |
-| Gmina syntetyczna (P1): firmy, rezerwy, oferty, mapa zależności, meldunki z duplikatami i sprzecznościami | do wygenerowania przez zespół | metryki wykrywania duplikatów i dopasowania ofert | przepływ zapytanie–oferta to P1, nie wygenerowaliśmy tych danych |
+| Meldunki mieszkańców z duplikatami i sprzecznościami (syntetyczne) | do wygenerowania przez zespół | metryki wykrywania duplikatów | firmy, rezerwy, oferty i mapa zależności są już w gminie Leśna v2 (tabela wyżej); meldunków mieszkańców nie generowaliśmy |
 
 ## Dane syntetyczne
 
