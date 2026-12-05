@@ -3,6 +3,10 @@
 #
 #   scripts/reset_demo.sh            # czyści var/, generuje dane, tworzy puste węzły i skrzynki
 #   scripts/reset_demo.sh --preload  # plan B: dodatkowo wczytuje Excele do obu węzłów bez LLM
+#   scripts/reset_demo.sh --keys     # klucze obu węzłów w var/keys/ i wzajemne zaufanie (podpis + szyfrowanie)
+#
+# Uwaga do --keys: węzeł z kluczami odrzuca niepodpisane pakiety. Dopóki export/import w agencie ACP
+# nie używa kluczy, --keys jest tylko do planu B z komendami golab export/import.
 #
 # Bazy węzłów są te same co w config/acp.json (#5): var/stacja-orlik.db i var/gmina.db.
 # Pakiety: stacja zapisuje do var/outbox/, „patrol” przenosi plik do var/inbox/.
@@ -12,10 +16,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 UV="${UV:-uv}"
 PRELOAD=0
+KEYS=0
 for arg in "$@"; do
   case "$arg" in
     --preload) PRELOAD=1 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --keys) KEYS=1 ;;
+    -h|--help) sed -n '2,/^set /{/^#/p}' "$0"; exit 0 ;;
     *) echo "reset_demo: nieznana opcja $arg" >&2; exit 2 ;;
   esac
 done
@@ -49,6 +55,15 @@ for node, path in (("stacja-orlik", "data/stacja_orlik/stany.xlsx"), ("gmina", "
 EOF
 else
   echo "4/4 Węzły puste: Excele wczytuje agent na scenie"
+fi
+
+if [ "$KEYS" -eq 1 ]; then
+  echo "+   Klucze węzłów i wzajemne zaufanie (var/keys/)"
+  for node in stacja-orlik gmina; do
+    $UV run golab keys --node "$node" >/dev/null
+  done
+  $UV run golab trust --node gmina --pub var/keys/gmina.pub >/dev/null
+  $UV run golab trust --node stacja-orlik --pub var/keys/stacja-orlik.pub >/dev/null
 fi
 
 echo

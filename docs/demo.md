@@ -36,7 +36,18 @@ Zdanie na koniec demo: „Każda liczba, którą widzieliście, ma źródło: pl
 1. **Odpowiedź bez liczb albo z błędną liczbą.** Mówimy: „Walidator cytatów to oznaczył”, jeśli #15 działa. Jeśli nie działa, powtarzamy prompt krócej, np. samo `Zaproponuj plan.`
 2. **Tankowania nie mieszczą się w limicie 6 kroków pętli albo model myli litry.** Wpisujemy po kolei: `Zatankowano AGR-P3 90 l.`, `Zatankowano AGR-SZTAB 60 l.`, `Zatankowano AGR-DPS 42 l.`, `Pokaż ewidencję.`
 3. **Model nie odpowiada dłużej niż 20 s.** Przełączamy się na terminal i uruchamiamy `uv run pytest tests/scenarios -v`. Mówimy: „Te same funkcje, które wołał agent, przechodzą cały scenariusz bez modelu. Rachunki robi kod, nie LLM.”
-4. **Air albo ACP nie startuje.** `scripts/reset_demo.sh --preload` wczytuje Excele do obu węzłów bez LLM. Potem pokazujemy pytest jak w punkcie 3 i zrzuty ekranu z próby generalnej (folder do uzgodnienia, np. `docs/demo/`).
+4. **Air albo ACP nie startuje.** Ten sam przepływ danych pokazujemy w terminalu komendami bez LLM (#38). Plan i rachunki pokazujemy potem przez pytest jak w punkcie 3, a do tego zrzuty ekranu z próby generalnej (folder do uzgodnienia, np. `docs/demo/`).
+
+   ```bash
+   scripts/reset_demo.sh --preload --keys     # Excele w obu węzłach, klucze i wzajemne zaufanie
+   uv run golab export --db var/stacja-orlik.db --profile config/profiles/stacja_paliw.yaml --to gmina
+   #   pokazuje 6 pól z białej listy i pyta „Wysłać? [t/N]”; pakiet podpisany i zaszyfrowany (~600 B)
+   mv var/outbox/*.golab var/inbox/           # „patrol” z pendrive'em
+   uv run golab import --db var/gmina.db --node gmina var/inbox/*.golab   # dodane 1; drugi raz: duplikaty 1
+   uv run golab ledger --db var/gmina.db --node gmina
+   ```
+
+   Mówimy: „Agent tylko woła te funkcje. Bez modelu dane i tak przechodzą, z podpisem i bez ceny, obrotów i klientów.” Sprawdzone 5.12 na `main` + PR #22 (ingest).
 5. **Wszystko padło.** Nagranie z próby generalnej (do zrobienia na próbie 2).
 
 ## Próby generalne
