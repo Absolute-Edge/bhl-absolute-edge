@@ -11,6 +11,9 @@ GET /api/pakiety → {"importy": [{"od", "plik", "pakiet", "utworzony", "zaimpor
   "podpisany", "event_id"}]}, od najnowszych.
 GET /api/placowka?do=gmina → podgląd eksportu węzła placówki (nic nie zapisuje): {"node", "do", "oferta_zostaje": [...],
   "zdarzenia": [{"id", "subject", "plik", "miejsce", "wychodzi": {pole: wartość}, "zostaje": [pole]}]}; 400 bez profilu.
+GET /api/zdarzenia?n=200 (1–1000)&typ=plan&temat=droga&wezel=gmina (filtry opcjonalne) → {"razem": liczba pasujących,
+  "zdarzenia": [{"id", "node", "seq", "ts", "type", "subject", "value", "source": {"file", "locator"}, "author",
+  "podpisany"}]}, od najnowszych; 400 zły typ albo n.
 POST /api/import, octet-stream (surowy .golab, opcjonalnie ?plik=nazwa.golab) albo json {"path": "var/outbox/x.golab"}
   → 200 {"plik": "x.golab", "dodane": 3, "duplikaty": 0, "podpisany": true, "od": "stacja-orlik"}
   → 400 {"blad": "...", "odrzucony": true} (baza nietknięta)
@@ -46,6 +49,7 @@ from golab.events.store import EventStore
 from golab.events.wydania import issue_ledger
 from golab.llm.client import LLMUnavailable, llm_from_env
 from golab.planning.stock import stock_rows
+from golab.schemas import EventType
 from golab.profiles import filter_for_export, load_profiles
 from golab.sync.bundle import MAX_BUNDLE_BYTES, BundleError, apply_bundle, offer_kept, open_bundle, preview_export
 from golab.sync.crypto import KEYS_DIR, load_trusted
@@ -58,6 +62,7 @@ HOST = "127.0.0.1"
 MAX_JSON = 64 * 1024
 PYTANIE_MAX = 2000
 SKRZYNKA_MAX = 500
+ZDARZENIA_MAX = 1000
 _ORIGIN = re.compile(r"http://(localhost|127\.0\.0\.1)(:\d+)?")
 
 
@@ -111,6 +116,16 @@ def _meta(store) -> dict:
 def _pakiety(store) -> dict:
     importy = [{**e.value, "event_id": e.id} for e in store.all(subject="import_pakietu")]
     return {"importy": sorted(importy, key=lambda v: v.get("zaimportowano") or "", reverse=True)}
+
+
+def _zdarzenia(store, n: int, typ: str, temat: str, wezel: str) -> dict:
+    """Surowy dziennik (zakładka „Baza danych”), od najnowszych. Filtry idą do zapytania SQL w EventStore.all."""
+    if typ and typ not in {t.value for t in EventType}:
+        raise _HttpError(400, f'Nieznany typ "{typ}". Dozwolone: {", ".join(t.value for t in EventType)}.')
+    events = store.all(type=typ or None, subject=temat or None, node=wezel or None)
+    events.sort(key=lambda e: (e.ts, e.seq), reverse=True)
+    rows = [{**e.model_dump(mode="json", exclude={"sig"}), "podpisany": e.sig is not None} for e in events[:n]]
+    return {"razem": len(events), "zdarzenia": rows}
 
 
 def _placowka(store, do: str, now: datetime) -> dict:
@@ -209,7 +224,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _get(self) -> None:
         path = self._path()
-        if path not in ("/api/snapshot", "/api/ewidencja", "/api/skrzynka", "/api/pakiety", "/api/placowka"):
+        if path not in ("/api/snapshot", "/api/ewidencja", "/api/skrzynka", "/api/pakiety", "/api/placowka", "/api/zdarzenia"):
             raise _HttpError(404, "Nie ma takiego adresu.")
         srv = self.server
         if path == "/api/skrzynka":
@@ -222,11 +237,18 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 box.close()
             return
+        if path == "/api/zdarzenia":
+            n = self._query("n", "200")
+            if not n.isdigit() or not 1 <= int(n) <= ZDARZENIA_MAX:
+                raise _HttpError(400, f'"n" musi być liczbą 1–{ZDARZENIA_MAX}.')
         store = EventStore(srv.db, srv.node)  # sqlite wiąże połączenie z wątkiem, więc osobno na każde żądanie
         try:
             now = datetime.now().astimezone()
             if path == "/api/ewidencja":
                 self._send(200, {"wydania": issue_ledger(store).data, "paliwo": fuel_ledger(store).data})
+            elif path == "/api/zdarzenia":
+                self._send(200, _zdarzenia(store, int(self._query("n", "200")), self._query("typ", ""),
+                                           self._query("temat", ""), self._query("wezel", "")))
             elif path == "/api/pakiety":
                 self._send(200, _pakiety(store))
             elif path == "/api/placowka":

@@ -30,11 +30,11 @@ h2 { margin: 0; font-size: 17px; font-weight: 800; }
 .brand-txt { display: flex; flex-direction: column; line-height: 1.05; }
 .brand-txt b { font-size: 20px; letter-spacing: -0.02em; }
 .brand-txt span, .lbl { font-size: 12px; color: var(--bar-muted); }
-.cell { display: flex; flex-direction: column; justify-content: center; line-height: 1.15; padding: 0 14px; border-left: 1px solid #3a3f44; }
+.cell { flex: none; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; padding: 0 14px; border-left: 1px solid #3a3f44; }
 .val { font-size: 15px; font-weight: 600; }
 .clock { background: var(--bar2); align-items: flex-end; }
 .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-.urgent { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #c62828; color: #fff; border: 0; max-width: 46vw; }
+.urgent { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #c62828; color: #fff; border: 0; max-width: 26vw; min-width: 0; flex-shrink: 1; }
 .urgent .lbl { color: #ffd9d6; }
 .urgent .val { overflow: hidden; text-overflow: ellipsis; }
 .stack { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; text-align: left; }
@@ -124,10 +124,24 @@ h2 { margin: 0; font-size: 17px; font-weight: 800; }
 .qi .src { display: block; font-size: 12px; color: var(--muted); }
 
 /* Zakładki i widoki tabelowe */
-.tabs { display: flex; gap: 2px; padding: 6px 12px 0; background: var(--soft); border-bottom: 2px solid var(--line); overflow-x: auto; }
-.tabs a { padding: 8px 16px; color: var(--ink); text-decoration: none; font-weight: 600; border: 2px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; white-space: nowrap; }
-.tabs a:hover { background: var(--bg); }
-.tabs a[aria-current="page"] { background: var(--bg); border-color: var(--line); margin-bottom: -2px; padding-bottom: 10px; }
+/* Zakładki w pasku górnym (jak w makiecie) i podzakładki „Bazy danych” */
+.tabs { display: flex; align-items: stretch; border-left: 1px solid #0b0c0d; overflow-x: auto; }
+.tabs a { display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--bar-ink); text-decoration: none; font-weight: 500; font-size: 14px; border-right: 1px solid #3a3f44; }
+.tabs a:hover { background: #2b3034; }
+.tabs a[aria-current="page"] { background: #fff; color: #17191b; font-weight: 700; }
+.tabs kbd { font-family: inherit; font-size: 11px; color: #8c9298; }
+.tabs a[aria-current="page"] kbd { color: #777; }
+.badge { background: #e53935; color: #fff; font-weight: 700; font-size: 12px; padding: 0 7px; border-radius: 9px; line-height: 18px; }
+.subtabs { display: flex; gap: 2px; padding: 6px 12px 0; background: var(--soft); border-bottom: 2px solid var(--line); overflow-x: auto; }
+.subtabs a { padding: 6px 14px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; border: 2px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; white-space: nowrap; }
+.subtabs a:hover { background: var(--bg); }
+.subtabs a[aria-current="page"] { background: var(--bg); border-color: var(--line); margin-bottom: -2px; padding-bottom: 8px; }
+/* Stałe wiersze siatki: ukryte podzakładki nie przesuwają widoku ani stopki. */
+.top { grid-row: 1; } .subtabs { grid-row: 2; } .main, .view { grid-row: 3; } .foot { grid-row: 4; }
+.card { border: 2px solid var(--line); padding: 8px 12px; margin: 8px 0; }
+.card h3 { margin: 0 0 4px; font-size: 15px; }
+@media (max-width: 1500px) { .tabs a { padding: 0 9px; } .tabs kbd { display: none; } .urgent { max-width: 19vw; } .cell { padding: 0 10px; } }
+.lvl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 700; }
 .view { min-height: 0; padding: 10px 12px; display: grid; }
 .view > .panel { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .view-body { overflow: auto; padding: 4px 12px 16px; }
@@ -137,6 +151,8 @@ h2 { margin: 0; font-size: 17px; font-weight: 800; }
 .tbl td { padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
 .tbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tbl tr.over td { background: var(--row-red); }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: var(--soft); }
 .tbl code, .tbl .ev { font: 12px ui-monospace, Consolas, monospace; }
 .ev { color: var(--muted); margin-right: 6px; white-space: nowrap; }
 .empty { color: var(--muted); padding: 10px 0; margin: 0; }

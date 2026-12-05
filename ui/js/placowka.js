@@ -14,6 +14,7 @@ function fieldList(obj) {
 
 VIEWS.placowka = {
   title: 'Placówka',
+  group: 'baza',
   async load() {
     const res = await getJson('/api/placowka?do=gmina');
     const body = $('placowka-body');

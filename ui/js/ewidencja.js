@@ -4,6 +4,7 @@
 
 VIEWS.ewidencja = {
   title: 'Ewidencja wydań',
+  group: 'baza',
   async load() {
     const res = await getJson('/api/ewidencja');
     const body = $('ewidencja-body');

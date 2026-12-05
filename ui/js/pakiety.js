@@ -4,6 +4,7 @@
 
 VIEWS.pakiety = {
   title: 'Pakiety',
+  group: 'baza',
   async load() {
     const res = await getJson('/api/pakiety');
     const body = $('pakiety-body');

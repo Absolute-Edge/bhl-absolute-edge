@@ -78,7 +78,7 @@ Blok grupuje komendy według laptopa. Uruchamiaj je w kolejności z sekcji 2: na
 
 - Serwer: `uv run golab serve --db var/laptop_b/golab.db --node gmina --port 8765 --keys-dir var/laptop_b/keys`. Słucha tylko na 127.0.0.1.
 - Dashboard: otwórz `ui/index.html` w przeglądarce (działa z dysku, bez internetu) albo podaj go przez `python -m http.server 8080 --bind 127.0.0.1 --directory ui` i wejdź na http://localhost:8080. Inny adres API: `?api=http://127.0.0.1:PORT`. Kontrakt jest w docstringu `src/golab/sync/api.py`.
-- Zakładki: **Teraz** (mapa, kolejka, pytania, co 5 s `GET /api/snapshot`), **Ewidencja wydań** (`/api/ewidencja`: plan a zatankowane, wyjazdy i dostawy z `ev:`), **Czarna skrzynka** (`/api/skrzynka`: pytania, narzędzia, zgody), **Pakiety** (`/api/pakiety`: historia importów, podpis), **Placówka** (`/api/placowka`: na laptopie placówki pokazuje, co wychodzi do gminy, a co zostaje; na gminie mówi, że to widok placówki). Ewidencję zapełnia zatwierdzenie planu i tankowania w Air albo `golab approve` / `golab deliver`.
+- Zakładki w pasku górnym, jak w makiecie (klawisze F1–F5): **Mapa** (mapa, kolejka, pytania, co 5 s `GET /api/snapshot`), **Jednostki** (wszystkie placówki od najpilniejszych: stan, do kiedy działa, przyczyna, świeżość danych; klik pokazuje na mapie), **Baza danych** (podzakładki: **Dziennik zdarzeń** `/api/zdarzenia` z filtrem typu i węzła, **Ewidencja wydań** `/api/ewidencja`, **Czarna skrzynka** `/api/skrzynka`, **Pakiety** `/api/pakiety`, **Placówka** `/api/placowka`: na laptopie placówki pokazuje, co wychodzi do gminy, a co zostaje), **Decyzje** (licznik: pilne pozycje i plan czekający na zgodę; plan, kolejka i historia planów; zatwierdza się w Air), **Misja** (karty tras z planu, gdzie patrol ma odebrać pakiet, dostępne patrole i pojazdy, drogi nieprzejezdne). Ewidencję zapełnia zatwierdzenie planu i tankowania w Air albo `golab approve` / `golab deliver`.
 - Na dashboardzie: przycisk „Wczytaj pakiet z pendrive'a” (albo przeciągnij plik `.golab` na mapę) robi to samo co curl niżej. Po imporcie apteka zmienia się z „brak danych” na stan z pakietu, a świeże dane rosną do 9 z 9.
 - Ostatni pakiet, kopię zapasową i dyżur dashboard bierze z `meta` w snapshocie (#158). `?` oznacza, że importu albo kopii jeszcze nie było.
 - Import przez API zamiast `golab import`:
@@ -104,7 +104,7 @@ Uwaga dla Air: `golab acp --keys-dir var/laptop_X/keys --source <karta>` używa 
 Każdy laptop uruchamia własne `golab serve` (API słucha tylko na 127.0.0.1) i otwiera dashboard u siebie. Model językowy może stać na mocniejszej maszynie w sieci lokalnej (Mac Michała, Linux Tomka z 32 GB):
 
 - Na maszynie z modelem: `OLLAMA_HOST=0.0.0.0 ollama serve`, żeby Ollama przyjmowała połączenia z sieci lokalnej, i pobrany model.
-- Na laptopie z dashboardem: przed `golab serve` ustaw `OLLAMA_HOST=http://<IP maszyny z modelem>:11434` i `GOLAB_MODEL=<nazwa modelu>`. Czat w zakładce „Teraz” i Air pytają wtedy tamten model. Ruch idzie tylko po sieci lokalnej, bez internetu.
+- Na laptopie z dashboardem: przed `golab serve` ustaw `OLLAMA_HOST=http://<IP maszyny z modelem>:11434` i `GOLAB_MODEL=<nazwa modelu>`. Czat w zakładce „Mapa” i Air pytają wtedy tamten model. Ruch idzie tylko po sieci lokalnej, bez internetu.
 - Na CPU jedno pytanie trwa do ok. 3 min (pomiar Tomka, #145). Ustaw `GOLAB_LLM_TIMEOUT` z zapasem i `GOLAB_KEEP_ALIVE=2m`.
 
 ## 5. Co sprawdzić (oczekiwane wyniki)

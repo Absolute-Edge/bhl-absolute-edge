@@ -56,7 +56,7 @@ function table(cols, rows, empty) {
   if (!rows.length) return h('p', { class: 'empty' }, empty);
   return h('table', { class: 'tbl' },
     h('thead', {}, h('tr', {}, cols.map((c) => h('th', { class: c.num ? 'num' : null }, c.label)))),
-    h('tbody', {}, rows.map((r) => h('tr', { class: r._class || null }, cols.map((c) => h('td', { class: c.num ? 'num' : null }, c.get(r)))))));
+    h('tbody', {}, rows.map((r) => h('tr', { class: [r._class, r._click && 'click'].filter(Boolean).join(' ') || null, onclick: r._click }, cols.map((c) => h('td', { class: c.num ? 'num' : null }, c.get(r)))))));
 }
 
 function toast(text, err) {
@@ -87,21 +87,30 @@ async function upload(file) {
 }
 
 // Zakładki: każdy widok rejestruje się w VIEWS z funkcją load(); aktywny widok odświeża się co REFRESH_MS.
+// Widok z group: 'baza' to podzakładka „Bazy danych” (w pasku górnym podświetla się wtedy „Baza danych”).
+// onSnapshot: widoki zbudowane na migawce (Jednostki, Decyzje, Misja) i licznik przy „Decyzjach” odświeża poll() z teraz.js.
 const VIEWS = {};
 const REFRESH_MS = 10000;
+const KEYS = { F1: 'mapa', F2: 'jednostki', F3: 'baza', F4: 'decyzje', F5: 'misja' };
+const onSnapshot = [];
 let current = null;
 
 function showView(name) {
-  if (!VIEWS[name]) name = 'teraz';
+  if (name === 'teraz') name = 'mapa'; // stary adres z PR #157
+  if (!VIEWS[name]) name = 'mapa';
   current = name;
+  const top = VIEWS[name].group || name;
   for (const [key, v] of Object.entries(VIEWS)) {
     $(`view-${key}`).hidden = key !== name;
-    const tab = document.querySelector(`.tabs a[href="#${key}"]`);
-    if (tab) tab.setAttribute('aria-current', key === name ? 'page' : 'false');
     if (key === name) document.title = `gołąb.ai · ${v.title}`;
   }
+  document.querySelectorAll('.tabs a').forEach((a) => a.setAttribute('aria-current', a.dataset.view === top ? 'page' : 'false'));
+  document.querySelectorAll('.subtabs a').forEach((a) => a.setAttribute('aria-current', a.hash === `#${name}` ? 'page' : 'false'));
+  $('subtabs').hidden = top !== 'baza';
   VIEWS[name].load?.();
 }
+
+const live = () => current && !VIEWS[current].fromSnapshot;
 
 function startApp() {
   $('night').addEventListener('click', () => {
@@ -113,8 +122,13 @@ function startApp() {
   window.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drag'); });
   window.addEventListener('dragleave', () => document.body.classList.remove('drag'));
   window.addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('drag'); upload(e.dataTransfer.files[0]); });
-  onImported.push(() => current && current !== 'teraz' && VIEWS[current].load?.());
+  onImported.push(() => live() && VIEWS[current].load?.());
+  window.addEventListener('keydown', (e) => {
+    if (!KEYS[e.key] || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault(); // F1 (pomoc) i F5 (przeładowanie) przełączają zakładki, jak w makiecie
+    location.hash = KEYS[e.key];
+  });
   window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
   showView(location.hash.slice(1));
-  setInterval(() => current && current !== 'teraz' && VIEWS[current].load?.(), REFRESH_MS);
+  setInterval(() => live() && VIEWS[current].load?.(), REFRESH_MS);
 }

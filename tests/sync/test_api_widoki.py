@@ -1,4 +1,4 @@
-"""Adresy GET dla zakładek dashboardu: ewidencja, czarna skrzynka, pakiety, placówka (tylko odczyt)."""
+"""Adresy GET dla zakładek dashboardu: ewidencja, czarna skrzynka, pakiety, placówka, dziennik (tylko odczyt)."""
 
 from __future__ import annotations
 
@@ -62,6 +62,33 @@ def test_placowka_shows_what_leaves_and_what_stays(tmp_path, start):
 def test_placowka_on_gmina_node_is_400(start):
     status, _, data = _req(_port(start()), "GET", "/api/placowka")
     assert status == 400 and "gmina" in data["blad"]
+
+
+def test_zdarzenia_newest_first_with_filters(tmp_path, start):
+    port = _port(start())
+    assert _req(port, "GET", "/api/zdarzenia")[2] == {"razem": 0, "zdarzenia": []}
+
+    raw = _bundle(tmp_path).read_bytes()
+    _req(port, "POST", "/api/import?plik=p.golab", raw, OCTET)
+
+    data = _req(port, "GET", "/api/zdarzenia")[2]
+    assert data["razem"] == len(data["zdarzenia"]) == 2
+    first, second = data["zdarzenia"]
+    assert (first["ts"], first["seq"]) >= (second["ts"], second["seq"])
+    assert {e["node"] for e in data["zdarzenia"]} == {"gmina", "stacja-orlik"}
+    assert all("sig" not in e and e["podpisany"] is False and e["source"]["file"] for e in data["zdarzenia"])
+
+    only = _req(port, "GET", "/api/zdarzenia?wezel=stacja-orlik&n=1")[2]
+    assert only["razem"] == 1 and only["zdarzenia"][0]["node"] == "stacja-orlik"
+    assert _req(port, "GET", "/api/zdarzenia?typ=plan")[2] == {"razem": 0, "zdarzenia": []}
+
+
+def test_zdarzenia_rejects_bad_type_and_n(start):
+    port = _port(start())
+    status, _, data = _req(port, "GET", "/api/zdarzenia?typ=cokolwiek")
+    assert status == 400 and "status" in data["blad"]
+    for bad in ("0", "1001", "x"):
+        assert _req(port, "GET", f"/api/zdarzenia?n={bad}")[0] == 400
 
 
 def test_unknown_get_is_still_404(start):

@@ -14,6 +14,13 @@
     <svg width="34" height="34" viewBox="0 0 100 100" role="img" aria-label="Logo gołąb.ai"><path d="M50 4C29 4 14 20 14 40C14 63 50 96 50 96C50 96 86 63 86 40C86 20 71 4 50 4Z" fill="#fff"/><path d="M84 29L98 36L84 42Z" fill="#fff"/><circle cx="64" cy="29" r="5" fill="#141618"/><path d="M26 46C36 58 54 61 72 52" fill="none" stroke="#141618" stroke-width="7" stroke-linecap="round"/></svg>
     <div class="brand-txt"><b>gołąb.ai</b><span>Sztab kryzysowy</span></div>
   </div>
+  <nav class="tabs" aria-label="Widoki">
+    <a href="#mapa" data-view="mapa">Mapa <kbd>F1</kbd></a>
+    <a href="#jednostki" data-view="jednostki">Jednostki <kbd>F2</kbd></a>
+    <a href="#baza" data-view="baza">Baza danych <kbd>F3</kbd></a>
+    <a href="#decyzje" data-view="decyzje">Decyzje <span id="decyzje-badge" class="badge" hidden></span> <kbd>F4</kbd></a>
+    <a href="#misja" data-view="misja">Misja <kbd>F5</kbd></a>
+  </nav>
   <div class="spacer"></div>
   <button id="urgent" class="urgent" hidden>
     <span class="tri tri-red small">!</span>
@@ -27,15 +34,15 @@
   </button>
 </header>
 
-<nav class="tabs" aria-label="Widoki">
-  <a href="#teraz">Teraz</a>
+<nav class="subtabs" id="subtabs" aria-label="Baza danych" hidden>
+  <a href="#baza">Dziennik zdarzeń</a>
   <a href="#ewidencja">Ewidencja wydań</a>
   <a href="#skrzynka">Czarna skrzynka</a>
   <a href="#pakiety">Pakiety</a>
   <a href="#placowka">Placówka</a>
 </nav>
 
-<main class="main" id="view-teraz">
+<main class="main" id="view-mapa">
   <section class="panel map-panel" aria-label="Mapa gminy">
     <div class="panel-bar">
       <h2>Mapa gminy</h2>
@@ -91,6 +98,39 @@
   </aside>
 </main>
 
+<section class="view" id="view-jednostki" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Jednostki gminy</h2><span id="jednostki-summary" class="muted"></span>
+      <span class="spacer"></span><span class="muted">Kliknij wiersz, żeby pokazać jednostkę na mapie.</span></div>
+    <div id="jednostki-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-baza" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Dziennik zdarzeń</h2><span id="baza-summary" class="muted"></span>
+      <span class="spacer"></span>
+      <label class="sr-only" for="baza-typ">Typ zdarzenia</label><select id="baza-typ" class="btn"></select>
+      <label class="sr-only" for="baza-wezel">Węzeł</label><select id="baza-wezel" class="btn"></select></div>
+    <div id="baza-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-decyzje" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Decyzje</h2><span id="decyzje-summary" class="muted"></span>
+      <span class="spacer"></span><span class="muted">Zatwierdzasz w Air albo przez golab approve. Ta strona tylko pokazuje.</span></div>
+    <div id="decyzje-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-misja" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Misja patroli</h2><span id="misja-summary" class="muted"></span></div>
+    <div id="misja-body" class="view-body"></div>
+  </div>
+</section>
+
 <section class="view" id="view-ewidencja" hidden>
   <div class="panel">
     <div class="panel-bar"><h2>Ewidencja wydań</h2><span id="ewidencja-summary" class="muted"></span>
@@ -134,6 +174,10 @@
 </div>
 <script src="js/common.js"></script>
 <script src="js/teraz.js"></script>
+<script src="js/jednostki.js"></script>
+<script src="js/baza.js"></script>
+<script src="js/decyzje.js"></script>
+<script src="js/misja.js"></script>
 <script src="js/ewidencja.js"></script>
 <script src="js/skrzynka.js"></script>
 <script src="js/pakiety.js"></script>

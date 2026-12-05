@@ -1,5 +1,5 @@
 'use strict';
-// Zakładka „Teraz”: mapa, kolejka, czat. Czyta /api/snapshot co 5 s (także na innych zakładkach, bo pasek górny
+// Zakładka „Mapa” (F1): mapa, kolejka, czat. Czyta /api/snapshot co 5 s (także na innych zakładkach, bo pasek górny
 // i stopka są wspólne). Terminy, kolejkę i stany liczy kod GołąbAI (docs/wersja_v2.md §10.2), nie przeglądarka.
 
 const POLL_MS = 5000;
@@ -118,6 +118,7 @@ function render() {
   renderMap();
   renderQueue();
   renderFooter();
+  onSnapshot.forEach((fn) => fn(state.snap));
 }
 
 function urgentItem() {
@@ -348,14 +349,14 @@ async function ask(q) {
 
 // --- Start -------------------------------------------------------------------------------------------------
 
-VIEWS.teraz = { title: 'Sztab kryzysowy' };
+VIEWS.mapa = { title: 'Mapa', fromSnapshot: true };
 onImported.push(() => { state.wersja = null; poll(); });
 $('chips').replaceChildren(...CHIPS.map((c) => h('button', { class: 'chip', type: 'button', onclick: () => ask(c) }, c)));
 $('ask-form').addEventListener('submit', (e) => { e.preventDefault(); ask($('ask').value); $('ask').value = ''; });
 $('pkg-file').addEventListener('change', (e) => { upload(e.target.files[0]); e.target.value = ''; });
 $('urgent').addEventListener('click', () => {
   const u = urgentItem(); const id = u && owner(u.node, places());
-  if (id) { location.hash = '#teraz'; select(id); }
+  if (id) { location.hash = '#mapa'; select(id); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.sel) select(null); });
 

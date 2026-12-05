@@ -41,6 +41,7 @@ function renderSkrzynka() {
 
 VIEWS.skrzynka = {
   title: 'Czarna skrzynka',
+  group: 'baza',
   async load() {
     const res = await getJson('/api/skrzynka?n=200');
     if (!res.ok) { $('skrzynka-body').replaceChildren(apiProblem(res, '/api/skrzynka')); return; }
