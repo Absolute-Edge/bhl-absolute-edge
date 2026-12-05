@@ -237,10 +237,22 @@ _PARSERS = (
 )
 
 
-def _all_parsers():
-    from golab.ingest.card import table_parsers  # karta placówki i rejestr gminy (#93)
+def _parse_reports(store, ws: Worksheet, file: str, header_row: int, header: list[str], out: _Parsed) -> None:
+    """Arkusz Meldunki służb (#97): jedno zdarzenie na wiersz, zły wiersz odpada z ostrzeżeniem."""
+    from golab.ingest.meldunki import _read_row
 
-    return _PARSERS + table_parsers()
+    for row_no, row in _data_rows(ws, header_row):
+        if (ev := _read_row(store, ws.title, row_no, row, header, file, out.warnings)) is not None:
+            out.events.append(ev)
+
+
+def _all_parsers():
+    # Import w funkcji: card i meldunki importują z excel.
+    from golab.ingest.card import table_parsers  # karta placówki i rejestr gminy (#93)
+    from golab.ingest.meldunki import HEADER as REPORTS_HEADER
+
+    # Meldunki przed stanem stacji: ich nagłówki zawierają „pole | wartosc”, więc zostałyby wzięte za stan stacji.
+    return ((REPORTS_HEADER, _parse_reports),) + _PARSERS + table_parsers()
 
 
 def _parse(store, path: str | Path, only=None, root: str | Path | None = None) -> _Parsed:
@@ -303,7 +315,7 @@ def ingest_source(store, path: str | Path, reader=None, root: str | Path | None 
     else:
         summary = (
             f"Nie rozpoznano formatu pliku {file}: brak arkusza stanów (pole | wartosc), agregatów ({' | '.join(GENERATOR_HEADER)}) "
-            "ani arkusza karty placówki lub rejestru gminy (docs/wersja_v2.md §3)."
+            "ani arkusza karty placówki, rejestru gminy lub meldunków służb (docs/wersja_v2.md §3, §5)."
         )
     if out.skipped_sheets:
         summary += f" Pominięto arkusze {', '.join(out.skipped_sheets)} (dane klientów nie są importowane)."

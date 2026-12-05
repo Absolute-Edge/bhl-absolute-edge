@@ -191,3 +191,25 @@ def test_mvp_files_unchanged(store, station_xlsx, generators_xlsx):
 
     assert [e["subject"] for e in station.data["events"]] == ["stan_stacji"]
     assert [e["subject"] for e in gens.data["events"]] == ["agregat"] * 4
+
+
+def test_ingest_source_recognises_service_reports_sheet(store, tmp_path):
+    """Arkusz Meldunki (#97) idzie przez to samo narzędzie co karty: parser wybierany po nagłówkach."""
+    from openpyxl import Workbook
+
+    from golab.ingest.excel import ingest_source
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Meldunki"
+    ws.append(["czas_pomiaru", "jednostka", "typ", "kanal", "pole", "wartosc"])
+    ws.append(["2026-12-05 07:30", "Szpital", "stan_szpitala", "radio", "paliwo_l", 300])
+    ws.append(["2026-12-05 07:30", "Droga 7", "droga", "patrol", "D-12", "zablokowana"])
+    ws.append(["2026-12-05 07:30", "Nikt", "plotka", "radio", "x", 1])
+    wb.save(tmp_path / "meldunki.xlsx")
+
+    result = ingest_source(store, tmp_path / "meldunki.xlsx", root=tmp_path)
+
+    assert sorted(e.subject for e in store.all()) == ["droga", "stan_szpitala"]
+    assert all(e.author == "ingest_meldunki" for e in store.all())
+    assert "Meldunki!A4" in result.summary and "spoza listy" in result.summary
