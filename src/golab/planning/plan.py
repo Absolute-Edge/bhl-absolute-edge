@@ -17,6 +17,7 @@ from golab.planning.fuel import (
     fmt,
     freshness_warnings,
     load_generators,
+    measurement_ids,
 )
 from golab.schemas import BlockedResource, Event, EventType, FuelingSlot, Generator, Plan, PowerAssignment, Source, ToolResult
 
@@ -137,10 +138,30 @@ def _plan_source(plan_id: str, action: str) -> Source:
     return Source(file=PLAN_SOURCE_FILE, locator=f"{action}:{plan_id}")
 
 
+def _after_decisions(store, plan: Plan) -> Plan:
+    """Plan o tej treści w jego aktualnym stanie.
+
+    Id to hash treści, więc po odrzuceniu przeliczenie dałoby ten sam, już odrzucony plan i scenariusz by stanął.
+    Odrzucony plan dostaje następcę o id z hashem decyzji (kolejne odrzucenia tworzą łańcuch). Zatwierdzony
+    zostaje sobą: tej samej treści nie wolno podsunąć do zatwierdzenia drugi raz, bo agregaty zatankowano by dwa razy.
+    """
+    plan_id = plan.id
+    while (found := load_plan(store, plan_id)) is not None:
+        current, event = found
+        if current.status != "rejected":
+            return current
+        plan_id = "PLAN-" + hashlib.sha256(f"{plan.id}|po:{event.id}".encode()).hexdigest()[:12]
+    return plan.model_copy(update={"id": plan_id})
+
+
 def propose_fuel_plan(store, hours: float = 2.0) -> Plan:
-    """Liczy plan i zapisuje go jako zdarzenie plan/plan_paliwowy ze statusem `proposed`."""
-    plan = _compute_plan(store, hours)
-    store.new_event(EventType.plan, SUBJECT, plan.model_dump(mode="json"), _plan_source(plan.id, "propose_fuel_plan"), "propose_fuel_plan")
+    """Liczy plan i zapisuje go jako zdarzenie plan/plan_paliwowy ze statusem `proposed`.
+
+    Gdy plan o tej treści jest już zatwierdzony, zwraca go ze statusem `approved` i niczego nie zapisuje.
+    """
+    plan = _after_decisions(store, _compute_plan(store, hours))
+    if plan.status == "proposed":
+        store.new_event(EventType.plan, SUBJECT, plan.model_dump(mode="json"), _plan_source(plan.id, "propose_fuel_plan"), "propose_fuel_plan")
     return plan
 
 
@@ -195,9 +216,14 @@ def describe_plan(plan: Plan) -> str:
 
 def fuel_plan_report(store, hours: float = 2.0, now: datetime | None = None) -> ToolResult:
     """Narzędzie agenta: proponuje plan, zapisuje go i zwraca opis z ostrzeżeniem o świeżości danych."""
-    plan = propose_fuel_plan(store, hours)
-    _, plan_event = load_plan(store, plan.id)
-    stale = freshness_warnings(store, [eid for eid in plan.source_event_ids if (e := store.get(eid)) and e.subject == "stan_stacji"], now)
+    # Status i zdarzenie z dziennika, nie ze świeżo policzonego planu: po zatwierdzeniu raport ma mówić „approved”.
+    plan, plan_event = load_plan(store, propose_fuel_plan(store, hours).id)
+    # Świeżość stanu stacji, agregatu zasilającego i każdego agregatu z kolejki (z ostatniego pomiaru, nie z tankowania).
+    in_queue = {eid for slot in plan.queue for eid in slot.event_ids}
+    measured = measurement_ids(store, [eid for eid in plan.source_event_ids if eid not in in_queue])
+    for slot in plan.queue:
+        measured += measurement_ids(store, slot.event_ids)
+    stale = freshness_warnings(store, measured, now)
     summary = describe_plan(plan)
     if stale:
         summary += "\nŚwieżość danych:\n" + "\n".join(f"  ⚠ {w}" for w in stale)
