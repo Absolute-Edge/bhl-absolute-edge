@@ -34,7 +34,9 @@ class Reply:
 class LLM(Protocol):
     model: str
 
-    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply: ...
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
+    ) -> Reply: ...
 
 
 class OllamaLLM:
@@ -45,7 +47,9 @@ class OllamaLLM:
         self.host = host or os.environ.get("OLLAMA_HOST", DEFAULT_HOST)
         self._client = ollama.Client(host=self.host, timeout=timeout)
 
-    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply:
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
+    ) -> Reply:
         import httpx
         import ollama
 
@@ -54,6 +58,7 @@ class OllamaLLM:
                 model=self.model,
                 messages=messages,
                 tools=tools or None,
+                format=format,
                 think=False,
                 options={"temperature": 0},
             )
@@ -89,7 +94,9 @@ class ScriptedLLM:
             ]
         )
 
-    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply:
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
+    ) -> Reply:
         self.requests.append(list(messages))
         return self._replies.pop(0) if len(self._replies) > 1 else self._replies[0]
 
