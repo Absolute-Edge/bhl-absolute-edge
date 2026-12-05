@@ -351,12 +351,14 @@ def test_future_event_rejected(tmp_path):
     assert gmina.all() == []
 
 
-def test_naive_future_event_rejected(tmp_path):
+@pytest.mark.parametrize("delta", [timedelta(days=365), timedelta(days=-365)])
+def test_naive_ts_rejected(tmp_path, delta):
+    # Czas bez strefy w dzienniku psułby porównania w planowaniu, także gdy jest z przeszłości.
     stacja, gmina, _ = _setup(tmp_path)
-    naive = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=365)
+    naive = datetime.now(UTC).replace(tzinfo=None) + delta
     path = _bundle_with(stacja, tmp_path, _evil(100, "status", "stan_stacji", {"paliwo_on_litry": 1}, naive))
 
-    with pytest.raises(BundleError, match="z przyszłości"):
+    with pytest.raises(BundleError, match="bez strefy"):
         import_bundle(gmina, path)
     assert gmina.all() == []
 

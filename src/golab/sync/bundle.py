@@ -204,9 +204,10 @@ def import_bundle(
                 f"Pakiet {path.name} zawiera zdarzenie {e.id} typu {e.type}/{e.subject}, "
                 f"którego węzeł {e.node} nie może zgłaszać innym węzłom"
             )
-        # Czas bez strefy traktujemy jak UTC, żeby porównanie z teraz nie rzuciło TypeError.
-        ts = e.ts if e.ts.tzinfo else e.ts.replace(tzinfo=UTC)
-        if ts > limit:
+        # Czas bez strefy odrzucamy, a nie zgadujemy: zapisany wywaliłby planowanie (naive - aware → TypeError).
+        if e.ts.utcoffset() is None:
+            raise BundleError(f"Pakiet {path.name} zawiera zdarzenie {e.id} z czasem bez strefy ({e.ts.isoformat()})")
+        if e.ts > limit:
             raise BundleError(
                 f"Pakiet {path.name} zawiera zdarzenie {e.id} z czasem z przyszłości ({e.ts.isoformat()}), "
                 f"tolerancja zegara to {MAX_CLOCK_SKEW}"
