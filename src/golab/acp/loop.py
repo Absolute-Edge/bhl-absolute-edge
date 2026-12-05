@@ -36,6 +36,8 @@ Zasady:
   wołaj je tylko, gdy operator o to prosi. Po odmowie powiedz, co się stało i co można zrobić dalej.
 - Nigdy nie pisz, że coś zapisano, wysłano, zaimportowano albo zatwierdzono, jeśli narzędzie nie zwróciło
   tego w tej turze. Tankowanie zgłoszone przez operatora zapisuj przez record_delivery.
+- Na każde pytanie o stan, prognozę, plan albo ewidencję wywołaj narzędzie w tej turze, nawet jeśli
+  podobna odpowiedź padła wcześniej w rozmowie. Nie odpowiadaj z pamięci rozmowy.
 - Gdy brakuje danych, wywołaj narzędzie. Jeśli narzędzie zwróci brak danych, najpierw sam wywołaj
   ingest_source (wczytuje Excel tego węzła) i powtórz pierwsze narzędzie. Jeśli dalej brak danych,
   powiedz, czego brakuje (np. pakietu ze stacji), zamiast zgadywać.
@@ -44,6 +46,9 @@ Zasady:
 ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
 NO_SOURCES = "brak – nie dopisuj żadnego cytatu [ev:...]"
+NO_TOOL = (
+    "Podałeś dane bez wywołania narzędzia w tej turze. Wywołaj właściwe narzędzie i odpowiedz na podstawie jego wyniku."
+)
 STEP_LIMIT = "Osiągnięto limit kroków. Odpowiedz teraz na podstawie dotychczasowych wyników narzędzi."
 
 
@@ -138,6 +143,10 @@ def _own_source_loaded(ctx: ToolContext) -> bool:
     return any(e.source.file.endswith(source) for e in ctx.store.all(node=ctx.node))
 
 
+def _claims_data(reply: str, allowed: list[float]) -> bool:
+    return "[ev:" in reply or any(n not in allowed for n in numbers_in(reply))
+
+
 def run_turn(
     llm: LLM,
     tools: dict[str, Tool],
@@ -151,11 +160,7 @@ def run_turn(
 ) -> TurnResult:
     cancelled = cancelled or threading.Event()
     schemas = [t.schema() for t in tools.values()]
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM_PROMPT.format(node=ctx.node)},
-        *history,
-        {"role": "user", "content": text},
-    ]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT.format(node=ctx.node)}, *history]
     results: list[ToolResult] = []
     box.prompt(session, text)
 
@@ -170,15 +175,24 @@ def run_turn(
         messages.append(_tool_message(name, result, error))
 
     # Model potrafił odpowiedzieć „brak danych” zamiast sięgnąć po Excel własnego węzła, więc wczytuje go kod.
+    # Przed pytaniem operatora: inaczej model brał ten wynik za wykonanie prośby (np. „zaimportowano”).
     if "ingest_source" in tools and not _own_source_loaded(ctx):
         messages.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "ingest_source", "arguments": {}}}]})
         call("ingest_source", {})
+    messages.append({"role": "user", "content": text})
 
+    allowed = numbers_in(text)
+    nudged = False
     for _ in range(MAX_STEPS):
         if cancelled.is_set():
             return TurnResult("", "cancelled", results)
         reply = llm.chat(messages, schemas)
         if not reply.tool_calls:
+            # Z dłuższą historią model odpowiadał z pamięci rozmowy, zmyślając liczby i cytaty.
+            if not nudged and not results and _claims_data(reply.content, allowed):
+                nudged = True
+                messages += [{"role": "assistant", "content": reply.content}, {"role": "user", "content": NO_TOOL}]
+                continue
             break
         messages.append(
             {
@@ -204,6 +218,6 @@ def run_turn(
         return last[-1]
 
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
-    answer = finalize_answer(generate, results, ctx.store, allowed=numbers_in(text))
+    answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
     box.response(session, answer.text, answer.verified, answer.problems)
     return TurnResult(answer.text, "end_turn", results, answer.verified, reply=last[-1].strip())

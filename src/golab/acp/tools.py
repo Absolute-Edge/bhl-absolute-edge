@@ -16,6 +16,9 @@ from golab.events.store import EventStore
 from golab.ingest.excel import ingest_source
 from golab.planning.fuel import blocked_resources_report, forecast_generators
 from golab.planning.plan import (
+    SUBJECT as PLAN_SUBJECT,
+)
+from golab.planning.plan import (
     approve_plan,
     describe_plan,
     fuel_plan_report,
@@ -23,7 +26,7 @@ from golab.planning.plan import (
     reject_plan,
 )
 from golab.profiles import load_profile
-from golab.schemas import Event, FacilityProfile, ToolResult
+from golab.schemas import Event, EventType, FacilityProfile, ToolResult
 from golab.sync.bundle import import_bundle, preview_export, write_bundle
 
 log = logging.getLogger("golab.acp.tools")
@@ -97,11 +100,11 @@ class PlanInput(_In):
 
 
 class PlanIdInput(_In):
-    plan_id: str = Field(description="Id planu z wyniku propose_fuel_plan, np. plan-1a2b3c4d")
+    plan_id: str | None = Field(None, description="Id planu z wyniku propose_fuel_plan; puste = ostatni zaproponowany plan")
 
 
 class DeliveryInput(_In):
-    plan_id: str = Field(description="Id zatwierdzonego planu")
+    plan_id: str | None = Field(None, description="Id zatwierdzonego planu; puste = ostatni zatwierdzony plan")
     generator_id: str = Field(description="Id agregatu z kolejki planu, np. AGR-P3")
     liters: float = Field(gt=0, description="Zatankowane litry")
     kierowca: str | None = Field(None, description="Kto fizycznie tankował (opcjonalnie)")
@@ -213,10 +216,23 @@ def _import(ctx: ToolContext, args: BundleInput) -> ToolResult:
     )
 
 
+# Model przepisywał id z przykładu w opisie albo zmyślał je, gdy nie było go w historii rozmowy,
+# więc domyślnie bierzemy plan wskazany przez dziennik; operator i tak widzi go w oknie zgody.
+def _latest_plan(ctx: ToolContext, status: str) -> str:
+    ids = dict.fromkeys(e.value.get("id") for e in reversed(ctx.store.all(type=EventType.plan, subject=PLAN_SUBJECT)))
+    for plan_id in ids:
+        found = load_plan(ctx.store, plan_id)
+        if found and found[0].status == status:
+            return plan_id
+    raise ToolError("Nie ma planu " + ("do zatwierdzenia. Najpierw policz plan (propose_fuel_plan)." if status == "proposed"
+                                       else "zatwierdzonego. Najpierw zatwierdź plan (approve_plan)."))
+
+
 def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
-    found = load_plan(ctx.store, args.plan_id)
+    plan_id = args.plan_id or _latest_plan(ctx, "proposed")
+    found = load_plan(ctx.store, plan_id)
     if found is None:
-        raise ToolError(f"Nie ma planu {args.plan_id}. Najpierw policz plan (propose_fuel_plan).")
+        raise ToolError(f"Nie ma planu {plan_id}. Najpierw policz plan (propose_fuel_plan).")
     plan, event = found
     if plan.status != "proposed":
         raise ToolError(f"Plan {plan.id} ma już status {plan.status}; policz nowy plan (propose_fuel_plan).")
@@ -244,8 +260,9 @@ def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
 
 
 def _delivery(ctx: ToolContext, args: DeliveryInput) -> ToolResult:
-    event = record_delivery(ctx.store, args.plan_id, args.generator_id, args.liters, ctx.operator, args.kierowca)
-    return _event_result(f"Zapisano tankowanie {args.generator_id}: {args.liters:g} l wg planu {args.plan_id}.", event)
+    plan_id = args.plan_id or _latest_plan(ctx, "approved")
+    event = record_delivery(ctx.store, plan_id, args.generator_id, args.liters, ctx.operator, args.kierowca)
+    return _event_result(f"Zapisano tankowanie {args.generator_id}: {args.liters:g} l wg planu {plan_id}.", event)
 
 
 _INGEST = Tool("ingest_source", "Wczytuje Excel węzła (stany stacji albo agregaty gminy) do dziennika zdarzeń.", SourceInput, _ingest, "read")

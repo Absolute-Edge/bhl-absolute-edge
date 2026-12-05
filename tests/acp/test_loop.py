@@ -5,7 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from golab.acp.loop import ALLOW, CANCELLED, MAX_STEPS, NO_DECISION, REJECT, run_turn
+from golab.acp.loop import (
+    ALLOW,
+    CANCELLED,
+    MAX_STEPS,
+    NO_DECISION,
+    NO_TOOL,
+    REJECT,
+    run_turn,
+)
 from golab.acp.tools import ToolContext, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
@@ -108,7 +116,9 @@ def test_own_excel_is_loaded_by_code_once(empty_gmina):
     llm = ScriptedLLM([_call("forecast_generators"), Reply("AGR-P3: 3.75 h.")])
     _, rec = _turn(llm, empty_gmina)
     assert rec.started == ["ingest_source", "forecast_generators"]
-    assert "agregat" in json.loads(llm.requests[0][-1]["content"])["wynik"]
+    *_, ingested, question = llm.requests[0]
+    assert "agregat" in json.loads(ingested["content"])["wynik"]
+    assert question == {"role": "user", "content": "?"}
 
     _, rec = _turn(ScriptedLLM([Reply("Bez zmian.")]), empty_gmina)
     assert rec.started == []
@@ -184,6 +194,22 @@ def test_closed_dialog_changes_nothing(ctx):
     assert _plan_statuses(ctx) == ["proposed"]
 
 
+def test_plan_id_defaults_to_latest_plan(ctx):
+    plan_id = _proposed_plan(ctx)
+    _, rec = _turn(ScriptedLLM([_call("approve_plan"), Reply("Zatwierdzony.")]), ctx)
+    assert rec.asked[0].details["plan_id"] == plan_id
+
+    _turn(ScriptedLLM([_call("record_delivery", generator_id="AGR-P3", liters=90), Reply("Zapisano.")]), ctx)
+    delivery = ctx.store.all(type="delivery")[-1]
+    assert delivery.value["plan_id"] == plan_id
+
+
+def test_no_plan_to_approve_says_what_to_do(ctx):
+    _, rec = _turn(ScriptedLLM([_call("approve_plan"), Reply("Brak planu.")]), ctx)
+
+    assert "propose_fuel_plan" in rec.finished[0][1]
+
+
 def test_empty_plan_cannot_be_approved(empty_gmina):
     _turn(ScriptedLLM([_call("propose_fuel_plan"), Reply("Pusty plan.")]), empty_gmina)
     plan_id = empty_gmina.store.all(subject="plan_paliwowy")[-1].value["id"]
@@ -248,6 +274,22 @@ def test_cancel_stops_before_next_llm_call(ctx):
 
     assert result.stop_reason == "cancelled"
     assert rec.started == []
+
+
+def test_data_without_tool_call_gets_one_nudge(ctx):
+    llm = ScriptedLLM([Reply("AGR-P1: 24 h [ev:7f3a9c2d]."), _call("forecast_generators"), Reply("AGR-P3: 3.75 h.")])
+    result, rec = _turn(llm, ctx)
+
+    assert llm.requests[1][-1]["content"] == NO_TOOL
+    assert rec.started == ["forecast_generators"]
+    assert result.reply == "AGR-P3: 3.75 h."
+
+
+def test_operator_numbers_do_not_trigger_nudge(ctx):
+    llm = ScriptedLLM([Reply("Przyjąłem: 120 l dla AGR-P3.")])
+    _turn(llm, ctx, text="zatankowali 120 l do AGR-P3")
+
+    assert len(llm.requests) == 1
 
 
 def test_numbers_typed_by_operator_are_not_flagged(ctx):
