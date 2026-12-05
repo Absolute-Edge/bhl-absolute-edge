@@ -156,7 +156,7 @@ def test_model_sources_are_replaced_by_system_section(ctx, own):
 def test_node_decides_tool_set():
     assert set(tools_for("gmina")) == {
         "ingest_source", "import_bundle", "find_blocked_resources", "forecast_generators",
-        "advise", "propose_fuel_plan", "approve_plan", "record_delivery", "fuel_ledger", "audit_log", "show_source", "read_photo",
+        "facilities_status", "advise", "propose_fuel_plan", "approve_plan", "record_delivery", "fuel_ledger", "audit_log", "show_source", "read_photo",
     }
 
 
