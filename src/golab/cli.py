@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
+from pathlib import Path
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -16,9 +18,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    # stdout belongs to the ACP JSON-RPC stream; any stray print there breaks the client.
+    logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if args.command == "acp":
-        print(f"golab acp --node {args.node} --db {args.db}: serwer ACP jeszcze nie istnieje (issue #5)", file=sys.stderr)
-        return 2
+        from golab.acp.server import serve
+
+        serve(args.node, Path(args.db))
     return 0
 
 
