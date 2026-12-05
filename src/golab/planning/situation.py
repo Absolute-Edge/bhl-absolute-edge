@@ -195,6 +195,19 @@ def _deadlines(store, now: datetime, registry: dict, warnings: list[str]) -> tup
     return out, impact.event_ids
 
 
+def _plan(store) -> dict:
+    """Plan operacyjny (#104) i jego trasy; bez modułu albo bez planu: `plan` None, `trasy` [] (§10.2)."""
+    try:
+        from golab.logistics.plan import load_operational_plan
+    except ImportError:
+        return {"plan": None, "trasy": []}
+    plan = load_operational_plan(store)
+    if not plan:
+        return {"plan": None, "trasy": []}
+    plan = dict(plan)
+    return {"plan": plan, "trasy": plan.pop("trasy", None) or []}
+
+
 def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
     warnings: list[str] = []
     registry = _own_rows(store, "placowka_rejestr", lambda e: e.value.get("id") or None, warnings)
@@ -228,8 +241,7 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
         "niewiedza": [
             {k: s[k] for k in ("node", "ostatni", "wiek_h", "akcja", "opis", "rodzaj")} for s in spots.data["niewiedza"]
         ],
-        "plan": None,  # #102–#104
-        "trasy": [],  # #103
+        **_plan(store),
     }
     warnings += spots.data["ostrzezenia"]
     cited = [r.id for r in registry.values()] + [d.id for d in deps] + [r.id for r in roads.values()] + spots.event_ids

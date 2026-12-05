@@ -267,3 +267,33 @@ def test_never_reported_facility_with_known_deadline_stays_in_queue(store):
     dps = next(it for it in queue(store) if it["node"] == "dps-lesna")
 
     assert dps["poziom"] != "BRAK_DANYCH" and dps["termin_min"]
+
+
+def test_snapshot_takes_operational_plan_and_routes_when_available(empty_store, monkeypatch):
+    """#104: plan z golab.logistics.plan.load_operational_plan; trasy snapshotu to trasy planu."""
+    import sys
+    import types
+
+    plan = {"id": "PLAN-abc", "status": "proposed", "przydzialy": [], "niezaspokojone": [], "ostrzezenia": [],
+            "trasy": [{"pojazd": "OSP-1", "przystanki": []}], "warunkowy": False}
+    fake = types.ModuleType("golab.logistics.plan")
+    fake.load_operational_plan = lambda store, plan_id=None: plan
+    monkeypatch.setitem(sys.modules, "golab.logistics.plan", fake)
+
+    snap = situation_snapshot(empty_store, NOW)
+
+    assert snap["plan"]["id"] == "PLAN-abc" and "trasy" not in snap["plan"]
+    assert snap["trasy"] == [{"pojazd": "OSP-1", "przystanki": []}]
+
+
+def test_snapshot_without_plan_module_or_plan_keeps_empty_keys(empty_store, monkeypatch):
+    import sys
+    import types
+
+    fake = types.ModuleType("golab.logistics.plan")
+    fake.load_operational_plan = lambda store, plan_id=None: None
+    monkeypatch.setitem(sys.modules, "golab.logistics.plan", fake)
+
+    snap = situation_snapshot(empty_store, NOW)
+
+    assert snap["plan"] is None and snap["trasy"] == []
