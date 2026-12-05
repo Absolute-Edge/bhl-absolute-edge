@@ -19,11 +19,18 @@ def load_snapshot(store, now) -> dict:
     return situation_snapshot(store, now)
 
 
-def render_status(snapshot: dict, w_terenie: list[dict] | None = None) -> str:
+def load_expected(store, now) -> set[str]:
+    """Placówki z rejestru, od których oczekujemy meldunków: tylko one idą do linii „Świeżość”."""
+    from golab.events.blind_spots import _registry, expects_reports
+
+    return {fid for fid, reg in _registry(store, now, []).items() if expects_reports(reg)}
+
+
+def render_status(snapshot: dict, w_terenie: list[dict] | None = None, oczekiwane: set[str] | None = None) -> str:
     teraz = snapshot.get("teraz")
     lines = [
         f"TERAZ {_hhmm(teraz)}",
-        *_swiezosc(snapshot),
+        *_swiezosc(snapshot, oczekiwane),
         "",
         "KOLEJKA",
         *_kolejka(snapshot.get("kolejka") or []),
@@ -40,9 +47,11 @@ def render_status(snapshot: dict, w_terenie: list[dict] | None = None) -> str:
     return "\n".join(lines)
 
 
-def _swiezosc(snap: dict) -> list[str]:
+def _swiezosc(snap: dict, oczekiwane: set[str] | None = None) -> list[str]:
     znaki = []
     for w in snap.get("swiezosc") or []:
+        if oczekiwane is not None and w.get("node") not in oczekiwane:
+            continue
         stan, wiek = w.get("stan"), w.get("wiek_min")
         if stan == "nigdy":
             opis = "nigdy"
@@ -52,8 +61,12 @@ def _swiezosc(snap: dict) -> list[str]:
             opis = f"{wiek} min" if wiek < 120 else f"{wiek // 60} h"
         znaki.append(f"{ZNAK_SWIEZOSCI.get(stan, '?')} {_s(w.get('node'))} {opis}")
     lines = [f"Świeżość: {' · '.join(znaki) or 'brak danych'}"]
+    nazwy = {p.get("id"): p.get("nazwa") for p in snap.get("placowki") or []}
     for n in snap.get("niewiedza") or []:
-        lines.append(f"  ? {_s(n.get('node'))}: brak od {_liczba(n.get('wiek_h'))} h → {_s(n.get('akcja'))}")
+        kto = _s(nazwy.get(n.get("node")) or n.get("node"))
+        wiek = n.get("wiek_h")
+        ile = "nigdy nie meldował" if wiek is None else f"brak od {_liczba(wiek)} h"
+        lines.append(f"  ? {kto}: {ile} → {_s(n.get('akcja'))}")
     return lines
 
 
