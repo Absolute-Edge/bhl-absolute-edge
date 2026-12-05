@@ -1,16 +1,10 @@
 'use strict';
-// Dashboard sztabu: czyta lokalne API `golab serve` (127.0.0.1). Nic nie liczy: terminy, kolejkę i stany daje kod
-// GołąbAI w snapshocie (docs/wersja_v2.md §10.2). UI niczego nie zatwierdza; decyzje zostają w Air.
+// Zakładka „Teraz”: mapa, kolejka, czat. Czyta /api/snapshot co 5 s (także na innych zakładkach, bo pasek górny
+// i stopka są wspólne). Terminy, kolejkę i stany liczy kod GołąbAI (docs/wersja_v2.md §10.2), nie przeglądarka.
 
-const API = new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8765';
 const POLL_MS = 5000;
 const CHIPS = ['Co jest najpilniejsze?', 'Który agregat zgaśnie pierwszy?', 'Co zależy od stacji Orlik?'];
 
-// Do czasu pola „zasoby” w snapshocie (prośba w #143): do której placówki należy węzeł-zasób z grafu zależności.
-const ZASOBY_V2 = {
-  'AGR-ZK': 'gmina', 'AGR-SZTAB': 'gmina', 'AGR-P3': 'wodociag', 'P3': 'wodociag', 'Z2': 'wodociag',
-  'SUW-1': 'wodociag', 'Z1': 'wodociag', 'AGR-DPS': 'dps-lesna', 'AGR-SZP-POW': 'szpital-pow',
-};
 const LINE = {
   paliwo: { color: 'var(--paliwo)', dash: '' }, woda: { color: 'var(--woda)', dash: '' },
   prad: { color: 'var(--prad)', dash: '9 6' }, chlod: { color: 'var(--chlod)', dash: '2 6' },
@@ -24,31 +18,6 @@ const STATUS = {
 const POZIOM = { PILNE: 'red', UWAGA: 'amber', BRAK_DANYCH: 'unk', NORMALNE: 'none' };
 
 const state = { snap: null, wersja: null, sel: null, online: null, rendered: 0, chat: [] };
-const $ = (id) => document.getElementById(id);
-
-function h(tag, attrs, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'style') el.style.cssText = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v);
-  }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
-  return el;
-}
-
-// Czas: zawsze godzina zegarowa, brak danych to „?”, nigdy 0.
-const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '?');
-const span = (a, b) => (!a ? '—' : hhmm(a) === hhmm(b) || !b ? hhmm(a) : `${hhmm(a)}–${hhmm(b)}`);
-function inTime(iso) {
-  if (!iso) return '';
-  const min = Math.round((new Date(iso) - Date.now()) / 60000);
-  if (min <= 0) return 'już minął';
-  return min < 60 ? `za ${min} min` : `za ${Math.floor(min / 60)} h ${min % 60} min`;
-}
-const age = (min) => (min == null ? 'nigdy' : min < 60 ? `${min} min temu` : `${(min / 60).toFixed(1).replace('.', ',')} h temu`);
 
 // --- Dane ze snapshotu -------------------------------------------------------------------------------------
 
@@ -56,9 +25,8 @@ function places() { return Object.fromEntries((state.snap?.placowki || []).map((
 
 function owner(id, P) {
   if (P[id]) return id;
-  const z = state.snap?.zasoby;
-  const fromApi = Array.isArray(z) ? z.find((r) => r.id === id)?.node : z?.[id];
-  const node = fromApi || ZASOBY_V2[id];
+  // Węzeł-zasób z grafu zależności (np. AGR-P3) należy do placówki; mapowanie daje API w snapshot.zasoby.
+  const node = (state.snap?.zasoby || []).find((r) => r.id === id)?.node;
   return node && P[node] ? node : null;
 }
 
@@ -344,32 +312,6 @@ async function poll() {
   }
 }
 
-function toast(text, err) {
-  const t = $('toast');
-  t.textContent = text;
-  t.className = `toast${err ? ' err' : ''}`;
-  t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { t.hidden = true; }, err ? 12000 : 7000);
-}
-
-async function upload(file) {
-  if (!file) return;
-  try {
-    const r = await fetch(`${API}/api/import?plik=${encodeURIComponent(file.name)}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
-    });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) {
-      toast(`Wczytano ${j.plik} od ${j.od}: nowe ${j.dodane}, duplikaty ${j.duplikaty}, ${j.podpisany ? 'podpisany' : 'bez podpisu'}.`);
-      state.wersja = null;
-      poll();
-    } else toast(`Odrzucony: ${j.blad || `HTTP ${r.status}`}`, true);
-  } catch {
-    toast('Brak połączenia z golab serve: pakiet nie został wczytany.', true);
-  }
-}
-
 function inline(text) {
   // Tylko **pogrubienie** z odpowiedzi modelu; reszta jako zwykły tekst.
   return String(text).split('**').map((part, i) => (i % 2 ? h('b', {}, part) : part));
@@ -406,20 +348,16 @@ async function ask(q) {
 
 // --- Start -------------------------------------------------------------------------------------------------
 
+VIEWS.teraz = { title: 'Sztab kryzysowy' };
+onImported.push(() => { state.wersja = null; poll(); });
 $('chips').replaceChildren(...CHIPS.map((c) => h('button', { class: 'chip', type: 'button', onclick: () => ask(c) }, c)));
 $('ask-form').addEventListener('submit', (e) => { e.preventDefault(); ask($('ask').value); $('ask').value = ''; });
 $('pkg-file').addEventListener('change', (e) => { upload(e.target.files[0]); e.target.value = ''; });
-$('urgent').addEventListener('click', () => { const u = urgentItem(); const id = u && owner(u.node, places()); if (id) select(id); });
-$('night').addEventListener('click', () => {
-  const on = document.body.classList.toggle('night');
-  $('night').setAttribute('aria-pressed', String(on));
-  localStorage.setItem('golab-night', on ? '1' : '');
+$('urgent').addEventListener('click', () => {
+  const u = urgentItem(); const id = u && owner(u.node, places());
+  if (id) { location.hash = '#teraz'; select(id); }
 });
-if (localStorage.getItem('golab-night')) { document.body.classList.add('night'); $('night').setAttribute('aria-pressed', 'true'); }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.sel) select(null); });
-window.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drag'); });
-window.addEventListener('dragleave', () => document.body.classList.remove('drag'));
-window.addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('drag'); upload(e.dataTransfer.files[0]); });
 
 renderHeader();
 renderFooter();

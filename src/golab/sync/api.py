@@ -5,6 +5,12 @@ Host musi być 127.0.0.1 albo localhost, Origin (jeśli jest) http://localhost|1
 GET /api/snapshot → 200 jak `golab status --json`, plus "wersja" (liczba zdarzeń w dzienniku),
   "zasoby" [{"id": "AGR-P3", "node": "wodociag"}] (węzeł-zasób grafu → placówka) i
   "meta" {"operator", "ostatni_import": {"czas", "nadawca", "plik"} | null, "ostatnia_kopia": {"czas", "gdzie"} | null}.
+GET /api/ewidencja → {"wydania": issue_ledger().data, "paliwo": fuel_ledger().data} (wyjazdy, dostawy, w terenie, tankowania).
+GET /api/skrzynka?n=100 (1–500) → {"entries": [{"id", "ts", "node", "session", "kind", "name", "payload"}]}, od najnowszych.
+GET /api/pakiety → {"importy": [{"od", "plik", "pakiet", "utworzony", "zaimportowano", "zdarzen", "dodane", "duplikaty",
+  "podpisany", "event_id"}]}, od najnowszych.
+GET /api/placowka?do=gmina → podgląd eksportu węzła placówki (nic nie zapisuje): {"node", "do", "oferta_zostaje": [...],
+  "zdarzenia": [{"id", "subject", "plik", "miejsce", "wychodzi": {pole: wartość}, "zostaje": [pole]}]}; 400 bez profilu.
 POST /api/import, octet-stream (surowy .golab, opcjonalnie ?plik=nazwa.golab) albo json {"path": "var/outbox/x.golab"}
   → 200 {"plik": "x.golab", "dodane": 3, "duplikaty": 0, "podpisany": true, "od": "stacja-orlik"}
   → 400 {"blad": "...", "odrzucony": true} (baza nietknięta)
@@ -32,13 +38,16 @@ from urllib.parse import parse_qs, urlsplit
 
 from golab.acp.loop import CANCELLED, run_turn
 from golab.acp.tools import ToolContext, operator_name, tools_for
-from golab.audit.blackbox import BlackBox
+from golab.audit.blackbox import BlackBox, audit_log
 from golab.audit.citations import numbers_in, validate_answer
 from golab.events.backup import backup_dir, list_backups
+from golab.events.ledger import fuel_ledger
 from golab.events.store import EventStore
+from golab.events.wydania import issue_ledger
 from golab.llm.client import LLMUnavailable, llm_from_env
 from golab.planning.stock import stock_rows
-from golab.sync.bundle import MAX_BUNDLE_BYTES, BundleError, apply_bundle, open_bundle
+from golab.profiles import filter_for_export, load_profiles
+from golab.sync.bundle import MAX_BUNDLE_BYTES, BundleError, apply_bundle, offer_kept, open_bundle, preview_export
 from golab.sync.crypto import KEYS_DIR, load_trusted
 from golab.sync.status import load_snapshot
 
@@ -48,6 +57,7 @@ PORT = 8765
 HOST = "127.0.0.1"
 MAX_JSON = 64 * 1024
 PYTANIE_MAX = 2000
+SKRZYNKA_MAX = 500
 _ORIGIN = re.compile(r"http://(localhost|127\.0\.0\.1)(:\d+)?")
 
 
@@ -96,6 +106,27 @@ def _meta(store) -> dict:
         "ostatnia_kopia": {"czas": datetime.fromtimestamp(kopie[-1].stat().st_mtime, UTC).isoformat(), "gdzie": str(gdzie)}
         if kopie else None,
     }
+
+
+def _pakiety(store) -> dict:
+    importy = [{**e.value, "event_id": e.id} for e in store.all(subject="import_pakietu")]
+    return {"importy": sorted(importy, key=lambda v: v.get("zaimportowano") or "", reverse=True)}
+
+
+def _placowka(store, do: str, now: datetime) -> dict:
+    """Co placówka wyśle (biała lista profilu) i co zostaje u niej. Ten sam filtr co przy eksporcie, nic nie zapisuje."""
+    profile = load_profiles().get(store.node)
+    if profile is None:
+        raise _HttpError(400, f"Węzeł {store.node} nie ma profilu placówki, więc niczego nie eksportuje.")
+    zdarzenia = []
+    for e in store.all(node=profile.node):
+        f = filter_for_export(e, profile, now=now)
+        wychodzi = {k: v for k, v in f.value.items() if not k.startswith("_")} if f else {}
+        zostaje = [k for k in e.value if not k.startswith("_") and k not in wychodzi]
+        zdarzenia.append({"id": e.id, "subject": e.subject, "plik": e.source.file, "miejsce": e.source.locator,
+                          "wychodzi": wychodzi, "zostaje": zostaje})
+    bundle = preview_export(store, profile, do, now=now)
+    return {"node": store.node, "do": do, "zdarzenia": zdarzenia, "oferta_zostaje": offer_kept(store, bundle, now)}
 
 
 def _origin_dozwolony(origin: str | None) -> bool:
@@ -173,16 +204,37 @@ class _Handler(BaseHTTPRequestHandler):
             raise _HttpError(400, "Oczekiwano obiektu JSON.")
         return obj
 
+    def _query(self, name: str, default: str) -> str:
+        return parse_qs(urlsplit(self.path).query).get(name, [default])[0].strip()
+
     def _get(self) -> None:
-        if self._path() != "/api/snapshot":
+        path = self._path()
+        if path not in ("/api/snapshot", "/api/ewidencja", "/api/skrzynka", "/api/pakiety", "/api/placowka"):
             raise _HttpError(404, "Nie ma takiego adresu.")
         srv = self.server
+        if path == "/api/skrzynka":
+            n = self._query("n", "100")
+            if not n.isdigit() or not 1 <= int(n) <= SKRZYNKA_MAX:
+                raise _HttpError(400, f'"n" musi być liczbą 1–{SKRZYNKA_MAX}.')
+            box = BlackBox(srv.db, srv.node)
+            try:
+                self._send(200, {"entries": audit_log(box, int(n)).data["entries"]})
+            finally:
+                box.close()
+            return
         store = EventStore(srv.db, srv.node)  # sqlite wiąże połączenie z wątkiem, więc osobno na każde żądanie
         try:
             now = datetime.now().astimezone()
-            snap = load_snapshot(store, now)
-            # Dziennik jest tylko dopisywany, więc ta liczba rośnie przy każdej zmianie stanu.
-            self._send(200, {**snap, "wersja": len(store.all()), "zasoby": _zasoby(store, snap, now), "meta": _meta(store)})
+            if path == "/api/ewidencja":
+                self._send(200, {"wydania": issue_ledger(store).data, "paliwo": fuel_ledger(store).data})
+            elif path == "/api/pakiety":
+                self._send(200, _pakiety(store))
+            elif path == "/api/placowka":
+                self._send(200, _placowka(store, self._query("do", "gmina") or "gmina", now))
+            else:
+                snap = load_snapshot(store, now)
+                # Dziennik jest tylko dopisywany, więc ta liczba rośnie przy każdej zmianie stanu.
+                self._send(200, {**snap, "wersja": len(store.all()), "zasoby": _zasoby(store, snap, now), "meta": _meta(store)})
         finally:
             store.close()
 

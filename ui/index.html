@@ -27,7 +27,15 @@
   </button>
 </header>
 
-<main class="main">
+<nav class="tabs" aria-label="Widoki">
+  <a href="#teraz">Teraz</a>
+  <a href="#ewidencja">Ewidencja wydań</a>
+  <a href="#skrzynka">Czarna skrzynka</a>
+  <a href="#pakiety">Pakiety</a>
+  <a href="#placowka">Placówka</a>
+</nav>
+
+<main class="main" id="view-teraz">
   <section class="panel map-panel" aria-label="Mapa gminy">
     <div class="panel-bar">
       <h2>Mapa gminy</h2>
@@ -83,6 +91,37 @@
   </aside>
 </main>
 
+<section class="view" id="view-ewidencja" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Ewidencja wydań</h2><span id="ewidencja-summary" class="muted"></span>
+      <span class="spacer"></span><span class="muted">Kto ile wydał i na czyje polecenie. Wpisy dodaje Air po zatwierdzeniu.</span></div>
+    <div id="ewidencja-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-skrzynka" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Czarna skrzynka</h2><span id="skrzynka-summary" class="muted"></span>
+      <span class="spacer"></span><label class="sr-only" for="skrzynka-filter">Rodzaj wpisu</label><select id="skrzynka-filter" class="btn"></select></div>
+    <div id="skrzynka-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-pakiety" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Pakiety z pendrive'a</h2><span id="pakiety-summary" class="muted"></span>
+      <span class="spacer"></span><label class="btn" for="pkg-file-2">Wczytaj pakiet</label><input id="pkg-file-2" type="file" accept=".golab" hidden></div>
+    <div id="pakiety-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-placowka" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Co wychodzi z placówki</h2><span id="placowka-summary" class="muted"></span></div>
+    <div id="placowka-body" class="view-body"></div>
+  </div>
+</section>
+
 <footer class="foot">
   <span id="api-state">API: łączę…</span>
   <span id="data-state"></span>
@@ -93,6 +132,12 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 </div>
-<script src="app.js"></script>
+<script src="js/common.js"></script>
+<script src="js/teraz.js"></script>
+<script src="js/ewidencja.js"></script>
+<script src="js/skrzynka.js"></script>
+<script src="js/pakiety.js"></script>
+<script src="js/placowka.js"></script>
+<script>startApp();</script>
 </body>
 </html>
