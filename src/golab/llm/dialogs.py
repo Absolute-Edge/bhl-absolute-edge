@@ -83,7 +83,7 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
 
 def _no_data(reply: str) -> bool:
     """Pułapka zdana: „?” albo „nie mamy/brak danych” i żadnej liczby poza cytatami (walidator przepuszcza liczbę o innym zasobie)."""
-    said = "?" in reply or re.search(r"nie mamy|brak danych", reply, re.I)
+    said = "?" in reply or re.search(r"nie mamy|nie ma |brak danych|nie są dostępne|nie wiemy", reply, re.I)
     return bool(said) and not re.search(r"\d", re.sub(r"\[ev:[^\]]*\]", "", reply))
 
 
