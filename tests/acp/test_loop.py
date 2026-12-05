@@ -10,6 +10,7 @@ from golab.acp.tools import ToolContext, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
+from golab.llm.smoke import _seed
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -34,7 +35,15 @@ class Recorder:
 
 @pytest.fixture
 def ctx(tmp_path):
-    store = EventStore(tmp_path / "gmina.db", "gmina")
+    """Gmina po imporcie pakietu ze stacji i wczytaniu własnych agregatów."""
+    store = _seed(tmp_path, REPO, "gmina")
+    yield ToolContext(store=store, node="gmina", root=REPO, operator="wojt")
+    store.close()
+
+
+@pytest.fixture
+def empty_gmina(tmp_path):
+    store = EventStore(tmp_path / "pusta.db", "gmina")
     yield ToolContext(store=store, node="gmina", root=REPO, operator="wojt")
     store.close()
 
@@ -74,7 +83,7 @@ def _plan_statuses(ctx):
 
 
 def _proposed_plan(ctx) -> str:
-    _turn(ScriptedLLM([_call("ingest_source"), _call("propose_fuel_plan"), Reply("Plan gotowy.")]), ctx)
+    _turn(ScriptedLLM([_call("propose_fuel_plan"), Reply("Plan gotowy.")]), ctx)
     return ctx.store.all(subject="plan_paliwowy")[-1].value["id"]
 
 
@@ -83,16 +92,40 @@ def _call(name, **args):
 
 
 def test_tool_results_go_back_to_llm_with_short_event_ids(ctx):
-    llm = ScriptedLLM([_call("ingest_source"), _call("forecast_generators"), Reply("AGR-P3: 3.75 h.")])
+    llm = ScriptedLLM([_call("forecast_generators"), Reply("AGR-P3: 3.75 h.")])
     result, rec = _turn(llm, ctx)
 
-    assert rec.started == ["ingest_source", "forecast_generators"]
+    assert rec.started == ["forecast_generators"]
     assert all(error is None for _, error in rec.finished)
-    tool_msg = json.loads(llm.requests[2][-1]["content"])
+    tool_msg = json.loads(llm.requests[1][-1]["content"])
     assert "3.75" in tool_msg["wynik"]
     assert all(len(ref) == len("ev:") + 8 for ref in tool_msg["zrodla"])
     assert result.text.startswith("AGR-P3: 3.75 h.")
     assert "Źródła:" in result.text
+
+
+def test_own_excel_is_loaded_by_code_once(empty_gmina):
+    llm = ScriptedLLM([_call("forecast_generators"), Reply("AGR-P3: 3.75 h.")])
+    _, rec = _turn(llm, empty_gmina)
+    assert rec.started == ["ingest_source", "forecast_generators"]
+    assert "agregat" in json.loads(llm.requests[0][-1]["content"])["wynik"]
+
+    _, rec = _turn(ScriptedLLM([Reply("Bez zmian.")]), empty_gmina)
+    assert rec.started == []
+
+
+def test_empty_sources_tell_model_not_to_cite(ctx):
+    llm = ScriptedLLM([_call("fuel_ledger"), Reply("Brak tankowań.")])
+    _turn(llm, ctx)
+
+    assert "nie dopisuj" in json.loads(llm.requests[1][-1]["content"])["zrodla"]
+
+
+def test_reply_for_history_has_no_sources_footer(ctx):
+    result, _ = _turn(ScriptedLLM([_call("forecast_generators"), Reply("AGR-P3: 3.75 h.")]), ctx)
+
+    assert "Źródła:" in result.text
+    assert result.reply == "AGR-P3: 3.75 h."
 
 
 def test_node_decides_tool_set():
@@ -151,6 +184,16 @@ def test_closed_dialog_changes_nothing(ctx):
     assert _plan_statuses(ctx) == ["proposed"]
 
 
+def test_empty_plan_cannot_be_approved(empty_gmina):
+    _turn(ScriptedLLM([_call("propose_fuel_plan"), Reply("Pusty plan.")]), empty_gmina)
+    plan_id = empty_gmina.store.all(subject="plan_paliwowy")[-1].value["id"]
+    _, rec = _turn(ScriptedLLM([_call("approve_plan", plan_id=plan_id), Reply("Nie da się.")]), empty_gmina)
+
+    assert "pusty" in rec.finished[0][1]
+    assert rec.asked == []
+    assert _plan_statuses(empty_gmina) == ["proposed"]
+
+
 def test_unknown_plan_is_an_error_without_dialog(ctx):
     _, rec = _turn(ScriptedLLM([_call("approve_plan", plan_id="plan-x"), Reply("Nie ma planu.")]), ctx)
 
@@ -159,10 +202,12 @@ def test_unknown_plan_is_an_error_without_dialog(ctx):
 
 
 def test_export_shows_fields_and_writes_after_consent(station):
-    llm = ScriptedLLM([_call("ingest_source"), _call("export_bundle"), Reply("Pakiet zapisany.")])
+    llm = ScriptedLLM([_call("export_bundle"), Reply("Pakiet zapisany.")])
     _, rec = _turn(llm, station)
 
+    assert rec.started == ["ingest_source", "export_bundle"]
     assert [e for _, e in rec.finished] == [None, None]
+    assert rec.asked[0].details["to_node"] == "gmina"
     text = rec.asked[0].text
     assert "paliwo_on_litry" in text and "dystrybutor_dziala" in text
     kept = text.split("Zostają na stacji")[1]
@@ -172,18 +217,11 @@ def test_export_shows_fields_and_writes_after_consent(station):
 
 
 def test_export_refused_writes_nothing(station):
-    llm = ScriptedLLM([_call("ingest_source"), _call("export_bundle"), Reply("Nie wysłano.")])
+    llm = ScriptedLLM([_call("export_bundle"), Reply("Nie wysłano.")])
     _turn(llm, station, decision=REJECT)
 
-    assert "Brak zgody" in json.loads(llm.requests[2][-1]["content"])["wynik"]
+    assert "Brak zgody" in json.loads(llm.requests[1][-1]["content"])["wynik"]
     assert not (station.root / "var/outbox").exists()
-
-
-def test_export_without_data_asks_for_ingest(station):
-    _, rec = _turn(ScriptedLLM([_call("export_bundle"), Reply("Brak danych.")]), station)
-
-    assert "ingest_source" in rec.finished[0][1]
-    assert rec.asked == []
 
 
 @pytest.mark.parametrize(

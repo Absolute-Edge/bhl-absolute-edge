@@ -139,7 +139,8 @@ class GolabAgent(Agent):
         if turn.stop_reason == "cancelled":
             return PromptResponse(stop_reason="cancelled")
         history = self._history.setdefault(session_id, [])
-        history += [{"role": "user", "content": text}, {"role": "assistant", "content": turn.text}]
+        # Bez stopki ze źródłami: model kopiował ją potem do własnych odpowiedzi.
+        history += [{"role": "user", "content": text}, {"role": "assistant", "content": turn.reply}]
         del history[:-HISTORY_MESSAGES]
         await self._say(session_id, turn.text)
         return PromptResponse(stop_reason="end_turn")

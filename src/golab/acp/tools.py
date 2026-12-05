@@ -89,9 +89,6 @@ class BundleInput(_In):
     path: str | None = Field(None, description="Ścieżka do pliku .golab; puste = najnowszy pakiet z var/inbox lub var/outbox")
 
 
-class ExportInput(_In):
-    to_node: str = Field(GMINA, description="Węzeł odbiorcy pakietu")
-
 
 class PlanInput(_In):
     hours: float = Field(
@@ -119,7 +116,8 @@ def _inside_root(ctx: ToolContext, raw: str) -> Path:
     return path
 
 
-def _default_source(node: str) -> str:
+def own_source(node: str) -> str:
+    """Excel tego węzła, względem katalogu projektu."""
     return DEFAULT_SOURCES.get(node) or DEFAULT_STATION_SOURCE.format(slug=node.replace("-", "_"))
 
 
@@ -136,7 +134,7 @@ def _event_result(summary: str, event: Event) -> ToolResult:
 
 
 def _ingest(ctx: ToolContext, args: SourceInput) -> ToolResult:
-    return ingest_source(ctx.store, _inside_root(ctx, args.path or _default_source(ctx.node)))
+    return ingest_source(ctx.store, _inside_root(ctx, args.path or own_source(ctx.node)))
 
 
 def _bundle_summary(bundle, store: EventStore) -> ToolResult:
@@ -155,13 +153,15 @@ def _bundle_summary(bundle, store: EventStore) -> ToolResult:
     )
 
 
-def _preview(ctx: ToolContext, args: ExportInput) -> ToolResult:
-    return _bundle_summary(preview_export(ctx.store, _profile(ctx), args.to_node), ctx.store)
+# Odbiorcy nie wybiera model: w MVP stacja wysyła tylko do gminy, a zmyślona nazwa węzła
+# (np. „gmina-orlik”) dawała pakiet, którego gmina nigdy nie znajdzie.
+def _preview(ctx: ToolContext, args: NoInput) -> ToolResult:
+    return _bundle_summary(preview_export(ctx.store, _profile(ctx), GMINA), ctx.store)
 
 
-def _export(ctx: ToolContext, args: ExportInput) -> Approval:
+def _export(ctx: ToolContext, args: NoInput) -> Approval:
     # Zapisujemy dokładnie ten pakiet, który właściciel zobaczył w oknie zgody, a nie liczony od nowa.
-    bundle = preview_export(ctx.store, _profile(ctx), args.to_node)
+    bundle = preview_export(ctx.store, _profile(ctx), GMINA)
     if not bundle.events:
         raise ToolError("Nie ma czego wysłać: najpierw wczytaj Excel stacji (ingest_source).")
     preview = _bundle_summary(bundle, ctx.store)
@@ -220,6 +220,8 @@ def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
     plan, event = found
     if plan.status != "proposed":
         raise ToolError(f"Plan {plan.id} ma już status {plan.status}; policz nowy plan (propose_fuel_plan).")
+    if plan.power is None and not plan.queue:
+        raise ToolError(f"Plan {plan.id} jest pusty, nie ma czego zatwierdzać: {'; '.join(plan.warnings) or 'brak danych'}.")
 
     def allow() -> ToolResult:
         return _event_result(f"Plan {plan.id} zatwierdzony przez {ctx.operator}.", approve_plan(ctx.store, plan.id, ctx.operator))
@@ -250,8 +252,8 @@ _INGEST = Tool("ingest_source", "Wczytuje Excel węzła (stany stacji albo agreg
 
 STATION_TOOLS = [
     _INGEST,
-    Tool("preview_export", "Pokazuje, co dokładnie wyjdzie ze stacji w pakiecie do gminy (tylko pola z białej listy).", ExportInput, _preview, "read"),
-    Tool("export_bundle", "Zapisuje pakiet .golab dla gminy do var/outbox. Wymaga zgody właściciela.", ExportInput, _export, "edit"),
+    Tool("preview_export", "Pokazuje, co dokładnie wyjdzie ze stacji w pakiecie do gminy (tylko pola z białej listy).", NoInput, _preview, "read"),
+    Tool("export_bundle", "Zapisuje pakiet .golab dla gminy do var/outbox. Wymaga zgody właściciela.", NoInput, _export, "edit"),
 ]
 
 GMINA_TOOLS = [

@@ -57,7 +57,6 @@ async def _roundtrip(
 
 def test_forecast_question_calls_tools_over_stdio(tmp_path):
     script = [
-        {"tool_calls": [{"name": "ingest_source", "arguments": {}}]},
         {"tool_calls": [{"name": "forecast_generators", "arguments": {}}]},
         {"content": "Najszybciej skończy się paliwo w AGR-P3: 3.75 h."},
     ]
@@ -86,7 +85,6 @@ def _station_root(tmp_path) -> Path:
 
 
 EXPORT_SCRIPT = [
-    {"tool_calls": [{"name": "ingest_source", "arguments": {}}]},
     {"tool_calls": [{"name": "export_bundle", "arguments": {}}]},
     {"content": "Gotowe."},
 ]
