@@ -88,7 +88,8 @@ Zmienne środowiskowe: `GOLAB_MODEL` (model Ollamy), `GOLAB_OPERATOR` (kto zatwi
 | **P1** | Podpis i szyfrowanie pakietów (też w agencie w Air, #41), komendy bez LLM, zakres niepewności prognozy (spalanie ±20%) | działa |
 | **P1** | Przepływ zapytanie–oferta między firmami, analiza efektu domina, mapa niewiedzy, dashboard z mapą, więcej placówek i meldunki mieszkańców | docelowe, niezrobione |
 | **P2** | Automatyczne kopie dziennika przed importem, zatwierdzeniem planu i tankowaniem | działa (#45) |
-| **P2** | Odczyt zdjęć zeszytu lokalnym modelem wizyjnym (#53), QR, głos, dynamiczny dobór modeli, trasy patroli | docelowe, niezrobione |
+| **P2** | Odczyt zdjęć zeszytu agregatu lokalnym modelem wizyjnym (#53) | dane ze złotą prawdą (#48) i filtr pakietu (#52) gotowe; odczyt modelem i import (#49–#51) w toku |
+| **P2** | QR, głos, dynamiczny dobór modeli, trasy patroli | docelowe, niezrobione |
 
 Demo pokazuje dwa węzły: stację i gminę. Docelowo w gminie jest wiele placówek, a koncepcja ([`docs/Golab_better.md`](docs/Golab_better.md) §15) opisuje cały zakres. Podpisy i szyfrowanie są gotowe w kodzie, ale MVP działa wyłącznie na danych syntetycznych i nie deklarujemy bezpiecznego wdrożenia na prawdziwych danych.
 
@@ -107,7 +108,7 @@ Szczegóły pomiarów modeli: [`docs/modele.md`](docs/modele.md).
 
 ## Dane
 
-W MVP używamy wyłącznie **danych syntetycznych** wygenerowanych przez zespół. Stacja, agregaty, firmy i NIP-y są fikcyjne. Skrypt `scripts/gen_scenario.py` (seed 20261205) generuje je powtarzalnie, bez sieci i bez bieżącej daty. Arkusz `Klienci` w Excelu stacji to celowa przynęta: test sprawdza, że żadna jego wartość nie trafia do gminy.
+Używamy wyłącznie **danych syntetycznych** wygenerowanych przez zespół. Stacja, agregaty, firmy, NIP-y i osoby są fikcyjne. Skrypt `scripts/gen_scenario.py` (seed 20261205) generuje je powtarzalnie, bez sieci i bez bieżącej daty. Arkusz `Klienci` w Excelu stacji to celowa przynęta: test sprawdza, że żadna jego wartość nie trafia do gminy. Do rozszerzenia o odczyt zdjęć `scripts/gen_zeszyt.py` generuje zdjęcia kartek z zeszytu agregatu DPS (wyraźne, krzywe, z poprawką i kleksem) i oczekiwany odczyt.
 
 Opis zbiorów (źródło, licencja, skrypt, seed) i zbiory rozważane poza MVP: [`docs/dane.md`](docs/dane.md). Formaty plików: [`data/README.md`](data/README.md).
 
