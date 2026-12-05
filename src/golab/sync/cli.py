@@ -144,7 +144,7 @@ def _export(args: argparse.Namespace) -> int:
     for e in bundle.events:
         fields = ", ".join(f"{k}={v}" for k, v in e.value.items() if k != "_pochodzi_z")
         print(f"  {e.subject}: {fields}  [źródło: {e.source.file} {e.source.locator}]")
-    print("Podpisany i zaszyfrowany." if keys else f"NIEPODPISANY i niezaszyfrowany ({ALLOW_UNSIGNED_ENV}=1).")
+    print("Podpisany i zaszyfrowany." if keys else f"NIEPODPISANY i niezaszyfrowany (tryb bez podpisu: {ALLOW_UNSIGNED_ENV}=1).")
     if not args.yes:
         try:
             answer = input("Wysłać? [t/N] ")
