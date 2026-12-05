@@ -130,7 +130,7 @@ def test_status_cli_freshness_skips_unexpected(tmp_path, capsys):
     assert "  ? DPS Leśna: nigdy nie meldował → kurs patrolu: zabierz pakiet" in out.splitlines()
 
     assert main(["status", "--db", db, "--node", "gmina", "--json"]) == 0
-    assert "os-lesne" in [w["node"] for w in json.loads(capsys.readouterr().out)["swiezosc"]]
+    assert "os-lesne" not in [w["node"] for w in json.loads(capsys.readouterr().out)["swiezosc"]]  # #141: snapshot też
 
 
 def test_equal_term_bounds_show_one_hour():

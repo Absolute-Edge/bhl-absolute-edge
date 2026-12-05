@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from golab.events.blind_spots import find_blind_spots
+from golab.events.blind_spots import expects_reports, find_blind_spots
 from golab.planning.fuel import STALE_AFTER_H, _latest, _trusted, find_blocked_resources, in_future, measured_at
 from golab.planning.impact import impact_analysis
 from golab.planning.stock import stock_deadlines, stock_rows
@@ -22,6 +22,8 @@ POZIOM_ORDER = {"PILNE": 0, "UWAGA": 1, "BRAK_DANYCH": 2, "NORMALNE": 3}
 KLASA_ORDER = {"A": 0, "B": 1, "C": 2}
 SYMBOL = {"PILNE": "▲", "UWAGA": "◆", "BRAK_DANYCH": "?", "NORMALNE": "●"}
 NOT_OWN = "rejestr gminy prowadzi gmina"
+# Klucze zasobów z kart są bez polskich znaków; w zdaniach dla człowieka piszemy je po polsku.
+ZASOB_NAZWA = {"chlod": "chłód"}
 
 
 def _ev(eid: str) -> str:
@@ -30,6 +32,19 @@ def _ev(eid: str) -> str:
 
 def _iso(t: datetime | None) -> str | None:
     return t.isoformat() if t else None
+
+
+def _people(n) -> int:
+    return int(n) if isinstance(n, (int, float)) and not isinstance(n, bool) else 0
+
+
+def _osob(n) -> str:
+    """„, dotyczy 60 osób” albo nic: placówka bez ludzi (stacja, magazyn) nie „dotyczy 0 osób”."""
+    return f", dotyczy {_people(n)} osób" if _people(n) else ""
+
+
+def _zasob(z: str) -> str:
+    return " ".join(ZASOB_NAZWA.get(w, w) for w in z.split(" "))
 
 
 def _minutes(now: datetime, t: datetime) -> int:
@@ -57,6 +72,8 @@ def _freshness(store, registry: dict[str, Event], now: datetime) -> tuple[list[d
     for fid in sorted(registry):
         reports = [ev for ev in store.all(node=fid) if not in_future(ev.ts, now)]
         if not reports:
+            if not expects_reports(registry[fid]):  # osiedla, szkoła (#142)
+                continue
             rows.append({"node": fid, "wiek_min": None, "stan": "nigdy"})
             continue
         newest[fid] = max(reports, key=lambda ev: (measured_at(ev)[0], ev.seq))
@@ -80,7 +97,8 @@ def _facility(fid: str, reg: Event | None, deadline: dict | None, blocked: bool,
     zrodla = list(dict.fromkeys(([_ev(reg.id)] if reg else []) + (deadline or {}).get("cites", [])))
     return {
         "id": fid, "nazwa": v.get("nazwa") or fid, "typ": v.get("typ"), "x": v.get("x"), "y": v.get("y"),
-        "klasa": v.get("klasa"), "ludzie": v.get("ludzie"), "ludzie_lezacy": v.get("ludzie_lezacy"), "stan": stan,
+        "klasa": v.get("klasa"), "ludzie": _people(v.get("ludzie")), "ludzie_lezacy": _people(v.get("ludzie_lezacy")),
+        "stan": stan,
         "najwczesniej_min": _iso(deadline and deadline["termin_min"]),
         "najwczesniej_max": _iso(deadline and deadline["termin_max"]),
         "przyczyna": (deadline.get("przyczyna") or [deadline["zasob"]]) if deadline else [],
@@ -92,7 +110,7 @@ def _item(node, poziom, czynnosc, termin, skutek, place, zrodla, wiek_min, akcja
     return {
         "node": node, "poziom": poziom, "czynnosc": czynnosc,
         "termin_min": termin[0], "termin_max": termin[1], "skutek": skutek,
-        "klasa": place.get("klasa"), "ludzie": place.get("ludzie") or 0, "odblokowuje": odblokowuje or [],
+        "klasa": place.get("klasa"), "ludzie": _people(place.get("ludzie")), "odblokowuje": odblokowuje or [],
         "zrodla": zrodla, "wiek_min": wiek_min, "akcja": akcja, "przyczyna": cause,
     }
 
@@ -101,20 +119,22 @@ def _clock(iso: str | None) -> str:
     return f"{datetime.fromisoformat(iso).astimezone():%H:%M}" if iso else "?"
 
 
+def _span(termin: tuple) -> str:
+    """„o 12:00” bez rozrzutu, „między 11:00 a 12:30” z rozrzutem."""
+    a, b = _clock(termin[0]), _clock(termin[1])
+    return f"o {a}" if a == b else f"między {a} a {b}"
+
+
 def _effect_item(place: dict, deadline: dict, now: datetime) -> dict:
     poziom, _ = _level(deadline["termin_min"], now)
     termin = (_iso(deadline["termin_min"]), _iso(deadline["termin_max"]))
     path = deadline.get("przyczyna") or []
     if len(path) > 1:  # termin z grafu: placówka traci funkcję, bo padnie źródło
-        what, skutek = path[0], (
-            f"{place['nazwa']} traci funkcję między {_clock(termin[0])} a {_clock(termin[1])} przez "
-            f"{' → '.join(path)}, dotyczy {place.get('ludzie') or 0} osób"
-        )
+        what = _zasob(path[0])
+        skutek = f"{place['nazwa']} traci funkcję {_span(termin)} przez {' → '.join(path)}{_osob(place.get('ludzie'))}"
     else:
-        what, skutek = deadline["zasob"], (
-            f"{place['nazwa']}: {deadline['zasob']} skończy się między {_clock(termin[0])} a {_clock(termin[1])}, "
-            f"dotyczy {place.get('ludzie') or 0} osób"
-        )
+        what = _zasob(deadline["zasob"])
+        skutek = f"{place['nazwa']}: {what} skończy się {_span(termin)}{_osob(place.get('ludzie'))}"
     return _item(place["id"], poziom, f"Zabezpiecz {what} dla {place['nazwa']}", termin, skutek,
                  place, place["zrodla"], place["wiek_min"] or 0, "dopasuj_zasob")
 
@@ -170,21 +190,52 @@ def _beneficiaries(nodes, places: dict, res_node: dict) -> list[str]:
     return sorted({res_node.get(n, n) for n in nodes} & set(places))
 
 
+def _upstream(root: str, places: dict, deps, dla: str = "") -> str:
+    """Działanie na źródle `root` z grafu: dowóz paliwa albo uruchomienie zasilania (nazwy z rejestru)."""
+    edges = [d.value for d in deps if d.value.get("do") == root]
+    names = ", ".join((places.get(e["od"]) or {}).get("nazwa") or e["od"] for e in edges)
+    if edges and all(e.get("rodzaj") == "paliwo" for e in edges):
+        return f"Dowieź paliwo do {root}{dla} (skąd: {names})"
+    return f"Uruchom {names} (zasila {root}{dla})" if edges else f"Zabezpiecz {root}{dla}"
+
+
+def _class(places: dict, nodes) -> str | None:
+    return min((places[n].get("klasa") for n in nodes if places[n].get("klasa") in KLASA_ORDER),
+               key=KLASA_ORDER.get, default=None)
+
+
+def _depend_on(root: str, benef: list[str], places: dict) -> tuple[str, int]:
+    ludzie = sum(_people(places[b].get("ludzie")) for b in benef)
+    return f"bez {root} funkcję tracą: {', '.join(places[b]['nazwa'] for b in benef)} ({ludzie} osób)", ludzie
+
+
 def _graph_cause(root: str, receivers: list[dict], benef: list[str], places, deps, fresh, now) -> dict:
     """Przyczyna z grafu: zasób `root`, od którego zależą odbiorcy bez własnych danych (osiedle, szkoła)."""
     termin, poziom = _inherit(receivers, now)
-    ups = [d.value["od"] for d in deps if d.value.get("do") == root]
-    czynnosc = f"Uruchom {', '.join(ups)} (zasila {root})" if ups else f"Zabezpiecz {root}"
-    names = [places[b]["nazwa"] for b in benef]
-    ludzie = sum(places[b].get("ludzie") or 0 for b in benef)
-    skutek = (f"{root} skończy się między {_clock(termin[0])} a {_clock(termin[1])}; od niego zależą: "
-              f"{', '.join(names)} ({int(ludzie)} osób)")
-    klasa = min((places[b].get("klasa") for b in benef if places[b].get("klasa") in KLASA_ORDER),
-                key=KLASA_ORDER.get, default=None)
+    kto, ludzie = _depend_on(root, benef, places)
+    skutek = f"{kto} {_span(termin)}"
+    klasa = _class(places, benef)
     zrodla = list(dict.fromkeys(z for r in receivers for z in r["zrodla"]))
     wiek = min((f["wiek_min"] for f in fresh if f and f["wiek_min"] is not None), default=0)
-    return _item(root, poziom, czynnosc, termin, skutek, {"klasa": klasa, "ludzie": ludzie}, zrodla, wiek,
-                 "dopasuj_zasob", benef, cause=True)
+    return _item(root, poziom, _upstream(root, places, deps), termin, skutek, {"klasa": klasa, "ludzie": ludzie},
+                 zrodla, wiek, "dopasuj_zasob", benef, cause=True)
+
+
+def _fold_into_owner(item: dict, root: str, receivers: list[dict], benef: list[str], places, deps, now) -> dict:
+    """Agregat placówki sam się kończy i zasila odbiorców bez danych: jedna pozycja właściciela, a nie dwie."""
+    terminy = [item] + [r for r in receivers if r["termin_min"]]
+    first = min(terminy, key=lambda r: datetime.fromisoformat(r["termin_min"]))
+    kto, ludzie = _depend_on(root, benef, places)
+    item.update(
+        termin_min=first["termin_min"], termin_max=first["termin_max"],
+        poziom=_level(datetime.fromisoformat(first["termin_min"]), now)[0],
+        czynnosc=_upstream(root, places, deps, f" dla {places[item['node']]['nazwa']}"),
+        skutek=f"{item['skutek']}; {kto}", ludzie=item["ludzie"] + ludzie,
+        klasa=_class(places, benef + [item["node"]]) or item["klasa"],
+        odblokowuje=[r["node"] for r in receivers], przyczyna=True,
+        zrodla=list(dict.fromkeys(item["zrodla"] + [z for r in receivers for z in r["zrodla"]])),
+    )
+    return item
 
 
 def _sort_key(it: dict) -> tuple:
@@ -231,6 +282,11 @@ def _queue(now, registry, deadlines, blocked, fresh, spots, deps, gen_node, res_
     for root, recs in by_root.items():
         benef = _beneficiaries(_below(children, [root]), places, res_node)
         owner = res_node.get(root)
+        mine = items.get(owner)
+        if (root in gen_node and mine and not mine["przyczyna"] and mine["poziom"] != "BRAK_DANYCH"
+                and deadlines[owner]["zasob"].removeprefix("paliwo ") == root):
+            items[owner] = _fold_into_owner(mine, root, [items.pop(r) for r in recs], benef, places, deps, now)
+            continue
         items[root] = _graph_cause(root, [items.pop(r) for r in recs], benef, places, deps,
                                    [fresh.get(owner)], now)
     return sorted(items.values(), key=_sort_key), places
@@ -322,7 +378,8 @@ def situation_overview(store, now: datetime | None = None) -> ToolResult:
     snap, warnings, cited = _snapshot(store, now)
     lines = []
     for n, it in enumerate(snap["kolejka"], 1):
-        termin = f"termin {_clock(it['termin_min'])}–{_clock(it['termin_max'])}" if it["termin_min"] else "termin ?"
+        a, b = _clock(it["termin_min"]), _clock(it["termin_max"])
+        termin = ("termin ?" if not it["termin_min"] else f"termin {a}" if a == b else f"termin {a}–{b}")
         cites = " ".join(f"[{z}]" for z in it["zrodla"])
         lines.append(f"{n}. {SYMBOL[it['poziom']]} {it['czynnosc']} — {termin}; {it['skutek']} {cites} "
                      f"(dane sprzed {it['wiek_min']} min)")
