@@ -16,7 +16,9 @@ from golab.planning.fuel import (
     find_blocked_resources,
     fmt,
     freshness_warnings,
+    in_future,
     load_generators,
+    measurement_ids,
 )
 from golab.schemas import BlockedResource, Event, EventType, FuelingSlot, Generator, Plan, PowerAssignment, Source, ToolResult
 
@@ -106,7 +108,7 @@ def _plan_id(power: PowerAssignment | None, queue: list[FuelingSlot], warnings: 
 
 def _compute_plan(store, hours: float) -> Plan:
     warnings: list[str] = []
-    blocked = find_blocked_resources(store)
+    blocked = find_blocked_resources(store, warnings)
     if not blocked:
         warnings.append("Brak zablokowanego paliwa w znanych stanach stacji – nie ma czego planować")
         return Plan(id=_plan_id(None, [], warnings, []), status="proposed", power=None, queue=[], warnings=warnings, source_event_ids=[])
@@ -117,6 +119,8 @@ def _compute_plan(store, hours: float) -> Plan:
     if power is None and queue:
         warnings.append(QUEUE_NEEDS_POWER)
 
+    # Ta sama pominięta dostawa wychodzi i przy stacji, i przy prognozie: jedno ostrzeżenie wystarczy.
+    warnings[:] = list(dict.fromkeys(warnings))
     sources = list(station.event_ids)
     if power_gen is not None:
         sources.append(power_gen.event_id)
@@ -137,16 +141,44 @@ def _plan_source(plan_id: str, action: str) -> Source:
     return Source(file=PLAN_SOURCE_FILE, locator=f"{action}:{plan_id}")
 
 
+def _after_decisions(store, plan: Plan) -> Plan:
+    """Plan o tej treści w jego aktualnym stanie.
+
+    Id to hash treści, więc po odrzuceniu przeliczenie dałoby ten sam, już odrzucony plan i scenariusz by stanął.
+    Odrzucony plan dostaje następcę o id z hashem decyzji (kolejne odrzucenia tworzą łańcuch). Zatwierdzony
+    zostaje sobą: tej samej treści nie wolno podsunąć do zatwierdzenia drugi raz, bo agregaty zatankowano by dwa razy.
+    """
+    plan_id = plan.id
+    while (found := load_plan(store, plan_id)) is not None:
+        current, event = found
+        if current.status != "rejected":
+            return current
+        plan_id = "PLAN-" + hashlib.sha256(f"{plan.id}|po:{event.id}".encode()).hexdigest()[:12]
+    return plan.model_copy(update={"id": plan_id})
+
+
 def propose_fuel_plan(store, hours: float = 2.0) -> Plan:
-    """Liczy plan i zapisuje go jako zdarzenie plan/plan_paliwowy ze statusem `proposed`."""
-    plan = _compute_plan(store, hours)
-    store.new_event(EventType.plan, SUBJECT, plan.model_dump(mode="json"), _plan_source(plan.id, "propose_fuel_plan"), "propose_fuel_plan")
+    """Liczy plan i zapisuje go jako zdarzenie plan/plan_paliwowy ze statusem `proposed`.
+
+    Gdy plan o tej treści jest już zatwierdzony, zwraca go ze statusem `approved` i niczego nie zapisuje.
+    """
+    plan = _after_decisions(store, _compute_plan(store, hours))
+    if plan.status == "proposed":
+        store.new_event(EventType.plan, SUBJECT, plan.model_dump(mode="json"), _plan_source(plan.id, "propose_fuel_plan"), "propose_fuel_plan")
     return plan
 
 
 def load_plan(store, plan_id: str) -> tuple[Plan, Event] | None:
-    """Najnowszy stan planu (proposed/approved/rejected) i zdarzenie, z którego pochodzi."""
-    events = [e for e in store.all(type=EventType.plan, subject=SUBJECT) if e.value.get("id") == plan_id]
+    """Najnowszy stan planu (proposed/approved/rejected) i zdarzenie, z którego pochodzi.
+
+    Plany i decyzje są tylko własne (#76 K1): plan „approved” z pakietu innego węzła niczego tu nie zatwierdza,
+    a zdarzenie z czasem z przyszłości nie wygrywa z prawdziwą decyzją.
+    """
+    events = [
+        e
+        for e in store.all(type=EventType.plan, subject=SUBJECT)
+        if e.value.get("id") == plan_id and e.node == store.node and not in_future(e.ts)
+    ]
     if not events:
         return None
     latest = max(events, key=lambda e: (e.ts, e.seq, e.value.get("status") != "proposed"))
@@ -195,9 +227,14 @@ def describe_plan(plan: Plan) -> str:
 
 def fuel_plan_report(store, hours: float = 2.0, now: datetime | None = None) -> ToolResult:
     """Narzędzie agenta: proponuje plan, zapisuje go i zwraca opis z ostrzeżeniem o świeżości danych."""
-    plan = propose_fuel_plan(store, hours)
-    _, plan_event = load_plan(store, plan.id)
-    stale = freshness_warnings(store, [eid for eid in plan.source_event_ids if (e := store.get(eid)) and e.subject == "stan_stacji"], now)
+    # Status i zdarzenie z dziennika, nie ze świeżo policzonego planu: po zatwierdzeniu raport ma mówić „approved”.
+    plan, plan_event = load_plan(store, propose_fuel_plan(store, hours).id)
+    # Świeżość stanu stacji, agregatu zasilającego i każdego agregatu z kolejki (z ostatniego pomiaru, nie z tankowania).
+    in_queue = {eid for slot in plan.queue for eid in slot.event_ids}
+    measured = measurement_ids(store, [eid for eid in plan.source_event_ids if eid not in in_queue])
+    for slot in plan.queue:
+        measured += measurement_ids(store, slot.event_ids)
+    stale = freshness_warnings(store, measured, now)
     summary = describe_plan(plan)
     if stale:
         summary += "\nŚwieżość danych:\n" + "\n".join(f"  ⚠ {w}" for w in stale)

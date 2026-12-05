@@ -8,8 +8,10 @@ Filtr białej listy robi `golab.profiles` przy eksporcie, nie ingest.
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +35,8 @@ GENERATOR_BOOLS = ("krytyczny", "mobilny")
 GENERATOR_HEADER = GENERATOR_TEXT + GENERATOR_NUMBERS + GENERATOR_BOOLS
 # Po tych kolumnach rozpoznajemy arkusz agregatów; brak pozostałych to ostrzeżenie, nie odrzucenie pliku.
 GENERATOR_REQUIRED = ("id", "paliwo_litry", "spalanie_l_h")
+# Opcjonalny czas pomiaru (kolumna agregatów albo pole stanu stacji). Bez niego świeżość liczy się od wczytania pliku.
+MEASURED_AT = "czas_pomiaru"
 
 _TRUE = {"tak", "t", "true", "prawda", "yes"}
 _FALSE = {"nie", "n", "false", "falsz", "no"}
@@ -51,8 +55,8 @@ class _Parsed:
 
 
 def _norm(text: Any) -> str:
-    """Nagłówek bez wielkości liter, spacji i polskich znaków („Wartość” → „wartosc”)."""
-    s = str(text or "").strip().lower().replace("ł", "l")
+    """Nagłówek bez wielkości liter i polskich znaków, spacje jako „_” („Czas pomiaru” → „czas_pomiaru”)."""
+    s = re.sub(r"\s+", "_", str(text or "").strip().lower().replace("ł", "l"))
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
 
@@ -101,13 +105,31 @@ def to_scalar(raw: Any) -> bool | float:
         raise Unreadable(f"oczekiwano liczby albo TAK/NIE, jest {raw!r}") from None
 
 
-def source_file(path: Path) -> str:
-    """Ścieżka względna do bieżącego katalogu (repo), a jeśli plik leży poza nim – bezwzględna."""
-    resolved = path.resolve()
+def to_time(raw: Any) -> str:
+    """Komórka z datą albo tekst ISO („2026-12-05 06:00”) → ISO ze strefą; czas bez strefy to czas lokalny placówki."""
+    if isinstance(raw, datetime):
+        value = raw
+    elif isinstance(raw, str):
+        try:
+            value = datetime.fromisoformat(raw.strip())
+        except ValueError:
+            raise Unreadable(f"oczekiwano daty i godziny (RRRR-MM-DD GG:MM), jest {raw!r}") from None
+    else:
+        raise Unreadable(f"oczekiwano daty i godziny, jest {raw!r}")
+    return value.astimezone().isoformat() if value.tzinfo is None else value.isoformat()
+
+
+def source_file(path: Path, root: str | Path | None = None) -> str:
+    """Ścieżka względem katalogu węzła `root` (domyślnie bieżącego), a plik spoza niego – sama nazwa.
+
+    Nigdy ścieżka bezwzględna: /home/<login> albo C:/Users/<imię> wyszłyby w pakiecie poza placówkę, a ten sam
+    plik czytany z CLI i z Air dostawałby różne źródło, więc różne id zdarzenia i duble po imporcie.
+    """
+    resolved = Path(path).resolve()
     try:
-        return resolved.relative_to(Path.cwd().resolve()).as_posix()
+        return resolved.relative_to(Path(root or Path.cwd()).resolve()).as_posix()
     except ValueError:
-        return resolved.as_posix()
+        return resolved.name
 
 
 def _find_header(ws: Worksheet, required: tuple[str, ...]) -> tuple[int, list[str]] | None:
@@ -138,7 +160,7 @@ def _last_col(header: list[str]) -> str:
 
 
 def _parse_station(store, ws: Worksheet, file: str, header_row: int, header: list[str], out: _Parsed) -> None:
-    value: dict[str, bool | float] = {}
+    value: dict[str, bool | float | str] = {}
     rows: list[int] = []
     for row_no, row in _data_rows(ws, header_row):
         key = str(_cell(row, header, "pole") or "").strip()
@@ -151,7 +173,7 @@ def _parse_station(store, ws: Worksheet, file: str, header_row: int, header: lis
             out.warnings.append(f"{ws.title}!B{row_no} ({key}): brak wartości, pole pominięte")
             continue
         try:
-            value[key] = to_scalar(raw)
+            value[key] = to_time(raw) if key == MEASURED_AT else to_scalar(raw)
         except Unreadable as e:
             out.warnings.append(f"{ws.title}!B{row_no} ({key}): {e}, pole pominięte")
     if not value:
@@ -184,6 +206,11 @@ def _parse_generators(store, ws: Worksheet, file: str, header_row: int, header: 
                     value[name] = str(raw).strip()
             except Unreadable as e:
                 out.warnings.append(f"{locator} ({gen_id}.{name}): {e}, pole pominięte")
+        if not _is_empty(raw := _cell(row, header, MEASURED_AT)):
+            try:
+                value[MEASURED_AT] = to_time(raw)
+            except Unreadable as e:
+                out.warnings.append(f"{locator} ({gen_id}.{MEASURED_AT}): {e}, pole pominięte")
         out.events.append(store.new_event(EventType.status, "agregat", value, Source(file=file, locator=locator), AUTHOR))
 
 
@@ -193,9 +220,9 @@ _PARSERS = (
 )
 
 
-def _parse(store, path: str | Path, only=None) -> _Parsed:
+def _parse(store, path: str | Path, only=None, root: str | Path | None = None) -> _Parsed:
     path = Path(path)
-    file = source_file(path)
+    file = source_file(path, root)
     out = _Parsed()
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
@@ -215,32 +242,33 @@ def _parse(store, path: str | Path, only=None) -> _Parsed:
     return out
 
 
-def ingest_station_excel(store, path: str | Path) -> list[Event]:
+def ingest_station_excel(store, path: str | Path, root: str | Path | None = None) -> list[Event]:
     """Arkusz stanów stacji → jedno zdarzenie status/stan_stacji ze wszystkimi polami."""
-    return _parse(store, path, only=_parse_station).events
+    return _parse(store, path, only=_parse_station, root=root).events
 
 
-def ingest_generators_excel(store, path: str | Path) -> list[Event]:
+def ingest_generators_excel(store, path: str | Path, root: str | Path | None = None) -> list[Event]:
     """Arkusz agregatów → jedno zdarzenie status/agregat na wiersz."""
-    return _parse(store, path, only=_parse_generators).events
+    return _parse(store, path, only=_parse_generators, root=root).events
 
 
-def ingest_source(store, path: str | Path, reader=None) -> ToolResult:
+def ingest_source(store, path: str | Path, reader=None, root: str | Path | None = None) -> ToolResult:
     """Narzędzie agenta: wczytuje Excela, parser wybiera po nagłówkach arkusza, nie po nazwie pliku.
 
     Zdjęcie (.jpg/.png) idzie do modelu wizyjnego `reader` (prawdziwy w #49); bez niego nic nie zapisujemy.
+    `root` to katalog węzła (w ACP katalog sesji): źródło zdarzenia to ścieżka względem niego.
     """
     path = Path(path)
     if path.suffix.lower() in PHOTO_SUFFIXES:
         if reader is None:
-            file = source_file(path)
+            file = source_file(path, root)
             msg = f"{file} to zdjęcie: do odczytu potrzebny lokalny model wizyjny (#49), którego ten węzeł jeszcze nie ma. Nic nie zapisano."
             return ToolResult(summary=msg, data={"file": file, "events": [], "warnings": [msg]}, event_ids=[])
         from golab.ingest.photo import ingest_photo  # import w funkcji: photo importuje z excel
 
-        return ingest_photo(store, path, reader)
-    out = _parse(store, path)
-    file = source_file(path)
+        return ingest_photo(store, path, reader, root)
+    out = _parse(store, path, root=root)
+    file = source_file(path, root)
 
     counts: dict[str, int] = {}
     for ev in out.events:

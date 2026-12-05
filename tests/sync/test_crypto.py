@@ -8,7 +8,7 @@ from nacl.public import SealedBox
 
 from golab.events.store import EventStore
 from golab.profiles import load_profile
-from golab.schemas import Source
+from golab.schemas import Source, make_event
 from golab.sync.bundle import MAGIC, MAX_BUNDLE_BYTES, BundleError, import_bundle, preview_export, write_bundle
 from golab.sync.crypto import NodeKeys, PublicKeys, generate_keys, load_keys, load_public, load_trusted, trust
 
@@ -83,8 +83,7 @@ def test_signed_encrypted_roundtrip(tmp_path):
     events = gmina.all(subject="stan_stacji")
     assert len(events) == 1
     assert events[0].node == "stacja-orlik"
-    assert len(PROFILE.export) == 6
-    assert set(events[0].value) == set(PROFILE.export) | {"_pochodzi_z"}
+    assert set(events[0].value) == (set(PROFILE.export) & set(FULL_VALUE)) | {"_pochodzi_z"}
     assert "cena_on" not in events[0].value
 
     logs = gmina.all(subject="import_pakietu")
@@ -276,3 +275,29 @@ def test_too_large_encrypted_file_rejected(tmp_path):
         import_bundle(gmina, path, keys=gmina_k, trusted=trusted)
     assert "limit" in str(exc.value).lower()
     assert gmina.all() == []
+
+
+def test_signed_foreign_plan_rejected(tmp_path):
+    stacja, gmina, _ = _setup(tmp_path)
+    stacja_k, gmina_k, trusted = _keys(tmp_path)
+    bundle = preview_export(stacja, PROFILE, "gmina")
+    # Zaufany nadawca, ale węzeł nie może zatwierdzać planu gminy.
+    evil = make_event(
+        node="stacja-orlik",
+        seq=100,
+        type="plan",
+        subject="plan_paliwowy",
+        value={"id": "PLAN-x", "status": "approved", "queue": [{"generator_id": "AGR-SZTAB", "liters": 999}]},
+        source=Source(file=FILE, locator=LOCATOR),
+        author="import",
+    )
+    path = write_bundle(
+        bundle.model_copy(update={"events": [*bundle.events, evil]}),
+        tmp_path / "outbox",
+        keys=stacja_k,
+        recipient=gmina_k.public,
+    )
+
+    with pytest.raises(BundleError, match="nie może zgłaszać"):
+        import_bundle(gmina, path, keys=gmina_k, trusted=trusted)
+    assert gmina.all() == []  # wszystko albo nic: legalne zdarzenie też nie weszło

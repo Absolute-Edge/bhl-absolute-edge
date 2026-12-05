@@ -39,7 +39,7 @@ from golab.schemas import ToolResult
 
 log = logging.getLogger("golab.acp")
 
-HISTORY_MESSAGES = 8
+HISTORY_TURNS = 4
 INTERRUPTED = "Przerwane przez operatora."
 
 
@@ -136,7 +136,7 @@ class GolabAgent(Agent):
         self._llm = llm
         self._conn: Client | None = None
         self._sessions: dict[str, Path] = {}
-        self._history: dict[str, list[dict[str, Any]]] = {}
+        self._history: dict[str, list[list[dict[str, Any]]]] = {}
         self._cancel: dict[str, asyncio.Event] = {}
 
     def on_connect(self, conn: Client) -> None:
@@ -189,10 +189,12 @@ class GolabAgent(Agent):
             log.exception("tura padła")
             await self._say(session_id, f"⚠ Błąd agenta: {type(exc).__name__}: {exc}. Sesja działa dalej, spróbuj ponownie.")
             return PromptResponse(stop_reason="end_turn")
-        history = self._history.setdefault(session_id, [])
-        # Bez stopki ze źródłami: model kopiował ją potem do własnych odpowiedzi.
-        history += [{"role": "user", "content": text}, {"role": "assistant", "content": turn.reply}]
-        del history[:-HISTORY_MESSAGES]
+        if turn.stop_reason == "cancelled":
+            return PromptResponse(stop_reason="cancelled")
+        turns = self._history.setdefault(session_id, [])
+        # Odpowiedź bez stopki ze źródłami: model kopiował ją potem do własnych odpowiedzi.
+        turns.append(turn.history)
+        del turns[:-HISTORY_TURNS]
         await self._say(session_id, turn.text)
         return PromptResponse(stop_reason="end_turn")
 
@@ -203,8 +205,8 @@ class GolabAgent(Agent):
         box = BlackBox(self.db_path, self.node)
         try:
             root = self._sessions.get(session_id) or Path.cwd()
-            ctx = ToolContext(store=store, node=self.node, root=root, operator=self.operator)
-            history = list(self._history.get(session_id, []))
+            ctx = ToolContext(store=store, node=self.node, root=root, operator=self.operator, box=box)
+            history = [m for t in self._history.get(session_id, []) for m in t]
             return run_turn(self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled)
         finally:
             box.close()

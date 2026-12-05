@@ -11,7 +11,9 @@ from pathlib import Path
 from nacl.public import PrivateKey, PublicKey
 from nacl.signing import SigningKey, VerifyKey
 
-__all__ = ["NodeKeys", "PublicKeys", "generate_keys", "load_keys", "load_public", "load_trusted", "trust"]
+__all__ = ["KEYS_DIR", "NodeKeys", "PublicKeys", "generate_keys", "load_keys", "load_public", "load_trusted", "trust"]
+
+KEYS_DIR = "var/keys"  # względem katalogu węzła; jedno miejsce dla CLI, ACP i doctor
 
 
 @dataclass(frozen=True)
@@ -44,7 +46,7 @@ def _check_node(node: str) -> None:
         raise ValueError(f"Niedozwolona nazwa węzła: {node!r}")
 
 
-def generate_keys(node: str, keys_dir: str | Path = "var/keys") -> NodeKeys:
+def generate_keys(node: str, keys_dir: str | Path = KEYS_DIR) -> NodeKeys:
     _check_node(node)
     d = Path(keys_dir)
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -60,7 +62,7 @@ def generate_keys(node: str, keys_dir: str | Path = "var/keys") -> NodeKeys:
     return keys
 
 
-def load_keys(node: str, keys_dir: str | Path = "var/keys") -> NodeKeys:
+def load_keys(node: str, keys_dir: str | Path = KEYS_DIR) -> NodeKeys:
     _check_node(node)
     d = json.loads((Path(keys_dir) / f"{node}.key").read_text())
     return NodeKeys(node, SigningKey(bytes.fromhex(d["sign"])), PrivateKey(bytes.fromhex(d["box"])))
@@ -70,14 +72,14 @@ def load_public(path: str | Path) -> PublicKeys:
     return PublicKeys.from_json(json.loads(Path(path).read_text()))
 
 
-def load_trusted(path: str | Path = "var/keys/trusted.json") -> dict[str, PublicKeys]:
+def load_trusted(path: str | Path = f"{KEYS_DIR}/trusted.json") -> dict[str, PublicKeys]:
     p = Path(path)
     if not p.exists():
         return {}
     return {node: PublicKeys.from_json(v) for node, v in json.loads(p.read_text()).items()}
 
 
-def trust(node: str, public: PublicKeys, path: str | Path = "var/keys/trusted.json") -> None:
+def trust(node: str, public: PublicKeys, path: str | Path = f"{KEYS_DIR}/trusted.json") -> None:
     _check_node(node)
     p = Path(path)
     data = json.loads(p.read_text()) if p.exists() else {}

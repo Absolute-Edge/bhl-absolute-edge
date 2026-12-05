@@ -3,20 +3,31 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 
 from golab.events.backup import backup, backup_dir, restore
 from golab.events.ledger import fuel_ledger
 from golab.events.store import EventStore
+from golab.ingest.excel import ingest_source
+from golab.planning.fuel import blocked_resources_report, forecast_generators
+from golab.planning.plan import fuel_plan_report
 from golab.profiles import load_profile
-from golab.sync.bundle import BundleError, import_bundle, preview_export, write_bundle
-from golab.sync.crypto import NodeKeys, generate_keys, load_keys, load_public, load_trusted, trust
+from golab.sync.bundle import (
+    ALLOW_UNSIGNED_ENV,
+    BundleError,
+    import_bundle,
+    preview_export,
+    unsigned_allowed,
+    write_bundle,
+)
+from golab.sync.crypto import KEYS_DIR, NodeKeys, generate_keys, load_keys, load_public, load_trusted, trust
 
 __all__ = ["COMMANDS", "add_commands", "run"]
 
-COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore")
-KEYS_DIR = "var/keys"
+FUEL_COMMANDS = ("ingest", "blocked", "forecast", "plan", "approve", "deliver")
+COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", *FUEL_COMMANDS)
 
 
 def add_commands(sub: argparse._SubParsersAction) -> None:
@@ -58,10 +69,58 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     rs.add_argument("--from", dest="source", required=True, help="Plik kopii .db")
     rs.add_argument("--force", action="store_true", help="Nadpisz istniejącą bazę (najpierw zostanie skopiowana)")
 
+    ing = sub.add_parser("ingest", help="Wczytaj Excel (albo zdjęcie) węzła do dziennika")
+    ing.add_argument("file")
+    _node_db(ing)
+
+    bl = sub.add_parser("blocked", help="Zablokowane zasoby: paliwo jest, prądu nie ma")
+    _node_db(bl)
+
+    fc = sub.add_parser("forecast", help="Agregaty krytyczne według czasu do wyczerpania paliwa")
+    _node_db(fc)
+
+    pl = sub.add_parser("plan", help="Policz plan zasilania i tankowania (bez zatwierdzenia)")
+    _node_db(pl)
+    pl.add_argument("--hours", type=float, default=2.0, help="Na ile godzin zasilić dystrybutor stacji")
+
+    ap = sub.add_parser("approve", help="Zatwierdź plan paliwowy (pyta o zgodę)")
+    _node_db(ap)
+    ap.add_argument("--operator", required=True, help='Kto zatwierdza, np. "wójt"')
+    ap.add_argument("--plan-id", dest="plan_id", help="Id planu; domyślnie ostatni proponowany")
+    ap.add_argument("--yes", action="store_true", help="Bez pytania o zgodę (tylko skrypty i testy)")
+
+    dl = sub.add_parser("deliver", help="Zapisz tankowanie agregatu według zatwierdzonego planu")
+    _node_db(dl)
+    dl.add_argument("--generator", required=True, help="Id agregatu, np. AGR-P3")
+    dl.add_argument("--liters", type=float, required=True, help="Zatankowane litry")
+    dl.add_argument("--operator", required=True, help="Na czyje polecenie")
+    dl.add_argument("--kierowca", help="Kto fizycznie tankował")
+    dl.add_argument("--plan-id", dest="plan_id", help="Id zatwierdzonego planu; domyślnie ostatni zatwierdzony")
+    dl.add_argument("--yes", action="store_true", help="Bez pytania o zgodę (tylko skrypty i testy)")
+
+
+def _node_db(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--db", required=True)
+    p.add_argument("--node", required=True)
+
 
 def _node_keys(node: str, keys_dir: str) -> NodeKeys | None:
-    # Węzeł bez kluczy działa na niepodpisanych pakietach, tak jak import_bundle bez keys.
-    return load_keys(node, keys_dir) if (Path(keys_dir) / f"{node}.key").exists() else None
+    d = Path(keys_dir)
+    if (d / f"{node}.key").exists():
+        return load_keys(node, d)
+    # Rejestr zaufanych bez własnego klucza to zgubiony klucz, a nie świadomy tryb bez podpisu.
+    if (d / "trusted.json").exists():
+        raise BundleError(
+            f"Jest {d}/trusted.json, ale brak klucza węzła {d}/{node}.key. Przywróć klucz z kopii "
+            f"albo wygeneruj nowy: golab keys --node {node} (i golab trust u pozostałych węzłów)"
+        )
+    if not unsigned_allowed():
+        raise BundleError(
+            f"Węzeł {node} nie ma kluczy w {d}/, a pakiety bez podpisu są wyłączone. Wygeneruj klucze: "
+            f"golab keys --node {node}, potem golab trust --node <inny węzeł> --pub <jego plik .pub>. "
+            f"Tylko testy i szybkie demo: {ALLOW_UNSIGNED_ENV}=1"
+        )
+    return None
 
 
 def _export(args: argparse.Namespace) -> int:
@@ -86,7 +145,7 @@ def _export(args: argparse.Namespace) -> int:
     for e in bundle.events:
         fields = ", ".join(f"{k}={v}" for k, v in e.value.items() if k != "_pochodzi_z")
         print(f"  {e.subject}: {fields}  [źródło: {e.source.file} {e.source.locator}]")
-    print("Podpisany i zaszyfrowany." if keys else "Bez podpisu i szyfrowania (węzeł nie ma kluczy).")
+    print("Podpisany i zaszyfrowany." if keys else f"NIEPODPISANY i niezaszyfrowany (tryb bez podpisu: {ALLOW_UNSIGNED_ENV}=1).")
     if not args.yes:
         try:
             answer = input("Wysłać? [t/N] ")
@@ -114,10 +173,59 @@ def _import(args: argparse.Namespace) -> int:
                 failed += 1
                 print(f"{f}: odrzucony: {exc}", file=sys.stderr)
             else:
-                print(f"{f}: dodane {r.added}, duplikaty {r.duplicates}")
+                # Bez kluczy import_bundle przyjmuje tylko niepodpisane, z kluczami tylko podpisane.
+                mark = "NIEPODPISANY, " if keys is None else ""
+                print(f"{f}: {mark}dodane {r.added}, duplikaty {r.duplicates}")
     finally:
         store.close()
     return 1 if failed else 0
+
+
+def _gmina_tool(args: argparse.Namespace, store: EventStore, name: str, payload: dict):
+    # Ta sama logika co w narzędziach ACP (ostatni plan, backup, odrzucenie), bez duplikowania.
+    from golab.acp.tools import GMINA, ToolContext, ToolError, tools_for  # w funkcji: acp.tools importuje ten moduł
+
+    tool = tools_for(GMINA)[name]
+    ctx = ToolContext(store=store, node=args.node, root=Path.cwd(), operator=args.operator)
+    try:
+        return tool.run(ctx, tool.input(**payload))
+    except ToolError as exc:
+        # ValueError trafia do obsługi w run, która wypisuje ją czytelnie na stderr.
+        raise ValueError(str(exc)) from exc
+
+
+def _fuel(args: argparse.Namespace, store: EventStore) -> int:
+    if args.command == "ingest":
+        print(ingest_source(store, args.file).summary)
+    elif args.command == "blocked":
+        print(blocked_resources_report(store).summary)
+    elif args.command == "forecast":
+        print(forecast_generators(store).summary)
+    elif args.command == "plan":
+        print(fuel_plan_report(store, args.hours).summary)
+    elif args.command == "approve":
+        return _confirm(_gmina_tool(args, store, "approve_plan", {"plan_id": args.plan_id}), args.yes, "Zatwierdzić?")
+    else:
+        approval = _gmina_tool(args, store, "record_delivery", {
+            "plan_id": args.plan_id, "generator_id": args.generator, "liters": args.liters, "kierowca": args.kierowca,
+        })
+        return _confirm(approval, args.yes, "Zapisać tankowanie?")
+    return 0
+
+
+def _confirm(approval, yes: bool, question: str) -> int:
+    print(approval.title)
+    print(approval.text)
+    if not yes:
+        try:
+            answer = input(f"{question} [t/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("t", "tak", "y", "yes"):
+            print(approval.on_reject().summary)
+            return 1
+    print(approval.on_allow().summary)
+    return 0
 
 
 def run(args: argparse.Namespace) -> int:
@@ -144,11 +252,13 @@ def run(args: argparse.Namespace) -> int:
         try:
             if args.command == "backup":
                 print(f"Kopia: {backup(store, 'reczna', args.to or backup_dir(store))}")
+            elif args.command in FUEL_COMMANDS:
+                return _fuel(args, store)
             else:
                 print(fuel_ledger(store).summary)
         finally:
             store.close()
         return 0
-    except (BundleError, OSError, ValueError) as exc:
+    except (BundleError, OSError, ValueError, sqlite3.Error) as exc:
         print(f"golab {args.command}: {exc}", file=sys.stderr)
         return 1

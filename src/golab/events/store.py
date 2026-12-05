@@ -15,6 +15,9 @@ class EventStore:
     def __init__(self, path: str | Path, node: str):
         self.node = node
         self.path = Path(path)
+        # Świeży klon nie ma var/; bez tego pierwsze uruchomienie kończy się OperationalError.
+        if str(path) != ":memory:":
+            self.path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path)
         self._db.execute("PRAGMA journal_mode=WAL")
         with self._db:
