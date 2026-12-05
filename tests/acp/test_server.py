@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -10,12 +11,15 @@ from acp import PROTOCOL_VERSION, Client, spawn_agent_process
 from acp.schema import (
     AgentMessageChunk,
     AllowedOutcome,
+    DeniedOutcome,
     RequestPermissionResponse,
     TextContentBlock,
     ToolCallProgress,
     ToolCallStart,
 )
 
+from golab.acp.server import GolabAgent
+from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.sync.bundle import MAGIC
 from golab.sync.crypto import generate_keys, trust
 
@@ -103,9 +107,10 @@ def test_export_asks_owner_over_stdio(tmp_path):
     assert stop_reason == "end_turn"
     (tool_call, options), = client.permissions
     assert tool_call.tool_call_id == client.tool_calls[1].tool_call_id
+    assert tool_call.status == "pending"
     assert "cena_on" in tool_call.content[0].content.text.split("Zostają na stacji")[1]
     assert [o.kind for o in options] == ["allow_once", "reject_once"]
-    assert [u.status for u in client.tool_updates] == ["completed", "completed"]
+    assert [u.status for u in client.tool_updates] == ["completed", "in_progress", "completed"]
     assert len(list((root / "var/outbox").glob("*.golab"))) == 1
 
 
@@ -136,3 +141,83 @@ def test_export_signs_with_keys_from_session_cwd_over_stdio(tmp_path):
     assert "Podpisany kluczem stacja-orlik i zaszyfrowany dla gmina" in tool_call.content[0].content.text
     (bundle,) = (root / "var/outbox").glob("*.golab")
     assert bundle.read_bytes().startswith(MAGIC)
+
+
+class BlockingLLM:
+    """Pierwsze wywołanie czeka na `release`, jak Ollama licząca odpowiedź; potem prosi o narzędzie."""
+
+    model = "blocking"
+
+    def __init__(self) -> None:
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply:
+        self.entered.set()
+        self.release.wait(5)
+        return Reply(content="", tool_calls=[ToolCall("fuel_ledger", {})])
+
+
+class InProcessClient(RecordingClient):
+    def __init__(self, agent: GolabAgent | None = None) -> None:
+        super().__init__()
+        self.agent = agent
+        self.updates: list[Any] = []
+
+    async def session_update(self, session_id: str, update: Any, **kwargs: Any) -> None:
+        self.updates.append(update)
+        await super().session_update(session_id, update)
+
+    async def request_permission(self, session_id: str, tool_call: Any, options: list[Any], **kwargs: Any) -> RequestPermissionResponse:
+        # Operator klika „Stop” przy otwartym oknie zgody: klient wysyła cancel i zamyka okno.
+        self.permissions.append((tool_call, options))
+        await self.agent.cancel(session_id)
+        return RequestPermissionResponse(outcome=DeniedOutcome(outcome="cancelled"))
+
+
+async def _prompt(agent: GolabAgent, client: InProcessClient, cwd: Path, text: str):
+    agent.on_connect(client)
+    session = await agent.new_session(cwd=str(cwd))
+    return session.session_id, asyncio.ensure_future(agent.prompt(session.session_id, [TextContentBlock(type="text", text=text)]))
+
+
+def test_cancel_during_llm_call_returns_without_waiting_for_model(tmp_path):
+    async def scenario():
+        llm, client = BlockingLLM(), InProcessClient()
+        agent = GolabAgent("gmina", tmp_path / "gmina.db", llm=llm)
+        session_id, prompt = await _prompt(agent, client, tmp_path, "ewidencja")
+        await asyncio.to_thread(llm.entered.wait, 5)
+        await agent.cancel(session_id)
+        stop_reason = (await asyncio.wait_for(prompt, 1)).stop_reason
+        llm.release.set()
+        await asyncio.get_running_loop().shutdown_default_executor()
+        return stop_reason, client
+
+    stop_reason, client = asyncio.run(scenario())
+
+    assert stop_reason == "cancelled"
+    assert client.updates == []
+
+
+def test_cancel_at_permission_closes_open_tool_call(tmp_path):
+    root = _station_root(tmp_path)
+    llm = ScriptedLLM([Reply(content="", tool_calls=[ToolCall("export_bundle", {})]), Reply(content="Gotowe.")])
+
+    async def scenario():
+        agent = GolabAgent("stacja-orlik", tmp_path / "stacja.db", llm=llm)
+        client = InProcessClient(agent)
+        _, prompt = await _prompt(agent, client, root, "wyślij pakiet")
+        stop_reason = (await asyncio.wait_for(prompt, 5)).stop_reason
+        await asyncio.get_running_loop().shutdown_default_executor()
+        return stop_reason, client
+
+    stop_reason, client = asyncio.run(scenario())
+
+    assert stop_reason == "cancelled"
+    (tool_call, _), = client.permissions
+    assert tool_call.status == "pending"
+    export = client.tool_calls[-1].tool_call_id
+    assert [(u.tool_call_id, u.status) for u in client.tool_updates][-1] == (export, "failed")
+    assert client.tool_updates[-1].content[0].content.text == "Przerwane przez operatora."
+    assert sum(u.tool_call_id == export for u in client.tool_updates) == 1
+    assert client.chunks == []
+    assert not (root / "var/outbox").exists()
