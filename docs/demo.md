@@ -1,6 +1,6 @@
 # Demo: „paliwo jest, prądu nie ma” (3 minuty w Air)
 
-> **Status: szkic pod narzędzia z brancha `6-llm` (#6).** Nazwy narzędzi są już Michała, prompty do sprawdzenia na próbie generalnej, gdy #6/#14 i PR-y Tomka będą na `main`. Liczby poniżej to złota prawda z #3/#19 i sprawdza je `tests/scenarios/test_fuel_unlock.py`.
+> **Status: szkic, narzędzia agenta z `main` (#6, PR #36).** Dopóki PR-y Tomka (#22/#24/#26/#28) nie wejdą na `main`, agent odpowiada z atrap ze złotą prawdą; po merge podłączą się prawdziwe funkcje. Prompty do sprawdzenia na próbie generalnej. Liczby poniżej to złota prawda z #3/#19 i sprawdza je `tests/scenarios/test_fuel_unlock.py`.
 
 Demo to środek 5-minutowej prezentacji (#18): problem 30 s → **demo 3 min** → architektura i bezpieczeństwo danych firm → metryki → co dalej.
 
