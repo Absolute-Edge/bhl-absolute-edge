@@ -13,44 +13,20 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from golab.events.ledger import fuel_ledger, record_delivery
 from golab.events.store import EventStore
+from golab.ingest.excel import ingest_source
+from golab.planning.fuel import blocked_resources_report, forecast_generators
+from golab.planning.plan import (
+    approve_plan,
+    describe_plan,
+    fuel_plan_report,
+    load_plan,
+    reject_plan,
+)
 from golab.profiles import load_profile
 from golab.schemas import Event, FacilityProfile, ToolResult
 from golab.sync.bundle import import_bundle, preview_export, write_bundle
 
 log = logging.getLogger("golab.acp.tools")
-
-STUBBED: list[str] = []
-
-try:
-    from golab.ingest.excel import ingest_source
-except ImportError:
-    from golab.acp.stubs import ingest_source
-
-    STUBBED.append("ingest_source")
-try:
-    from golab.planning.fuel import blocked_resources_report, forecast_generators
-except ImportError:
-    from golab.acp.stubs import blocked_resources_report, forecast_generators
-
-    STUBBED += ["find_blocked_resources", "forecast_generators"]
-try:
-    from golab.planning.plan import (
-        approve_plan,
-        describe_plan,
-        fuel_plan_report,
-        load_plan,
-        reject_plan,
-    )
-except ImportError:
-    from golab.acp.stubs import (
-        approve_plan,
-        describe_plan,
-        fuel_plan_report,
-        load_plan,
-        reject_plan,
-    )
-
-    STUBBED += ["propose_fuel_plan", "approve_plan"]
 
 GMINA = "gmina"
 DEFAULT_SOURCES = {GMINA: "data/gmina/agregaty.xlsx"}

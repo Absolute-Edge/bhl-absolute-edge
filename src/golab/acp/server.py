@@ -31,22 +31,11 @@ from acp.schema import (
 )
 
 from golab.acp.loop import ALLOW, CANCELLED, REJECT, run_turn
-from golab.acp.tools import (
-    STUBBED,
-    Approval,
-    Tool,
-    ToolContext,
-    operator_name,
-    tools_for,
-)
+from golab.acp.tools import Approval, Tool, ToolContext, operator_name, tools_for
+from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
 from golab.llm.client import LLM, LLMUnavailable, llm_from_env
 from golab.schemas import ToolResult
-
-try:
-    from golab.audit.blackbox import BlackBox
-except ImportError:
-    from golab.acp.stubs import NullBlackBox as BlackBox
 
 log = logging.getLogger("golab.acp")
 
@@ -199,6 +188,4 @@ class GolabAgent(Agent):
 
 def serve(node: str, db_path: Path) -> None:
     log.info("GołąbAI ACP: węzeł=%s baza=%s", node, db_path)
-    if STUBBED:
-        log.warning("Atrapy narzędzi (złota prawda, do podmiany w #14): %s", ", ".join(STUBBED))
     asyncio.run(run_agent(GolabAgent(node, db_path)))

@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 from golab.acp.loop import ALLOW, CANCELLED, MAX_STEPS, NO_DECISION, REJECT, run_turn
-from golab.acp.stubs import NullBlackBox
 from golab.acp.tools import ToolContext, tools_for
+from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 
@@ -32,24 +32,18 @@ class Recorder:
         return self.decision
 
 
-class RecordingBox(NullBlackBox):
-    def __init__(self) -> None:
-        self.entries: list[tuple] = []
-
-    def permission_request(self, session, title, details=None):
-        self.entries.append(("request", title))
-        return 0
-
-    def permission_decision(self, session, title, decision, operator):
-        self.entries.append(("decision", title, decision, operator))
-        return 0
-
-
 @pytest.fixture
 def ctx(tmp_path):
     store = EventStore(tmp_path / "gmina.db", "gmina")
     yield ToolContext(store=store, node="gmina", root=REPO, operator="wojt")
     store.close()
+
+
+@pytest.fixture
+def box(tmp_path):
+    box = BlackBox(tmp_path / "audit.db", "gmina")
+    yield box
+    box.close()
 
 
 @pytest.fixture
@@ -65,7 +59,13 @@ def station(tmp_path):
 
 def _turn(llm, ctx, text="?", cancelled=None, decision=ALLOW, box=None):
     rec = Recorder(decision)
-    result = run_turn(llm, tools_for(ctx.node), ctx, box or NullBlackBox(None, ctx.node), "s1", [], text, rec, cancelled)
+    own = box is None
+    box = BlackBox(":memory:", ctx.node) if own else box
+    try:
+        result = run_turn(llm, tools_for(ctx.node), ctx, box, "s1", [], text, rec, cancelled)
+    finally:
+        if own:
+            box.close()
     return result, rec
 
 
@@ -112,9 +112,8 @@ def test_step_limit_forces_answer_without_tools(ctx):
     assert "limit kroków" in llm.requests[-1][-1]["content"]
 
 
-def test_approve_plan_asks_operator_and_records_approval(ctx):
+def test_approve_plan_asks_operator_and_records_approval(ctx, box):
     plan_id = _proposed_plan(ctx)
-    box = RecordingBox()
     llm = ScriptedLLM([_call("approve_plan", plan_id=plan_id), Reply("Plan zatwierdzony.")])
     _, rec = _turn(llm, ctx, box=box)
 
@@ -122,8 +121,14 @@ def test_approve_plan_asks_operator_and_records_approval(ctx):
     assert rec.asked[0].text.startswith(f"Plan {plan_id} (proposed)")
     assert _plan_statuses(ctx) == ["proposed", "approved"]
     assert ctx.store.all(subject="plan_paliwowy")[-1].value["operator"] == "wojt"
+    log = [(e["kind"], e["name"]) for e in box.recent()]
     title = rec.asked[0].title
-    assert box.entries == [("request", title), ("decision", title, ALLOW, "wojt")]
+    assert log == [("prompt", "user"), ("permission_request", title), ("permission_decision", title),
+                   ("tool_call", "approve_plan"), ("response", "agent")]
+    decision = box.recent()[2]["payload"]
+    assert decision == {"decision": ALLOW, "operator": "wojt"}
+    approved = ctx.store.all(subject="plan_paliwowy")[-1].id
+    assert box.recent()[3]["payload"]["event_ids"] == [approved]
 
 
 def test_rejected_plan_is_recorded_and_turn_goes_on(ctx):
