@@ -1,10 +1,20 @@
+import importlib.util
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from golab.events.store import EventStore
+from golab.ingest.excel import ingest_source
 from golab.planning.impact import impact_analysis, what_unblocks
+from golab.profiles import load_profiles
 from golab.schemas import EventType, Source, make_event
+from golab.sync.bundle import apply_bundle, preview_export
+
+REPO = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("gen_gmina_v2", REPO / "scripts" / "gen_gmina_v2.py")
+gen = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gen)
 
 # „Teraz” z zegara: zdarzenia dostają ts z zegara, a czas z przyszłości jest odrzucany (#76).
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -252,3 +262,38 @@ def test_v2_golden_truth_graph_nodes_get_stock_terms(tmp_path):
     assert rows["apteka-lipowa"]["termin_min"] == (m + timedelta(hours=4.5)).isoformat()
     assert rows["apteka-lipowa"]["przyczyna"] == ["apteka-lipowa"]
     assert rows["os-rynek"]["termin_min"] == (m + timedelta(hours=5.1)).isoformat()
+
+
+def test_v2_generator_golden_truth(tmp_path):
+    # Godziny z data/gmina_v2/README.md liczone są od „teraz” = 08:15, więc dane generujemy na bieżącym zegarze.
+    teraz = datetime.now().replace(second=0, microsecond=0)
+    gen.generate(tmp_path, teraz)
+    profiles = load_profiles()
+    gmina = EventStore(tmp_path / "gmina.db", "gmina")
+    try:
+        for name in ("placowki", "zaleznosci", "drogi", "agregaty", "meldunki"):
+            ingest_source(gmina, tmp_path / gen.BASE / f"{name}.xlsx", root=tmp_path)
+        for node in gen.FACILITIES:
+            store = EventStore(tmp_path / f"{node}.db", node)
+            ingest_source(store, tmp_path / gen.BASE / "placowki" / f"{node}.xlsx", root=tmp_path)
+            apply_bundle(gmina, preview_export(store, profiles[node], "gmina"), None, f"{node}.golab")
+            store.close()
+        res = impact_analysis(gmina)
+    finally:
+        gmina.close()
+    rows = rows_by_id(res.data["placowki"])
+    t = teraz.astimezone()
+
+    def przesuniecie(node):
+        return datetime.fromisoformat(rows[node]["termin_min"]) - t
+
+    assert przesuniecie("dps-lesna") == timedelta(hours=4, minutes=15)
+    assert rows["dps-lesna"]["przyczyna"] == ["AGR-DPS", "dps-lesna"]
+    for node in ("os-rynek", "szkola-2"):
+        assert przesuniecie(node) == timedelta(hours=4, minutes=21)
+        assert rows[node]["przyczyna"] == ["Z1", node]
+    assert przesuniecie("os-lesne") == timedelta(hours=7, minutes=21)
+    assert rows["os-lesne"]["przyczyna"] == ["AGR-P3", "P3", "Z2", "os-lesne"]
+    assert przesuniecie("apteka-lipowa") == timedelta(hours=3, minutes=45)
+    assert rows["apteka-lipowa"]["przyczyna"] == ["apteka-lipowa"]
+    assert res.data["ostrzezenia"] == []
