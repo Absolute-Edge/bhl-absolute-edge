@@ -22,6 +22,7 @@ UNMEASURED = "czas wczytania, nie pomiaru"
 # #76 K1: podpis pakietu mówi, kto go nadał, a nie co wolno mu zgłosić. Rejestr agregatów, plany i ewidencję
 # tankowań prowadzi gmina; od innych węzłów bierzemy tylko stan ich stacji i odczyty zeszytu ich agregatów.
 # Czas z przyszłości (zły zegar albo fałszywka) nie może wygrać „najnowszego” ani wyciszyć ostrzeżenia o świeżości.
+# Ta sama wartość co MAX_CLOCK_SKEW w sync/bundle.py (import): zmieniając jedną, zmień drugą.
 FUTURE_TOLERANCE = timedelta(minutes=10)
 OWN_REGISTRY = "rejestr agregatów prowadzi gmina"
 OWN_LEDGER = "ewidencję tankowań prowadzi gmina"
