@@ -61,6 +61,7 @@ _TITLES: dict[str, str] = {
     "export_bundle": "Pakiet do gminy",
     "audit_log": "Sprawdzam czarną skrzynkę",
     "show_source": "Szukam źródła: {ref}",
+    "facility_status": "Sprawdzam stan placówki",
     "read_photo": "Czytam zdjęcie {path}",
 }
 _TITLE_DEFAULTS: dict[str, Any] = {"path": "węzła", "plan_id": "(ostatni zaproponowany)", "hours": 2.0}
@@ -163,9 +164,13 @@ class _AcpEmitter:
 
 
 class GolabAgent(Agent):
-    def __init__(self, node: str, db_path: Path, llm: LLM | None = None, operator: str | None = None) -> None:
+    def __init__(
+        self, node: str, db_path: Path, llm: LLM | None = None, operator: str | None = None,
+        keys_dir: Path | None = None, source: str | None = None,
+    ) -> None:
         self.node = node
         self.db_path = db_path
+        self.keys_dir, self.source = keys_dir, source
         self.operator = operator or operator_name()
         self.tools = tools_for(node)
         self._llm = llm
@@ -249,7 +254,9 @@ class GolabAgent(Agent):
         store = EventStore(self.db_path, self.node)
         box = BlackBox(self.db_path, self.node)
         try:
-            ctx = ToolContext(store=store, node=self.node, root=root, operator=self.operator, box=box)
+            ctx = ToolContext(
+                store=store, node=self.node, root=root, operator=self.operator, box=box, keys_dir=self.keys_dir, source=self.source,
+            )
             history = [m for t in self._history.get(session_id, []) for m in t]
             return run_turn(self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled)
         finally:
@@ -284,7 +291,7 @@ class GolabAgent(Agent):
         await self._update(session_id, AgentMessageChunk(session_update="agent_message_chunk", content=TextContentBlock(type="text", text=text)))
 
 
-def serve(node: str, db_path: Path, operator: str | None = None) -> None:
-    agent = GolabAgent(node, db_path, operator=operator)
-    log.info("GołąbAI ACP: węzeł=%s baza=%s operator=%s", node, db_path, agent.operator)
+def serve(node: str, db_path: Path, operator: str | None = None, keys_dir: Path | None = None, source: str | None = None) -> None:
+    agent = GolabAgent(node, db_path, operator=operator, keys_dir=keys_dir, source=source)
+    log.info("GołąbAI ACP: węzeł=%s baza=%s operator=%s klucze=%s źródło=%s", node, db_path, agent.operator, keys_dir, source)
     asyncio.run(run_agent(agent))

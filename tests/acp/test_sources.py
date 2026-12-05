@@ -113,4 +113,4 @@ def test_show_source_on_station_hides_fields_that_stay_home(tmp_path):
 
     assert f"paliwo_on_litry={event.value['paliwo_on_litry']}" in result.summary
     assert "cena_on" not in result.summary and "obroty_dzien" not in result.summary
-    assert "nie wychodzą ze stacji" in result.summary
+    assert "nie wychodzą z placówki" in result.summary

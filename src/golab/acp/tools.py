@@ -15,9 +15,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from golab.acp.base import GMINA, Approval, ToolContext, ToolError, inside_root
 from golab.acp.bundles import export_tool, import_tool, node_profile, preview_tool
+from golab.acp.facility import facility_status
 from golab.audit.blackbox import audit_log
 from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
+from golab.ingest.card import STATION_TYPE, profile_for
 from golab.ingest.excel import PHOTO_SUFFIXES, ingest_source
 from golab.ingest.photo import confirm_reading, ingest_photo
 from golab.llm.vision import read_image
@@ -37,7 +39,8 @@ from golab.schemas import Event, EventType, Source, ToolResult
 log = logging.getLogger("golab.acp.tools")
 
 DEFAULT_SOURCES = {GMINA: "data/gmina/agregaty.xlsx"}
-DEFAULT_STATION_SOURCE = "data/{slug}/stany.xlsx"
+# Najpierw Excel stacji z MVP, potem karta placówki z gminy v2.
+NODE_SOURCES = ("data/{slug}/stany.xlsx", "data/gmina_v2/placowki/{node}.xlsx")
 LOW_CONFIDENCE = 0.8
 # Osobny temat, żeby odrzucenie zdjęcia nigdy nie wyglądało na odczyt ani nie dało się go pomylić z potwierdzeniem.
 REJECTED_READING = "odczyt_zeszytu_odrzucony"
@@ -105,9 +108,16 @@ class PhotoInput(_In):
     )
 
 
-def own_source(node: str) -> str:
-    """Excel tego węzła, względem katalogu projektu."""
-    return DEFAULT_SOURCES.get(node) or DEFAULT_STATION_SOURCE.format(slug=node.replace("-", "_"))
+def own_source(node: str, root: Path | None = None) -> str:
+    """Excel tego węzła względem katalogu projektu: pierwszy istniejący w `root`, inaczej pierwszy kandydat."""
+    if node in DEFAULT_SOURCES:
+        return DEFAULT_SOURCES[node]
+    candidates = [c.format(slug=node.replace("-", "_"), node=node) for c in NODE_SOURCES]
+    return next((c for c in candidates if root is not None and (root / c).is_file()), candidates[0])
+
+
+def node_source(ctx: ToolContext) -> str:
+    return ctx.source or own_source(ctx.node, ctx.root)
 
 
 def _event_result(summary: str, event: Event) -> ToolResult:
@@ -115,7 +125,7 @@ def _event_result(summary: str, event: Event) -> ToolResult:
 
 
 def _ingest(ctx: ToolContext, args: SourceInput) -> ToolResult:
-    return ingest_source(ctx.store, inside_root(ctx, args.path or own_source(ctx.node)), root=ctx.root)
+    return ingest_source(ctx.store, inside_root(ctx, args.path or node_source(ctx)), root=ctx.root)
 
 
 # Model przepisywał id z przykładu w opisie albo zmyślał je, gdy nie było go w historii rozmowy,
@@ -361,7 +371,7 @@ def _describe_event(ctx: ToolContext, event: Event) -> tuple[list[str], list[str
         f"  Wartość: {value or 'brak'}.",
     ]
     if hidden:
-        lines.append("  Pola, które nie wychodzą ze stacji (np. ceny, obroty), pominięto.")
+        lines.append("  Pola, które nie wychodzą z placówki (np. ceny, obroty), pominięto.")
     ids = [event.id]
     current, seen = event, {event.id}
     # Łańcuch: kopia w pakiecie → oryginał stacji, potwierdzenie → odczyt zdjęcia.
@@ -392,7 +402,7 @@ def _show_source(ctx: ToolContext, args: SourceRefInput) -> ToolResult:
     return ToolResult(summary="\n".join(lines), data={"matches": len(found)}, event_ids=ids)
 
 
-_INGEST = Tool("ingest_source", "Wczytuje Excel węzła (stany stacji albo agregaty gminy) do dziennika zdarzeń.", SourceInput, _ingest, "read")
+_INGEST = Tool("ingest_source", "Wczytuje Excel węzła (karta placówki, stany stacji albo agregaty gminy) do dziennika zdarzeń.", SourceInput, _ingest, "read")
 _AUDIT = Tool(
     "audit_log",
     "Czarna skrzynka: co się działo w tym węźle (pytania operatora, wywołania narzędzi, zgody i odmowy, odpowiedzi agenta).",
@@ -404,10 +414,20 @@ _SHOW_SOURCE = Tool(
     SourceRefInput, _show_source, "read",
 )
 
-STATION_TOOLS = [
+_PREVIEW = Tool(
+    "preview_export", "Pokazuje, co dokładnie wyjdzie z placówki w pakiecie do gminy (tylko pola z białej listy).",
+    NoInput, preview_tool, "read",
+)
+_EXPORT = Tool("export_bundle", "Zapisuje pakiet .golab dla gminy do var/outbox. Wymaga zgody właściciela.", NoInput, export_tool, "edit")
+
+STATION_TOOLS = [_INGEST, _PREVIEW, _EXPORT, _AUDIT, _SHOW_SOURCE]
+
+FACILITY_TOOLS = [
     _INGEST,
-    Tool("preview_export", "Pokazuje, co dokładnie wyjdzie ze stacji w pakiecie do gminy (tylko pola z białej listy).", NoInput, preview_tool, "read"),
-    Tool("export_bundle", "Zapisuje pakiet .golab dla gminy do var/outbox. Wymaga zgody właściciela.", NoInput, export_tool, "edit"),
+    Tool("facility_status", "Stan tej placówki z jej karty: czy jest prąd z sieci, czy działa lodówka i jaka jest temperatura, "
+         "do kiedy wystarczą zapasy (np. chłód leków) i czego placówka potrzebuje.", NoInput, facility_status, "read"),
+    _PREVIEW,
+    _EXPORT,
     _AUDIT,
     _SHOW_SOURCE,
 ]
@@ -434,7 +454,11 @@ GMINA_TOOLS = [
 
 
 def tools_for(node: str) -> dict[str, Tool]:
-    tools = GMINA_TOOLS if node == GMINA else STATION_TOOLS
+    if node == GMINA:
+        tools = GMINA_TOOLS
+    else:
+        profile = profile_for(node)
+        tools = FACILITY_TOOLS if profile is not None and profile.typ != STATION_TYPE else STATION_TOOLS
     return {t.name: t for t in tools}
 
 
