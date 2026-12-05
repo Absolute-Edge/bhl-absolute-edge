@@ -1,0 +1,185 @@
+"""Zablokowane paliwo i czas do wyczerpania agregatów. Rachunki robi kod, LLM tylko je przytacza."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+
+from golab.schemas import BlockedResource, Event, Generator, ToolResult
+
+STALE_AFTER_H = 6.0
+NO_BURN_RATE = "brak danych o spalaniu"
+
+_FUEL_KEY = re.compile(r"^paliwo_(?P<kind>[a-z0-9]+)_litry$")
+_GENERATOR_FIELDS = ("id", "obiekt", "moc_kw", "paliwo_litry", "pojemnosc_zbiornika_l", "spalanie_l_h", "krytyczny", "mobilny")
+
+
+def fmt(x: float) -> str:
+    """8000.0 → "8000", 3.75 → "3.75" – liczby w tekście mają się zgadzać z danymi narzędzia."""
+    x = round(float(x), 2)
+    return str(int(x)) if x.is_integer() else str(x)
+
+
+def cite(event_id: str) -> str:
+    return f"[ev:{event_id[:8]}]"
+
+
+def _latest(events: list[Event], key) -> dict[str, Event]:
+    latest: dict[str, Event] = {}
+    for ev in events:
+        k = key(ev)
+        if k is None:
+            continue
+        if k not in latest or (ev.ts, ev.seq) >= (latest[k].ts, latest[k].seq):
+            latest[k] = ev
+    return latest
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _station_fuel(value: dict) -> dict[str, float]:
+    return {m["kind"]: float(v) for k, v in value.items() if (m := _FUEL_KEY.match(k)) and _is_number(v)}
+
+
+def _reason(fuel: dict[str, float], connector: bool, power_kw: float | None) -> str:
+    stock = " i ".join(f"{fmt(liters)} l {kind.upper()}" for kind, liters in fuel.items() if liters > 0)
+    if connector:
+        tail = f"przyłącze {fmt(power_kw)} kW" if power_kw is not None else "przyłącze o nieznanej mocy"
+    else:
+        tail = "brak przyłącza agregatu"
+    return f"{stock}, dystrybutor bez zasilania, {tail}"
+
+
+def _latest_stations(store) -> list[Event]:
+    return list(_latest(store.all(subject="stan_stacji"), key=lambda e: e.node).values())
+
+
+def find_blocked_resources(store) -> list[BlockedResource]:
+    """Stacje, które mają paliwo, ale dystrybutor nie działa (wg najnowszego stanu każdej stacji).
+
+    Brak informacji o dystrybutorze to nie blokada: nie twierdzimy niczego bez źródła.
+    """
+    blocked = []
+    for ev in _latest_stations(store):
+        v = ev.value
+        fuel = _station_fuel(v)
+        if v.get("dystrybutor_dziala") is not False or not any(liters > 0 for liters in fuel.values()):
+            continue
+        connector = v.get("przylacze_agregatu") is True
+        power = float(v["moc_przylacza_kw"]) if _is_number(v.get("moc_przylacza_kw")) else None
+        blocked.append(
+            BlockedResource(
+                node=ev.node,
+                fuel=fuel,
+                przylacze_agregatu=connector,
+                moc_przylacza_kw=power,
+                reason=_reason(fuel, connector, power),
+                event_ids=[ev.id],
+            )
+        )
+    return blocked
+
+
+def _age_h(ev: Event, now: datetime) -> float:
+    return (now - ev.ts).total_seconds() / 3600
+
+
+def freshness_warnings(store, event_ids: list[str], now: datetime | None = None) -> list[str]:
+    now = now or datetime.now(UTC)
+    warnings = []
+    for eid in event_ids:
+        ev = store.get(eid)
+        if ev is not None and (age := _age_h(ev, now)) > STALE_AFTER_H:
+            warnings.append(f"stan {ev.node} sprzed {age:.1f} h {cite(ev.id)} – może być nieaktualny, potwierdź przed wysłaniem ludzi")
+    return warnings
+
+
+def blocked_resources_report(store, now: datetime | None = None) -> ToolResult:
+    """Narzędzie agenta: zablokowane zasoby z ostrzeżeniem o świeżości danych."""
+    blocked = find_blocked_resources(store)
+    event_ids = [eid for b in blocked for eid in b.event_ids]
+    warnings = freshness_warnings(store, event_ids, now)
+    if blocked:
+        summary = "Zablokowane paliwo: " + "; ".join(f"{b.node}: {b.reason} {cite(b.event_ids[0])}" for b in blocked) + "."
+    else:
+        summary = "Brak zablokowanego paliwa w znanych stanach stacji."
+    if warnings:
+        summary += " Ostrzeżenia: " + "; ".join(warnings) + "."
+    return ToolResult(
+        summary=summary,
+        data={"blocked": [b.model_dump() for b in blocked], "warnings": warnings},
+        event_ids=event_ids,
+    )
+
+
+def _load_generators(store) -> tuple[list[Generator], list[str]]:
+    latest = _latest(store.all(subject="agregat"), key=lambda e: e.value.get("id"))
+    generators, warnings = [], []
+    for gen_id, ev in sorted(latest.items()):
+        missing = [f for f in _GENERATOR_FIELDS if f not in ev.value]
+        if missing:
+            what = NO_BURN_RATE if missing == ["spalanie_l_h"] else f"niepełne dane (brak: {', '.join(missing)})"
+            warnings.append(f"{gen_id}: {what} {cite(ev.id)}, pominięty w obliczeniach")
+            continue
+        fields = {f: ev.value[f] for f in _GENERATOR_FIELDS}
+        generators.append(Generator(**fields, node=ev.value.get("node", ev.node), event_id=ev.id))
+    return generators, warnings
+
+
+def load_generators(store) -> list[Generator]:
+    """Najnowsze kompletne dane każdego agregatu (po `id`)."""
+    return _load_generators(store)[0]
+
+
+def hours_to_empty(g: Generator) -> float:
+    if g.spalanie_l_h <= 0:
+        raise ValueError(f"{g.id}: {NO_BURN_RATE}")
+    return round(g.paliwo_litry / g.spalanie_l_h, 2)
+
+
+def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str]]:
+    """Agregaty krytyczne z czasem do wyczerpania, rosnąco; plus ostrzeżenia o brakach danych."""
+    generators, warnings = _load_generators(store)
+    rows = []
+    for g in generators:
+        if not g.krytyczny:
+            continue
+        if g.spalanie_l_h <= 0:
+            warnings.append(f"{g.id}: {NO_BURN_RATE} {cite(g.event_id)}, pominięty w obliczeniach")
+            continue
+        rows.append((g, hours_to_empty(g)))
+    rows.sort(key=lambda r: (r[1], r[0].id))
+    return rows, warnings
+
+
+def forecast_generators(store) -> ToolResult:
+    """Narzędzie agenta: agregaty krytyczne według czasu do wyczerpania paliwa."""
+    rows, warnings = critical_forecast(store)
+    items = [
+        f"{i}. {g.id} ({g.obiekt}): {fmt(h)} h ({fmt(g.paliwo_litry)} l / {fmt(g.spalanie_l_h)} l/h) {cite(g.event_id)}"
+        for i, (g, h) in enumerate(rows, start=1)
+    ]
+    summary = "Agregaty krytyczne według czasu do wyczerpania paliwa: " + "; ".join(items) + "." if items else "Brak agregatów krytycznych z kompletnymi danymi."
+    if warnings:
+        summary += " Ostrzeżenia: " + "; ".join(warnings) + "."
+    return ToolResult(
+        summary=summary,
+        data={
+            "generators": [
+                {
+                    "id": g.id,
+                    "obiekt": g.obiekt,
+                    "node": g.node,
+                    "hours_left": h,
+                    "paliwo_litry": g.paliwo_litry,
+                    "spalanie_l_h": g.spalanie_l_h,
+                    "event_id": g.event_id,
+                }
+                for g, h in rows
+            ],
+            "warnings": warnings,
+        },
+        event_ids=[g.event_id for g, _ in rows],
+    )
