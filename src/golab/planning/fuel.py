@@ -171,6 +171,14 @@ def confirmed_readings(store) -> dict[str, Event]:
     return latest
 
 
+def _reading_time(ev: Event) -> datetime | None:
+    """Data i godzina wpisu w zeszycie jako czas lokalny węzła (zeszyt nie zna stref)."""
+    try:
+        return datetime.fromisoformat(f"{ev.value['data']}T{ev.value['godzina']}").astimezone()
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], dict[str, list[str]]]:
     """Agregaty krytyczne z czasem do wyczerpania, rosnąco; ostrzeżenia o brakach danych i źródła wierszy.
 
@@ -188,9 +196,17 @@ def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], 
             continue
         ids = [g.event_id]
         reading = readings.get(g.id)
-        if reading is not None and reading.ts > store.get(g.event_id).ts:
-            g = g.model_copy(update={"paliwo_litry": float(reading.value["paliwo_litry"])})
-            ids.append(reading.id)
+        if reading is not None:
+            # Liczy się data wpisu w zeszycie, nie chwila potwierdzenia: stara kartka potwierdzona dziś nie może
+            # nadpisać nowszego stanu (DPS 6 h → 19 h zepchnąłby go na koniec kolejki). Arkusz nie ma czasu
+            # pomiaru, więc porównujemy z czasem wczytania arkusza – wpis wcześniejszy jest pomijany.
+            written = _reading_time(reading)
+            if written is not None and written > store.get(g.event_id).ts:
+                g = g.model_copy(update={"paliwo_litry": float(reading.value["paliwo_litry"])})
+                ids.append(reading.id)
+            else:
+                when = f"{reading.value.get('data')} {reading.value.get('godzina')}"
+                warnings.append(f"{g.id}: odczyt zeszytu z {when} {cite(reading.id)} jest starszy niż dane arkusza, pominięty")
         sources[g.id] = ids
         rows.append((g, hours_to_empty(g)))
     rows.sort(key=lambda r: (r[1], r[0].id))
