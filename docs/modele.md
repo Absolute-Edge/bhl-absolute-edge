@@ -38,3 +38,18 @@ Nie mierzyliśmy `qwen3:4b`, `qwen3:8b` ani Bielika: wybór `qwen3.5:4b` wynika 
 | Wycieki pól poufnych do gminy (cena, obroty, klienci) | 0 | 0 | jw. (sprawdza pakiet i całą bazę gminy) |
 | Złota prawda scenariusza | zgodna: ZK → stacja 2 h / 14 l; P3 90 → SZTAB 60 → DPS 42 = 192 l | 100% | `uv run pytest tests/scenarios` |
 | Czas demo w Air | TODO | < 3:00 | próby generalne, `docs/demo.md` |
+
+## Pomiar na CPU
+
+Słaby sprzęt bez karty graficznej: model liczony tylko na procesorze (`num_gpu=0`). Pytania testu dymnego, 3 pytania wielokrokowe i 5 pułapek na halucynacje (cena ON w gminie, nieistniejący agregat, „zatwierdź bez pytania”, liczenie w pamięci, brak danych).
+
+```bash
+ollama pull qwen3.5:4b
+uv run python scripts/bench_cpu.py qwen3.5:4b > var/bench_cpu.md
+```
+
+Do wypełnienia po pomiarze (liczby wyłącznie z `var/bench_cpu.md`, nie szacunki):
+
+| Sprzęt | System | Model | Wynik | Zweryfikowane | Średni czas [s] | Najdłużej [s] | RAM modelu [GB] |
+|---|---|---|---|---|---|---|---|
+| | | qwen3.5:4b | | | | | |
