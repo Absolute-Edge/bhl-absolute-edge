@@ -106,6 +106,25 @@ def test_forecast_lists_critical_generators_soonest_first(store):
     assert f"[ev:{gens['AGR-P3'].event_id[:8]}]" in result.summary
 
 
+def test_forecast_gives_range_for_burn_rate_uncertainty(store):
+    result = forecast_generators(store)
+
+    rows = result.data["generators"]
+    # 30 l przy 8 l/h ±20%: 30/9.6 i 30/6.4; środek (hours_left) i kolejka planu bez zmian
+    assert [(r["id"], r["hours_min"], r["hours_left"], r["hours_max"]) for r in rows] == [
+        ("AGR-P3", 3.12, 3.75, 4.69),
+        ("AGR-SZTAB", 4.17, 5.0, 6.25),
+        ("AGR-DPS", 5.0, 6.0, 7.5),
+    ]
+    assert "zakres 3.12–4.69 h" in result.summary and "±20%" in result.summary
+
+    from golab.audit.citations import validate_answer
+
+    gens = {g.id: g for g in load_generators(store)}
+    answer = f"AGR-P3 wystarczy na 3,75 h, zakres 3,12–4,69 h przy spalaniu ±20% [ev:{gens['AGR-P3'].event_id[:8]}]."
+    assert validate_answer(answer, [result], store).ok
+
+
 def test_generator_without_burn_rate_goes_to_warnings_not_forecast(empty_store):
     add_generator(empty_store, {**GENERATORS[0], "spalanie_l_h": 0.0}, row=2)
     add_generator(empty_store, {k: v for k, v in GENERATORS[1].items() if k != "spalanie_l_h"}, row=3)

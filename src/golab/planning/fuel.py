@@ -8,6 +8,8 @@ from datetime import UTC, datetime
 from golab.schemas import BlockedResource, Event, Generator, ToolResult
 
 STALE_AFTER_H = 6.0
+# Założenie, nie pomiar: rzeczywiste spalanie zależy od obciążenia agregatu, więc prognoza ma zakres.
+BURN_UNCERTAINTY = 0.2
 NO_BURN_RATE = "brak danych o spalaniu"
 
 _FUEL_KEY = re.compile(r"^paliwo_(?P<kind>[a-z0-9]+)_litry$")
@@ -139,6 +141,14 @@ def hours_to_empty(g: Generator) -> float:
     return round(g.paliwo_litry / g.spalanie_l_h, 2)
 
 
+def hours_range(g: Generator) -> tuple[float, float]:
+    """Czas do wyczerpania przy spalaniu wyższym i niższym o BURN_UNCERTAINTY."""
+    return (
+        round(g.paliwo_litry / (g.spalanie_l_h * (1 + BURN_UNCERTAINTY)), 2),
+        round(g.paliwo_litry / (g.spalanie_l_h * (1 - BURN_UNCERTAINTY)), 2),
+    )
+
+
 def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str]]:
     """Agregaty krytyczne z czasem do wyczerpania, rosnąco; plus ostrzeżenia o brakach danych."""
     generators, warnings = _load_generators(store)
@@ -157,11 +167,17 @@ def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str]]:
 def forecast_generators(store) -> ToolResult:
     """Narzędzie agenta: agregaty krytyczne według czasu do wyczerpania paliwa."""
     rows, warnings = critical_forecast(store)
+    ranges = [hours_range(g) for g, _ in rows]
     items = [
-        f"{i}. {g.id} ({g.obiekt}): {fmt(h)} h ({fmt(g.paliwo_litry)} l / {fmt(g.spalanie_l_h)} l/h) {cite(g.event_id)}"
-        for i, (g, h) in enumerate(rows, start=1)
+        f"{i}. {g.id} ({g.obiekt}): {fmt(h)} h, zakres {fmt(lo)}–{fmt(hi)} h ({fmt(g.paliwo_litry)} l / {fmt(g.spalanie_l_h)} l/h) {cite(g.event_id)}"
+        for i, ((g, h), (lo, hi)) in enumerate(zip(rows, ranges), start=1)
     ]
-    summary = "Agregaty krytyczne według czasu do wyczerpania paliwa: " + "; ".join(items) + "." if items else "Brak agregatów krytycznych z kompletnymi danymi."
+    pct = fmt(BURN_UNCERTAINTY * 100)
+    summary = (
+        "Agregaty krytyczne według czasu do wyczerpania paliwa: " + "; ".join(items) + f". Zakres przy spalaniu ±{pct}% (założenie, nie pomiar)."
+        if items
+        else "Brak agregatów krytycznych z kompletnymi danymi."
+    )
     if warnings:
         summary += " Ostrzeżenia: " + "; ".join(warnings) + "."
     return ToolResult(
@@ -173,12 +189,15 @@ def forecast_generators(store) -> ToolResult:
                     "obiekt": g.obiekt,
                     "node": g.node,
                     "hours_left": h,
+                    "hours_min": lo,
+                    "hours_max": hi,
                     "paliwo_litry": g.paliwo_litry,
                     "spalanie_l_h": g.spalanie_l_h,
                     "event_id": g.event_id,
                 }
-                for g, h in rows
+                for (g, h), (lo, hi) in zip(rows, ranges)
             ],
+            "burn_uncertainty": BURN_UNCERTAINTY,
             "warnings": warnings,
         },
         event_ids=[g.event_id for g, _ in rows],
