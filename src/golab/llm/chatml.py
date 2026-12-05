@@ -16,20 +16,31 @@ from golab.llm.client import _THINK, LLMBadOutput, OllamaLLM, Reply, ToolCall
 
 START, END = "<|im_start|>", "<|im_end|>"
 _CALL = re.compile(r"<tool_call>(.*?)</tool_call>", re.DOTALL)
+_CALL_START = re.compile(r'\{\s*"name"\s*:')
+_JSON = json.JSONDecoder()
 # Te znaczniki w treści użytkownika albo wyniku narzędzia zamknęłyby turę albo udawały wywołanie (jak sanitize_chatml).
 _CONTROL = ("<|im_start|>", "<|im_end|>", "<think>", "</think>", "<tool_call>", "</tool_call>")
 
-TOOLS_HEADER = (
+_FORMAT = (
+    '`<tool_call>{"name": <tool-name>, "arguments": <args-dict>}</tool_call>`\n\n'
+    "If you need to call several tools at once, emit one <tool_call>...</tool_call> block per call, one after another.\n\n"
+    "Below is a list of tools in JSON format that you can invoke:"
+)
+TOOLS_AUTO = (
     "## Tools\n\n"
     "You are provided with tool signatures that you can use to assist with the user's query. "
     "You do not have to use a tool if you can respond adequately without it. "
     "Do not make assumptions about the values to use in tool calls. "
     "If the user's message is missing required parameters or if you do not have an appropriate tool to fulfill the request, "
     "inform the user or ask for clarification instead of attempting to call any tools.\n\n"
-    "If you decide to invoke a tool, you MUST use the following JSON format:\n"
-    '`<tool_call>{"name": <tool-name>, "arguments": <args-dict>}</tool_call>`\n\n'
-    "If you need to call several tools at once, emit one <tool_call>...</tool_call> block per call, one after another.\n\n"
-    "Below is a list of tools in JSON format that you can invoke:"
+    "If you decide to invoke a tool, you MUST use the following JSON format:\n" + _FORMAT
+)
+# Wariant tool_choice="required" z szablonu Bielika. Przy „auto” model opisywał narzędzie zamiast je wywołać.
+TOOLS_REQUIRED = (
+    "## Tools\n\n"
+    "You are provided with tool signatures that you can use to assist with the user's query. "
+    "You MUST invoke at least one tool to respond to the user's query. Do not answer without calling a tool first.\n\n"
+    "You MUST use the following JSON format:\n" + _FORMAT
 )
 TOOLS_FOOTER = (
     "\n\nIf a tool fails, returns nothing useful, or errors, tell the user plainly and do not invent a successful result. "
@@ -60,9 +71,12 @@ def _call(call: dict[str, Any]) -> str:
 def render(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> str:
     """Rozmowa w ChatML Bielika, zakończona otwartą turą asystenta z pustym myśleniem."""
     system = [m["content"] for m in messages[:1] if m["role"] == "system"]
+    # Pytanie operatora wymaga narzędzia (zasada promptu); po wyniku narzędzia model może już odpowiedzieć.
+    required = bool(tools) and messages[-1]["role"] == "user"
     parts = []
     if tools:
-        parts.append(TOOLS_HEADER + "".join("\n\n" + _clean(t) for t in tools) + TOOLS_FOOTER)
+        header = TOOLS_REQUIRED if required else TOOLS_AUTO
+        parts.append(header +"".join("\n\n" + _clean(t) for t in tools) + TOOLS_FOOTER)
     if system and system[0].strip():
         parts.append(("## Additional Instructions\n\n" if parts else "") + system[0].strip())
     out = _turn("system", "\n\n".join(parts)) if parts else ""
@@ -79,19 +93,28 @@ def render(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = 
             out += _turn("tool", (f"name={_clean(name)}\n" if name else "") + _clean(m["content"]))
         else:
             raise ValueError(f"Nieobsługiwana rola w rozmowie: {role}")
-    return out + f"{START}assistant\n<think></think>"
+    # Sam nagłówek „required” nie wystarczał: Bielik odpowiadał od razu w układzie „Wniosek”, więc zaczynamy za niego wywołanie.
+    return out + f"{START}assistant\n<think></think>" + ("<tool_call>" if required else "")
 
 
 def parse(text: str, model: str) -> Reply:
-    calls = []
-    for raw in _CALL.findall(text):
+    # <tool_call> to token specjalny, a Ollama w trybie raw go nie zwraca: wywołanie przychodzi jako goły JSON.
+    text = _CALL.sub(r"\1", _THINK.sub("", text))
+    for tag in ("<think>", "</think>", "<tool_call>", "</tool_call>"):
+        text = text.replace(tag, "")
+    calls, kept, pos = [], [], 0
+    for m in _CALL_START.finditer(text):
+        if m.start() < pos:
+            continue
         try:
-            data = json.loads(raw)
+            data, end = _JSON.raw_decode(text, m.start())
             calls.append(ToolCall(name=str(data["name"]), arguments=dict(data.get("arguments") or {})))
         except (ValueError, KeyError, TypeError) as exc:
-            raise LLMBadOutput(f"Model {model} zwrócił wywołanie narzędzia, którego nie da się odczytać: {raw.strip()[:200]}") from exc
-    content = _CALL.sub("", _THINK.sub("", text)).replace("<think>", "").replace("</think>", "")
-    return Reply(content=content.strip(), tool_calls=calls)
+            raise LLMBadOutput(f"Model {model} zwrócił wywołanie narzędzia, którego nie da się odczytać: {text[m.start():][:200]}") from exc
+        kept.append(text[pos:m.start()])
+        pos = end
+    kept.append(text[pos:])
+    return Reply(content="".join(kept).strip(), tool_calls=calls)
 
 
 class ChatMLLLM(OllamaLLM):

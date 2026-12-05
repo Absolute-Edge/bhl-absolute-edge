@@ -14,7 +14,8 @@ def test_render_has_tools_our_prompt_and_no_provider_block():
     assert '"name": "advise"' in text
     assert "## Additional Instructions\n\nJesteś GołąbAI.<|im_end|>\n" in text
     assert "Bielik" not in text and "current date" not in text
-    assert text.endswith("<|im_start|>user\nCo robić?<|im_end|>\n<|im_start|>assistant\n<think></think>")
+    assert text.endswith("<|im_start|>user\nCo robić?<|im_end|>\n<|im_start|>assistant\n<think></think><tool_call>")
+    assert "You MUST invoke at least one tool" in text
 
 
 def test_render_tool_round_trip():
@@ -26,6 +27,12 @@ def test_render_tool_round_trip():
     ])
     assert '<|im_start|>assistant\n<tool_call>{"name": "advise", "arguments": {"h": 2}}</tool_call><|im_end|>\n' in text
     assert '<|im_start|>tool\nname=advise\n{"summary": "x"}<|im_end|>\n' in text
+    assert text.endswith("<think></think>")
+
+
+def test_after_tool_result_tool_is_optional():
+    text = render([{"role": "user", "content": "Q"}, {"role": "tool", "tool_name": "advise", "content": "{}"}], [TOOL])
+    assert "You do not have to use a tool" in text and text.endswith("<think></think>")
 
 
 def test_render_neutralizes_control_tags_in_user_text():
@@ -40,6 +47,12 @@ def test_parse_tool_calls_and_text():
     assert parse("Odpowiedź [ev:1234abcd].", "m").tool_calls == []
 
 
+def test_parse_bare_json_call_when_ollama_drops_special_tokens():
+    reply = parse('\n{"name": "forecast_generators", "arguments": {}}\n{"name": "advise", "arguments": {"h": 1}}', "m")
+    assert [(c.name, c.arguments) for c in reply.tool_calls] == [("forecast_generators", {}), ("advise", {"h": 1})]
+    assert reply.content == ""
+
+
 def test_parse_bad_json_is_bad_output():
     with pytest.raises(LLMBadOutput):
         parse('<tool_call>{"name": "advise", "arguments": {</tool_call>', "m")
@@ -50,3 +63,8 @@ def test_env_selects_chatml(monkeypatch):
     assert type(ollama_llm("m")) is OllamaLLM
     monkeypatch.setenv("GOLAB_CHAT_TEMPLATE", "chatml")
     assert isinstance(ollama_llm("m"), ChatMLLLM)
+
+
+def test_parse_prefilled_call_with_closing_tag():
+    reply = parse(' {"name": "advise", "arguments": {}}</tool_call>', "m")
+    assert [c.name for c in reply.tool_calls] == ["advise"] and reply.content == ""
