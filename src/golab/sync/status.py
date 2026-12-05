@@ -96,7 +96,7 @@ def _termin(p: dict) -> str:
     a, b = p.get("termin_min"), p.get("termin_max")
     if not a:
         return "termin ?"
-    return f"termin {_hhmm(a)}–{_hhmm(b)}" if b else f"termin {_hhmm(a)}"
+    return f"termin {_hhmm(a)}–{_hhmm(b)}" if b and _hhmm(b) != _hhmm(a) else f"termin {_hhmm(a)}"
 
 
 def _czas(placowki: list[dict], teraz: str | None) -> list[str]:
@@ -112,7 +112,8 @@ def _czas(placowki: list[dict], teraz: str | None) -> list[str]:
         mx = p.get("najwczesniej_max")
         koniec = _delta(mx, teraz)
         bar, capped = _bar(start, start if koniec is None else koniec)
-        zakres = f"{_hhmm(p.get('najwczesniej_min'))}–{_hhmm(mx)}" if mx else _hhmm(p.get("najwczesniej_min"))
+        od = _hhmm(p.get("najwczesniej_min"))
+        zakres = f"{od}–{_hhmm(mx)}" if mx and _hhmm(mx) != od else od
         lines.append(f"  {etykieta} {bar} {zakres}{' →' if capped else ''}")
     return lines
 
