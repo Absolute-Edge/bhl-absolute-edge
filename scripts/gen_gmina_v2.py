@@ -7,6 +7,10 @@ bo inaczej każdy odczyt byłby „? nieaktualny”.
 
 Uruchomienie:  uv run python scripts/gen_gmina_v2.py [--out <katalog>] [--dzien RRRR-MM-DD]
 
+Test na 2 laptopy (#139, #140): `--teraz` liczy godziny od bieżącej chwili (odczyty sprzed 45 min), `--tylko <id>`
+zapisuje jedną kartę placówki (albo `gmina`: pliki sztabu) prosto do `--out`, a `--pusta` daje kartę do wypełnienia
+(arkusze, nagłówki i nazwy wierszy bez wartości i bez czasu pomiaru).
+
 Bez sieci i bez bieżącej daty: stały seed i zapis XLSX bajt w bajt jak w gen_scenario.py.
 """
 
@@ -63,7 +67,7 @@ PLACOWKI = [
     ("stacja-orlik", "Stacja paliw Orlik", "stacja_paliw", 120, 92, "B", 0, 0, 4, "patrol"),
     ("stacja-bor", "Stacja paliw Bór", "stacja_paliw", 42, 150, "C", 0, 0, 6, "patrol"),
     # Ludzi wodociągu liczymy w osiedlach (graf Z1/Z2 → osiedle), żeby nie liczyć ich dwa razy.
-    ("wodociag", "Wodociąg gminny (P3, Z2, SUW-1, Z1)", "wodociag", 150, 70, "B", 0, 0, 4, "radio"),
+    ("wodociag", "Wodociąg gminny", "wodociag", 150, 70, "B", 0, 0, 4, "radio"),
     ("dps-lesna", "DPS Leśna", "dps", 165, 120, "A", 38, 4, 4, "patrol"),
     ("apteka-lipowa", "Apteka przy ul. Lipowej", "apteka", 96, 104, "A", 60, 0, 4, "telefon"),
     ("sklep-rynek", "Sklep i hurtownia przy rynku", "sklep", 98, 108, "C", 0, 0, 8, "patrol"),
@@ -268,6 +272,16 @@ def build_card(node: str, at: Day, rng: random.Random) -> Workbook:
     return wb
 
 
+def blank_card(node: str) -> Workbook:
+    """Karta do ręcznego wypełnienia: zostają arkusze, nagłówki, nazwa wiersza i jednostka."""
+    wb = Workbook()
+    for i, (sheet, rows) in enumerate(CARDS[node].items()):
+        cols = SHEET_COLUMNS[sheet]
+        keep = {0} | {j for j, c in enumerate(cols) if c in ("jednostka", "jm")}
+        _sheet(wb, sheet, cols, [tuple(v if j in keep else None for j, v in enumerate(r)) for r in rows], first=i == 0)
+    return wb
+
+
 def _single(sheet: str, columns: list[str], rows: list[tuple], at: Day) -> Workbook:
     wb = Workbook()
     _sheet(wb, sheet, columns, [_times(columns, r, at) for r in rows], first=True)
@@ -310,13 +324,43 @@ def generate(out_dir: Path = REPO, teraz: datetime | None = None) -> list[Path]:
     return written
 
 
-def main() -> None:
+def generate_only(out_dir: Path, only: str, teraz: datetime | None = None, blank: bool = False) -> list[Path]:
+    """Jedna karta placówki albo `gmina` (pliki sztabu), płasko w `out_dir`: na pendrive albo na laptop placówki."""
+    if blank:
+        books = {Path(f"{only}.xlsx"): blank_card(only)}
+    else:
+        rels = ([BASE / f"{n}.xlsx" for n in GMINA_FILES] if only == "gmina"
+                else [BASE / "placowki" / f"{only}.xlsx"])
+        books = {Path(rel.name): wb for rel, wb in workbooks(teraz).items() if rel in rels}
+    written = []
+    for name, wb in books.items():
+        save_deterministic(wb, out_dir / name)
+        written.append(out_dir / name)
+    return written
+
+
+GMINA_FILES = ("placowki", "zaleznosci", "drogi", "agregaty", "meldunki")
+
+
+def main(argv: list[str] | None = None) -> list[Path]:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", type=Path, default=REPO, help="katalog bazowy (domyślnie korzeń repo)")
-    parser.add_argument("--dzien", type=date.fromisoformat, default=DEMO_DAY, help="dzień demo (RRRR-MM-DD)")
-    args = parser.parse_args()
-    for path in generate(args.out, demo_now(args.dzien)):
+    parser.add_argument("--out", type=Path, default=None, help="katalog (domyślnie korzeń repo, z --tylko: bieżący)")
+    when = parser.add_mutually_exclusive_group()
+    when.add_argument("--dzien", type=date.fromisoformat, default=DEMO_DAY, help="dzień demo (RRRR-MM-DD)")
+    when.add_argument("--teraz", action="store_true", help="godziny od bieżącej chwili (test na żywo)")
+    parser.add_argument("--tylko", choices=(*FACILITIES, "gmina"), help="tylko ta karta albo pliki gminy, płasko")
+    parser.add_argument("--pusta", action="store_true", help="karta do wypełnienia (wymaga --tylko <placówka>)")
+    args = parser.parse_args(argv)
+    if args.pusta and args.tylko in (None, "gmina"):
+        parser.error("--pusta wymaga --tylko <placówka>")
+    teraz = datetime.now().replace(second=0, microsecond=0) if args.teraz else demo_now(args.dzien)
+    if args.tylko:
+        written = generate_only(args.out or Path.cwd(), args.tylko, teraz, args.pusta)
+    else:
+        written = generate(args.out or REPO, teraz)
+    for path in written:
         print(path)
+    return written
 
 
 if __name__ == "__main__":
