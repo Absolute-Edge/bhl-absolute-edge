@@ -10,7 +10,9 @@ import yaml
 
 from golab.schemas import Event, FacilityProfile, event_id
 
-__all__ = ["filter_for_export", "load_profile"]
+__all__ = ["PROFILES_DIR", "filter_for_export", "load_profile", "load_profiles"]
+
+PROFILES_DIR = Path(__file__).resolve().parents[3] / "config" / "profiles"  # katalog konfiguracji w repo
 
 _EVENT_ID = re.compile(r"[0-9a-f]{64}")  # format event_id (sha256 hex)
 
@@ -18,6 +20,16 @@ _EVENT_ID = re.compile(r"[0-9a-f]{64}")  # format event_id (sha256 hex)
 def load_profile(path: str | Path) -> FacilityProfile:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     return FacilityProfile.model_validate(data)
+
+
+def load_profiles(directory: str | Path = PROFILES_DIR) -> dict[str, FacilityProfile]:
+    profiles: dict[str, FacilityProfile] = {}
+    for path in sorted(Path(directory).glob("*.yaml")):
+        profile = load_profile(path)
+        if profile.node in profiles:
+            raise ValueError(f"Dwa profile dla węzła {profile.node}: {path.name}")
+        profiles[profile.node] = profile
+    return profiles
 
 
 def _filter(obj: Any, allowed: set[str], banned: set[str]) -> Any:
