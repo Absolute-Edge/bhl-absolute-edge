@@ -14,14 +14,20 @@ from golab.ingest.excel import ingest_source
 from golab.planning.fuel import blocked_resources_report, forecast_generators
 from golab.planning.plan import fuel_plan_report
 from golab.profiles import load_profile
-from golab.sync.bundle import BundleError, import_bundle, preview_export, write_bundle
-from golab.sync.crypto import NodeKeys, generate_keys, load_keys, load_public, load_trusted, trust
+from golab.sync.bundle import (
+    ALLOW_UNSIGNED_ENV,
+    BundleError,
+    import_bundle,
+    preview_export,
+    unsigned_allowed,
+    write_bundle,
+)
+from golab.sync.crypto import KEYS_DIR, NodeKeys, generate_keys, load_keys, load_public, load_trusted, trust
 
 __all__ = ["COMMANDS", "add_commands", "run"]
 
 FUEL_COMMANDS = ("ingest", "blocked", "forecast", "plan", "approve", "deliver")
 COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", *FUEL_COMMANDS)
-KEYS_DIR = "var/keys"
 
 
 def add_commands(sub: argparse._SubParsersAction) -> None:
@@ -98,8 +104,22 @@ def _node_db(p: argparse.ArgumentParser) -> None:
 
 
 def _node_keys(node: str, keys_dir: str) -> NodeKeys | None:
-    # Węzeł bez kluczy działa na niepodpisanych pakietach, tak jak import_bundle bez keys.
-    return load_keys(node, keys_dir) if (Path(keys_dir) / f"{node}.key").exists() else None
+    d = Path(keys_dir)
+    if (d / f"{node}.key").exists():
+        return load_keys(node, d)
+    # Rejestr zaufanych bez własnego klucza to zgubiony klucz, a nie świadomy tryb bez podpisu.
+    if (d / "trusted.json").exists():
+        raise BundleError(
+            f"Jest {d}/trusted.json, ale brak klucza węzła {d}/{node}.key. Przywróć klucz z kopii "
+            f"albo wygeneruj nowy: golab keys --node {node} (i golab trust u pozostałych węzłów)"
+        )
+    if not unsigned_allowed():
+        raise BundleError(
+            f"Węzeł {node} nie ma kluczy w {d}/, a pakiety bez podpisu są wyłączone. Wygeneruj klucze: "
+            f"golab keys --node {node}, potem golab trust --node <inny węzeł> --pub <jego plik .pub>. "
+            f"Tylko testy i szybkie demo: {ALLOW_UNSIGNED_ENV}=1"
+        )
+    return None
 
 
 def _export(args: argparse.Namespace) -> int:
@@ -124,7 +144,7 @@ def _export(args: argparse.Namespace) -> int:
     for e in bundle.events:
         fields = ", ".join(f"{k}={v}" for k, v in e.value.items() if k != "_pochodzi_z")
         print(f"  {e.subject}: {fields}  [źródło: {e.source.file} {e.source.locator}]")
-    print("Podpisany i zaszyfrowany." if keys else "Bez podpisu i szyfrowania (węzeł nie ma kluczy).")
+    print("Podpisany i zaszyfrowany." if keys else f"NIEPODPISANY i niezaszyfrowany (tryb bez podpisu: {ALLOW_UNSIGNED_ENV}=1).")
     if not args.yes:
         try:
             answer = input("Wysłać? [t/N] ")
@@ -152,7 +172,9 @@ def _import(args: argparse.Namespace) -> int:
                 failed += 1
                 print(f"{f}: odrzucony: {exc}", file=sys.stderr)
             else:
-                print(f"{f}: dodane {r.added}, duplikaty {r.duplicates}")
+                # Bez kluczy import_bundle przyjmuje tylko niepodpisane, z kluczami tylko podpisane.
+                mark = "NIEPODPISANY, " if keys is None else ""
+                print(f"{f}: {mark}dodane {r.added}, duplikaty {r.duplicates}")
     finally:
         store.close()
     return 1 if failed else 0

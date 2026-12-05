@@ -8,8 +8,9 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pydantic
@@ -25,12 +26,16 @@ from golab.schemas import Bundle, FacilityProfile, Source, event_id
 from golab.sync.crypto import NodeKeys, PublicKeys
 
 __all__ = [
+    "ALLOW_UNSIGNED_ENV",
+    "FOREIGN_ALLOWED",
     "MAGIC",
+    "MAX_CLOCK_SKEW",
     "MAX_BUNDLE_BYTES",
     "BundleError",
     "ImportReport",
     "import_bundle",
     "preview_export",
+    "unsigned_allowed",
     "write_bundle",
 ]
 
@@ -38,6 +43,17 @@ __all__ = [
 MAGIC = b"GOLAB2"
 MAX_BUNDLE_BYTES = 5 * 1024 * 1024
 MAX_JSON_BYTES = 10 * MAX_BUNDLE_BYTES  # limit po dekompresji: ochrona przed zip-bombą
+# Niepodpisane pakiety tylko po jawnym włączeniu (testy, szybkie demo); brak kluczy nie może ich po cichu wpuścić.
+ALLOW_UNSIGNED_ENV = "GOLAB_ALLOW_UNSIGNED"
+# Co obcy węzeł może nam zgłosić. Podpis mówi tylko, kto nadał pakiet, a nie co mu wolno:
+# bez tej listy stacja mogłaby wnieść plan "approved", tankowanie albo nadpisać nasze agregaty.
+FOREIGN_ALLOWED = frozenset({("status", "stan_stacji"), ("status", "odczyt_zeszytu")})
+# Zdarzenie z przyszłości wygrywałoby "najnowszy" stan na zawsze; tyle rozjazdu zegarów tolerujemy.
+MAX_CLOCK_SKEW = timedelta(minutes=10)
+
+
+def unsigned_allowed() -> bool:
+    return os.environ.get(ALLOW_UNSIGNED_ENV) == "1"
 
 
 class BundleError(ValueError):
@@ -138,6 +154,12 @@ def import_bundle(
     elif keys is not None:
         # Węzeł z kluczami nie przyjmuje niepodpisanych pakietów, bo inaczej stary format omijałby podpis.
         raise BundleError(f"Pakiet {path.name} nie jest podpisany, a węzeł {keys.node} przyjmuje tylko podpisane")
+    elif not unsigned_allowed():
+        # Fail-closed: nowy laptop albo skasowany var/ nie może otworzyć węzła na pakiety od kogokolwiek.
+        raise BundleError(
+            f"Pakiet {path.name} nie jest podpisany, a węzeł nie ma kluczy. Wygeneruj klucze (golab keys, "
+            f"golab trust) albo jawnie włącz tryb bez podpisu: {ALLOW_UNSIGNED_ENV}=1"
+        )
 
     # Twardy limit działa niezależnie od tego, co deklaruje nagłówek ramki zstd.
     try:
@@ -165,6 +187,7 @@ def import_bundle(
         raise BundleError(f"Pakiet {path.name} pochodzi z własnego węzła {store.node}")
     if sender is not None and bundle.from_node != sender:
         raise BundleError(f"Pakiet {path.name} podpisał węzeł {sender}, a w treści nadawca to {bundle.from_node}")
+    limit = datetime.now(UTC) + MAX_CLOCK_SKEW
     for e in bundle.events:
         # shortcut: bez przekazywania cudzych zdarzeń (relay DTN); podpis obejmuje cały pakiet,
         # więc relay wymagałby podpisu każdego zdarzenia (Event.sig)
@@ -176,6 +199,19 @@ def import_bundle(
         # zdarzeniem zostałaby po cichu uznana za duplikat.
         if e.id != event_id(e.node, e.type, e.subject, e.value, e.source):
             raise BundleError(f"Pakiet {path.name} zawiera zdarzenie {e.id}, którego id nie zgadza się z treścią")
+        if (e.type, e.subject) not in FOREIGN_ALLOWED:
+            raise BundleError(
+                f"Pakiet {path.name} zawiera zdarzenie {e.id} typu {e.type}/{e.subject}, "
+                f"którego węzeł {e.node} nie może zgłaszać innym węzłom"
+            )
+        # Czas bez strefy odrzucamy, a nie zgadujemy: zapisany wywaliłby planowanie (naive - aware → TypeError).
+        if e.ts.utcoffset() is None:
+            raise BundleError(f"Pakiet {path.name} zawiera zdarzenie {e.id} z czasem bez strefy ({e.ts.isoformat()})")
+        if e.ts > limit:
+            raise BundleError(
+                f"Pakiet {path.name} zawiera zdarzenie {e.id} z czasem z przyszłości ({e.ts.isoformat()}), "
+                f"tolerancja zegara to {MAX_CLOCK_SKEW}"
+            )
 
     auto_backup(store, f"import_{bundle.from_node}")
     added = sum(store.append(e) for e in bundle.events)

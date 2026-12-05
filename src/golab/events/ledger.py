@@ -16,7 +16,12 @@ SOURCE_FILE = "src/golab/events/ledger.py"
 
 
 def _latest_plan(store: EventStore, plan_id: str) -> Event | None:
-    events = [e for e in store.all(type=EventType.plan, subject=PLAN_SUBJECT) if e.value.get("id") == plan_id]
+    # Tylko plany własnego węzła: obcy plan "approved" nie może otworzyć tankowania (#76).
+    events = [
+        e
+        for e in store.all(node=store.node, type=EventType.plan, subject=PLAN_SUBJECT)
+        if e.value.get("id") == plan_id
+    ]
     # Ta sama reguła co load_plan z #12: przy równym czasie decyzja wygrywa z propozycją.
     return max(events, key=lambda e: (e.ts, e.seq, e.value.get("status") != "proposed"), default=None)
 
