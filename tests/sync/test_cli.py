@@ -1,0 +1,86 @@
+import io
+from pathlib import Path
+
+from golab.cli import main
+from golab.events.store import EventStore
+from golab.schemas import Source
+
+PROFILE = str(Path(__file__).parents[2] / "config/profiles/stacja_paliw.yaml")
+
+
+def _station_db(tmp_path: Path) -> str:
+    db = str(tmp_path / "stacja.db")
+    store = EventStore(db, "stacja-orlik")
+    store.new_event(
+        "status",
+        "stan_stacji",
+        {"paliwo_on_litry": 8000, "dystrybutor_dziala": False, "cena_on": 7.19, "obroty_dzien": 41000},
+        Source(file="data/stacja_orlik/stany.xlsx", locator="Stany!A2:C9"),
+        "test",
+    )
+    store.close()
+    return db
+
+
+def test_signed_roundtrip_without_llm(tmp_path, capsys):
+    keys, out, gmina_db = str(tmp_path / "keys"), tmp_path / "outbox", str(tmp_path / "gmina.db")
+    db = _station_db(tmp_path)
+    for node in ("stacja-orlik", "gmina"):
+        assert main(["keys", "--node", node, "--keys-dir", keys]) == 0
+    # Jeden rejestr zaufanych na test wystarcza: każdy węzeł zna klucz drugiego.
+    for node in ("stacja-orlik", "gmina"):
+        assert main(["trust", "--node", node, "--pub", f"{keys}/{node}.pub", "--keys-dir", keys]) == 0
+
+    args = ["export", "--db", db, "--profile", PROFILE, "--to", "gmina", "--out", str(out), "--keys-dir", keys]
+    assert main([*args, "--yes"]) == 0
+    printed = capsys.readouterr().out
+    assert "paliwo_on_litry=8000" in printed and "cena_on" not in printed and "obroty_dzien" not in printed
+    (bundle,) = out.glob("*.golab")
+    assert bundle.read_bytes().startswith(b"GOLAB2")
+
+    imp = ["import", "--db", gmina_db, "--node", "gmina", str(bundle), "--keys-dir", keys]
+    assert main(imp) == 0
+    assert "dodane 1, duplikaty 0" in capsys.readouterr().out
+    assert main(imp) == 0
+    assert "dodane 0, duplikaty 1" in capsys.readouterr().out
+
+    store = EventStore(gmina_db, "gmina")
+    (ev,) = store.all(node="stacja-orlik")
+    store.close()
+    assert ev.value["paliwo_on_litry"] == 8000 and "cena_on" not in ev.value
+
+
+def test_export_without_consent_writes_nothing(tmp_path, monkeypatch, capsys):
+    db, out = _station_db(tmp_path), tmp_path / "outbox"
+    monkeypatch.setattr("sys.stdin", io.StringIO("n\n"))
+    rc = main(["export", "--db", db, "--profile", PROFILE, "--to", "gmina", "--out", str(out), "--keys-dir", str(tmp_path / "k")])
+    assert rc == 1
+    assert "Anulowano" in capsys.readouterr().out
+    assert not out.exists() or not any(out.iterdir())
+
+
+def test_import_rejects_bad_file_but_keeps_going(tmp_path, capsys):
+    db, out, gmina_db = _station_db(tmp_path), tmp_path / "outbox", str(tmp_path / "gmina.db")
+    keys = str(tmp_path / "nokeys")
+    assert main(["export", "--db", db, "--profile", PROFILE, "--to", "gmina", "--out", str(out), "--keys-dir", keys, "--yes"]) == 0
+    (good,) = out.glob("*.golab")
+    bad = tmp_path / "zly.golab"
+    bad.write_bytes(b"to nie jest pakiet")
+
+    assert main(["import", "--db", gmina_db, "--node", "gmina", str(bad), str(good), "--keys-dir", keys]) == 1
+    captured = capsys.readouterr()
+    assert "zly.golab: odrzucony" in captured.err
+    assert "dodane 1" in captured.out
+
+
+def test_signed_node_refuses_export_to_unknown_recipient(tmp_path, capsys):
+    keys, db = str(tmp_path / "keys"), _station_db(tmp_path)
+    assert main(["keys", "--node", "stacja-orlik", "--keys-dir", keys]) == 0
+    rc = main(["export", "--db", db, "--profile", PROFILE, "--to", "gmina", "--out", str(tmp_path / "o"), "--keys-dir", keys, "--yes"])
+    assert rc == 1
+    assert "golab trust --node gmina" in capsys.readouterr().err
+
+
+def test_ledger_empty(tmp_path, capsys):
+    assert main(["ledger", "--db", str(tmp_path / "g.db"), "--node", "gmina"]) == 0
+    assert "Brak tankowań" in capsys.readouterr().out
