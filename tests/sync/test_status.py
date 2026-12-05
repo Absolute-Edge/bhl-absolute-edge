@@ -1,6 +1,8 @@
 import json
 
 from golab.cli import main
+from golab.events.store import EventStore
+from golab.schemas import Source
 from golab.sync.status import render_status
 
 TERAZ = "2026-12-06T08:15:00+01:00"
@@ -94,3 +96,38 @@ def test_status_cli_with_provider(tmp_path, monkeypatch, capsys):
 def test_dispatch_time_in_utc_is_shown_in_snapshot_zone():
     wpis = {**W_TERENIE[0], "wyjazd": "2026-12-06T08:12:00+00:00"}
     assert "(wyjazd 09:12, PLAN-ab12)" in render_status(SNAP, [wpis])
+
+
+def test_never_reported_shows_name_and_only_expected_freshness():
+    snap = dict(
+        EMPTY,
+        swiezosc=[{"node": "dps-lesna", "wiek_min": None, "stan": "nigdy"},
+                  {"node": "os-lesne", "wiek_min": None, "stan": "nigdy"}],
+        placowki=[{"id": "dps-lesna", "nazwa": "DPS Leśna"}],
+        niewiedza=[{"node": "dps-lesna", "ostatni": None, "wiek_h": None,
+                    "akcja": "kurs patrolu: zabierz pakiet", "rodzaj": "nigdy"}],
+    )
+    out = render_status(snap, oczekiwane={"dps-lesna"})
+    assert "  ? DPS Leśna: nigdy nie meldował → kurs patrolu: zabierz pakiet" in out.splitlines()
+    assert "brak od ? h" not in out
+    swiezosc = next(line for line in out.splitlines() if line.startswith("Świeżość:"))
+    assert "dps-lesna" in swiezosc and "os-lesne" not in swiezosc
+
+
+def test_status_cli_freshness_skips_unexpected(tmp_path, capsys):
+    db = str(tmp_path / "gmina.db")
+    store = EventStore(db, "gmina")
+    for fid, extra in (("dps-lesna", {"oczekiwany_meldunek_h": 6}), ("os-lesne", {})):
+        value = {"id": fid, "nazwa": "DPS Leśna" if fid == "dps-lesna" else fid, "typ": "inna", "x": 1, "y": 2,
+                 "klasa": "B", "ludzie": 10, "ludzie_lezacy": 0, "kanal_kontaktu": "patrol", **extra}
+        store.new_event("status", "placowka_rejestr", value, Source(file="rejestr.xlsx", locator="A2"), "test")
+    store.close()
+
+    assert main(["status", "--db", db, "--node", "gmina"]) == 0
+    out = capsys.readouterr().out
+    swiezosc = next(line for line in out.splitlines() if line.startswith("Świeżość:"))
+    assert "dps-lesna" in swiezosc and "os-lesne" not in swiezosc
+    assert "  ? DPS Leśna: nigdy nie meldował → kurs patrolu: zabierz pakiet" in out.splitlines()
+
+    assert main(["status", "--db", db, "--node", "gmina", "--json"]) == 0
+    assert "os-lesne" in [w["node"] for w in json.loads(capsys.readouterr().out)["swiezosc"]]

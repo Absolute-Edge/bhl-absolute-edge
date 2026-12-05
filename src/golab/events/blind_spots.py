@@ -82,6 +82,12 @@ def _sort_key(item: dict) -> tuple:
     return (KLASA_ORDER.get(item["klasa"], 3), RODZAJ_ORDER[item["rodzaj"]], -(item["wiek_h"] or 0), item["node"])
 
 
+def expects_reports(reg: Event) -> bool:
+    """Pusta komórka oczekiwany_meldunek_h w rejestrze: od tej pozycji (np. osiedla) nie oczekujemy meldunków."""
+    o = reg.value.get("oczekiwany_meldunek_h")
+    return not (o is None or (isinstance(o, str) and not o.strip()))
+
+
 def find_blind_spots(store, now: datetime | None = None) -> ToolResult:
     """Czego gmina nie wie: placówki, które nie meldowały, meldują stare dane albo mają puste pole krytyczne."""
     now = now or datetime.now(UTC)
@@ -91,10 +97,9 @@ def find_blind_spots(store, now: datetime | None = None) -> ToolResult:
     for fid, reg in registry.items():
         if fid == store.node:
             continue
-        o = reg.value.get("oczekiwany_meldunek_h")
-        # pusta komórka w rejestrze: od tej pozycji (np. osiedla) nie oczekujemy meldunków
-        if o is None or (isinstance(o, str) and not o.strip()):
+        if not expects_reports(reg):
             continue
+        o = reg.value.get("oczekiwany_meldunek_h")
         checked += 1
         raw = reg.value.get("kanal_kontaktu")
         akcja = _action(raw.strip() if isinstance(raw, str) else "")

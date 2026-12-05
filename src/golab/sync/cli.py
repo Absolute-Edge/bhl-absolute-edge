@@ -227,13 +227,14 @@ def _fuel(args: argparse.Namespace, store: EventStore) -> int:
 
 def _status(args: argparse.Namespace, store: EventStore) -> int:
     from golab.events.wydania import in_field  # w funkcji: moduł ewidencji v2
-    from golab.sync.status import load_snapshot, render_status
+    from golab.sync.status import load_expected, load_snapshot, render_status
 
-    snapshot = load_snapshot(store, datetime.now().astimezone())
+    now = datetime.now().astimezone()
+    snapshot = load_snapshot(store, now)
     if args.json:
         print(json.dumps(snapshot, ensure_ascii=False, indent=2))
     else:
-        print(render_status(snapshot, in_field(store)))
+        print(render_status(snapshot, in_field(store), load_expected(store, now)))
     return 0
 
 
