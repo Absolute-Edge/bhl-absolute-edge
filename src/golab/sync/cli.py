@@ -18,6 +18,7 @@ from golab.sync.bundle import (
     ALLOW_UNSIGNED_ENV,
     BundleError,
     import_bundle,
+    offer_kept,
     preview_export,
     unsigned_allowed,
     write_bundle,
@@ -128,6 +129,7 @@ def _export(args: argparse.Namespace) -> int:
     store = EventStore(args.db, profile.node)
     try:
         bundle = preview_export(store, profile, args.to)
+        kept = offer_kept(store, bundle)  # przed close: po nim store jest zamknięty
     finally:
         store.close()
     if not bundle.events:
@@ -145,6 +147,10 @@ def _export(args: argparse.Namespace) -> int:
     for e in bundle.events:
         fields = ", ".join(f"{k}={v}" for k, v in e.value.items() if k != "_pochodzi_z")
         print(f"  {e.subject}: {fields}  [źródło: {e.source.file} {e.source.locator}]")
+    if kept:
+        print("Zostaje w placówce (nie wychodzi):")
+        for line in kept:
+            print(f"  {line}")
     print("Podpisany i zaszyfrowany." if keys else f"NIEPODPISANY i niezaszyfrowany (tryb bez podpisu: {ALLOW_UNSIGNED_ENV}=1).")
     if not args.yes:
         try:

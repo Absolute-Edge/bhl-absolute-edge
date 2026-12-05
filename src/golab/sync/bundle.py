@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from golab.events.backup import auto_backup
 from golab.events.store import EventStore
-from golab.profiles import filter_for_export, load_profiles
+from golab.profiles import filter_for_export, load_profiles, offer_breakdown
 from golab.schemas import Bundle, FacilityProfile, Source, event_id
 from golab.sync.crypto import NodeKeys, PublicKeys
 
@@ -35,6 +35,7 @@ __all__ = [
     "ImportReport",
     "apply_bundle",
     "import_bundle",
+    "offer_kept",
     "open_bundle",
     "preview_export",
     "unsigned_allowed",
@@ -84,10 +85,15 @@ class ImportReport(BaseModel):
 
 
 def preview_export(
-    store: EventStore, profile: FacilityProfile, to_node: str, known: dict[str, int] | None = None
+    store: EventStore,
+    profile: FacilityProfile,
+    to_node: str,
+    known: dict[str, int] | None = None,
+    *,
+    now: datetime | None = None,
 ) -> Bundle:
     events = [e for e in store.all(node=profile.node) if e.seq > (known or {}).get(profile.node, 0)]
-    events = [f for f in (filter_for_export(e, profile) for e in events) if f is not None]
+    events = [f for f in (filter_for_export(e, profile, now=now) for e in events) if f is not None]
     # Ten sam zbiór zdarzeń dla tego samego odbiorcy daje ten sam id i nazwę pliku,
     # więc odbiorca widzi, że to ten sam pakiet, a nie nowy.
     bundle_id = hashlib.sha256(
@@ -100,6 +106,21 @@ def preview_export(
         created=datetime.now(UTC),
         events=events,
     )
+
+
+def offer_kept(store: EventStore, bundle: Bundle, now: datetime | None = None) -> list[str]:
+    # Co placówka zatrzymuje z oferty (rezerwa, zobowiązania), żeby owner widział, czego nie wysyła.
+    lines = []
+    for e in bundle.events:
+        if e.subject != "oferta":
+            continue
+        original = store.get(e.value["_pochodzi_z"])
+        if original is None:
+            continue
+        line = offer_breakdown(original.value, now)
+        if line is not None:
+            lines.append(line)
+    return lines
 
 
 def write_bundle(
