@@ -104,3 +104,25 @@ def test_old_logbook_page_confirmed_now_does_not_override_newer_sheet(store, tmp
     dps = next(r for r in result.data["generators"] if r["id"] == "AGR-DPS")
     assert dps["hours_left"] == 6.0 and dps["event_ids"] == [dps_agregat_id(store)]
     assert any(f"[ev:{confirmation.id[:8]}]" in w and "starszy" in w for w in result.data["warnings"])
+
+
+def test_reading_at_the_same_time_as_sheet_measurement_confirms_it(empty_store, tmp_path):
+    """Demo (#51): ostatni wpis kartki DPS jest z tej samej chwili co czas_pomiaru arkusza.
+
+    To potwierdzenie stanu, nie starszy odczyt: wchodzi do źródeł prognozy i nie daje ostrzeżenia „starszy niż arkusz”.
+    """
+    from fuel_scenario import add_station
+
+    t = (datetime.now() - timedelta(hours=2)).replace(second=0, microsecond=0).astimezone()
+    add_station(empty_store)
+    for row, gen in enumerate(GENERATORS, start=2):
+        add_generator(empty_store, {**gen, "czas_pomiaru": t.isoformat()}, row)
+    row = {"data": t.strftime("%Y-%m-%d"), "godzina": t.strftime("%H:%M"), "paliwo_litry": 18.0}
+    confirmation = confirm_reading(empty_store, photo(empty_store, [row], tmp_path).event_ids[0], "wójt")
+
+    result = forecast_generators(empty_store)
+
+    dps = next(r for r in result.data["generators"] if r["id"] == "AGR-DPS")
+    assert dps["hours_left"] == 6.0
+    assert confirmation.id in dps["event_ids"]
+    assert not any("starszy" in w for w in result.data["warnings"])

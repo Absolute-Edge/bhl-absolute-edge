@@ -301,8 +301,9 @@ def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], 
             # Liczy się data wpisu w zeszycie, nie chwila potwierdzenia: stara kartka potwierdzona dziś nie może
             # nadpisać nowszego stanu (DPS 6 h → 19 h zepchnąłby go na koniec kolejki). Porównujemy z czasem pomiaru
             # z arkusza, a gdy go brak – z czasem wczytania arkusza; wpis wcześniejszy jest pomijany.
+            # Wpis z tej samej chwili co pomiar arkusza to jego potwierdzenie (demo: kartka DPS 06:00 = 18 l).
             written = _reading_time(reading)
-            if written is not None and written > measured:
+            if written is not None and written >= measured:
                 g = g.model_copy(update={"paliwo_litry": float(reading.value["paliwo_litry"])})
                 ids.append(reading.id)
                 measured = written
