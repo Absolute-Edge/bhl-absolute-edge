@@ -81,6 +81,51 @@ def test_stacja_to_gmina_roundtrip(tmp_path):
     print(f"rozmiar pakietu: {path.stat().st_size} B")
 
 
+def test_dps_photo_reading_roundtrip(tmp_path):
+    dps_profile = load_profile(Path(__file__).parents[2] / "config/profiles/dps.yaml")
+    dps = EventStore(tmp_path / "dps.db", "dps-lesna")
+    gmina = EventStore(tmp_path / "gmina.db", "gmina")
+    photo = "data/dps_lesna/zeszyt_2026-12-05.jpg"
+    reading = {
+        "agregat_id": "AG-DPS-1",
+        "data": "2026-12-05",
+        "godzina": "06:00",
+        "paliwo_litry": 142.0,
+        "wpisal": "Anna Nowak",
+        "pewnosc": 0.82,
+        "odczyt": "zdjecie",
+        "potwierdzone": False,
+    }
+    unconfirmed = dps.new_event("status", "odczyt_zeszytu", reading, Source(file=photo, locator="wiersz 3"), "ocr")
+    confirmed = dps.new_event(
+        "status",
+        "odczyt_zeszytu",
+        {**reading, "potwierdzone": True, "potwierdzil": "Marek Zieliński", "potwierdza": unconfirmed.id},
+        Source(file=photo, locator="wiersz 3"),
+        "ocr",
+    )
+
+    bundle = preview_export(dps, dps_profile, "gmina")
+    assert len(bundle.events) == 1
+    path = write_bundle(bundle, tmp_path / "outbox")
+
+    report = import_bundle(gmina, path)
+    assert report.added == 1
+
+    events = gmina.all(subject="odczyt_zeszytu")
+    assert len(events) == 1
+    value = events[0].value
+    assert value["paliwo_litry"] == 142.0
+    assert value["odczyt"] == "zdjecie"
+    assert value["potwierdzone"] is True
+    assert value["potwierdza"] == unconfirmed.id
+    assert value["_pochodzi_z"] == confirmed.id
+
+    text = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(path.read_bytes())).read().decode("utf-8")
+    for leak in ["Anna Nowak", "Marek", "wpisal", "potwierdzil", "pewnosc"]:
+        assert leak not in text
+
+
 def test_import_logs_black_box_event(tmp_path):
     stacja, gmina, _ = _setup(tmp_path)
     bundle, path = _export(stacja, tmp_path)
