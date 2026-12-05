@@ -33,7 +33,9 @@ __all__ = [
     "MAX_BUNDLE_BYTES",
     "BundleError",
     "ImportReport",
+    "apply_bundle",
     "import_bundle",
+    "open_bundle",
     "preview_export",
     "unsigned_allowed",
     "write_bundle",
@@ -114,13 +116,14 @@ def write_bundle(
     return path
 
 
-def import_bundle(
-    store: EventStore,
+def open_bundle(
     path: str | Path,
+    node: str,
     *,
     keys: NodeKeys | None = None,
     trusted: dict[str, PublicKeys] | None = None,
-) -> ImportReport:
+) -> tuple[Bundle, str | None]:
+    """Odczytuje i sprawdza pakiet bez zapisu do bazy; zwraca pakiet i zweryfikowanego nadawcę (None bez podpisu)."""
     path = Path(path)
     # Rozmiar sprawdzamy przed odczytem i deszyfrowaniem, żeby nie wczytywać dowolnie dużego pliku do pamięci.
     size = path.stat().st_size
@@ -180,11 +183,11 @@ def import_bundle(
         ) from exc
 
     # Wszystkie kontrole przed pierwszym zapisem: częściowy import byłby gorszy niż odrzucenie pliku.
-    if bundle.to_node != store.node:
-        raise BundleError(f"Pakiet {path.name} jest dla węzła {bundle.to_node}, a nasz to {store.node}")
+    if bundle.to_node != node:
+        raise BundleError(f"Pakiet {path.name} jest dla węzła {bundle.to_node}, a nasz to {node}")
     # Plik nie może dopisać zdarzeń do naszego własnego dziennika.
-    if bundle.from_node == store.node:
-        raise BundleError(f"Pakiet {path.name} pochodzi z własnego węzła {store.node}")
+    if bundle.from_node == node:
+        raise BundleError(f"Pakiet {path.name} pochodzi z własnego węzła {node}")
     if sender is not None and bundle.from_node != sender:
         raise BundleError(f"Pakiet {path.name} podpisał węzeł {sender}, a w treści nadawca to {bundle.from_node}")
     limit = datetime.now(UTC) + MAX_CLOCK_SKEW
@@ -213,6 +216,17 @@ def import_bundle(
                 f"tolerancja zegara to {MAX_CLOCK_SKEW}"
             )
 
+    return bundle, sender
+
+
+def apply_bundle(store: EventStore, bundle: Bundle, sender: str | None, path_name: str) -> ImportReport:
+    """Zapisuje pakiet zwrócony przez open_bundle; innych pakietów nie podawać, bo tu nie ma kontroli zdarzeń.
+
+    Ponowny zapis tego samego pakietu nie dodaje jego zdarzeń (same duplikaty), dopisuje tylko nowe import_pakietu.
+    """
+    # open_bundle sprawdzał to_node dla podanego węzła; inny store dopisałby cudzy pakiet.
+    if bundle.to_node != store.node:
+        raise BundleError(f"Pakiet {path_name} jest dla węzła {bundle.to_node}, a nasz to {store.node}")
     auto_backup(store, f"import_{bundle.from_node}")
     added = sum(store.append(e) for e in bundle.events)
     duplicates = len(bundle.events) - added
@@ -226,13 +240,25 @@ def import_bundle(
             "zdarzen": len(bundle.events),
             "dodane": added,
             "duplikaty": duplicates,
-            "plik": path.name,
+            "plik": path_name,
             "podpisany": sender is not None,
             # id jest oparte na treści, więc bez znacznika czasu powtórny import identyczny
             # zostałby zdeduplikowany i zniknąłby z czarnej skrzynki.
             "zaimportowano": datetime.now(UTC).isoformat(),
         },
-        Source(file=path.name, locator=bundle.id),
+        Source(file=path_name, locator=bundle.id),
         "golab-sync",
     )
     return ImportReport(added=added, duplicates=duplicates, event_ids=[e.id for e in bundle.events])
+
+
+def import_bundle(
+    store: EventStore,
+    path: str | Path,
+    *,
+    keys: NodeKeys | None = None,
+    trusted: dict[str, PublicKeys] | None = None,
+) -> ImportReport:
+    path = Path(path)
+    bundle, sender = open_bundle(path, store.node, keys=keys, trusted=trusted)
+    return apply_bundle(store, bundle, sender, path.name)
