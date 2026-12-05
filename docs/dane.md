@@ -2,13 +2,22 @@
 
 Wymagane przez regulamin: opis każdego zbioru danych użytego w projekcie. Dopisuj nowy wiersz od razu po dodaniu danych do repo.
 
+**Używamy wyłącznie danych syntetycznych wygenerowanych przez zespół** (scenariusz MVP i rozszerzenie o odczyt zdjęć zeszytu, #53). W repo nie ma żadnych danych pobranych z zewnątrz ani danych osobowych.
+
 | Zbiór | Źródło | Licencja | Do czego używamy | Gdzie w repo | Syntetyczny? | Status |
 |---|---|---|---|---|---|---|
-| BATADAL (odczyty SCADA sieci wodociągowej z okresami cyberataków) | https://www.batadal.net/data.html | TODO: sprawdzić | węzeł wodociągu: stany zbiorników, praca pomp, awaria P3 | TODO | nie | planowany |
-| disaster-response-messages | https://www.kaggle.com/datasets/sidharth178/disaster-response-messages | TODO: sprawdzić | meldunki mieszkańców (część przetłumaczona na polski), duplikaty i kategorie | TODO | nie (tłumaczenie: tak) | planowany |
 | Gmina syntetyczna (MVP): stany stacji paliw Orlik z arkuszem-przynętą klientów flotowych, agregaty gminy | wygenerowane przez zespół (`scripts/gen_scenario.py`, seed 20261205) | własne | scenariusz MVP „paliwo jest, prądu nie ma”, test braku wycieku pól, złota prawda testów | `data/stacja_orlik/stany.xlsx`, `data/gmina/agregaty.xlsx`, opis w `data/README.md` | tak | gotowy |
 | Zeszyt agregatu DPS (OCR): syntetyczne zdjęcia kartki „Dziennik agregatu” AGR-DPS z poprawką i nieczytelnym wpisem, złota prawda odczytu | wygenerowane przez zespół (`scripts/gen_zeszyt.py`, seed 20261205); czcionka DejaVu Sans z systemu | własne; czcionka DejaVu: licencja Bitstream Vera / public domain | testy odczytu zeszytu (OCR) i spójność z `AGR-DPS` | `data/dps/zeszyt_agregatu/`, opis w `data/README.md` | tak | gotowy |
-| Gmina syntetyczna (P1): firmy, rezerwy, oferty, mapa zależności, meldunki z duplikatami i sprzecznościami | wygenerowane przez zespół | własne | metryki wykrywania duplikatów i wycieków pól | TODO | tak | planowany |
+
+## Rozważane, poza MVP (nie używamy)
+
+Te zbiory są w koncepcji (`docs/Golab_better.md` §13), ale MVP ich nie potrzebuje: scenariusz „paliwo jest, prądu nie ma” dotyczy stacji paliw i agregatów gminy. Nie ma ich w repo i kod ich nie czyta. Licencji nie sprawdzaliśmy, bo zbiorów nie użyliśmy. Przed ewentualnym użyciem trzeba ją sprawdzić i dopisać zbiór do tabeli wyżej.
+
+| Zbiór | Źródło | Do czego mógłby służyć | Dlaczego nie w MVP |
+|---|---|---|---|
+| BATADAL (odczyty SCADA sieci wodociągowej z okresami cyberataków) | https://www.batadal.net/data.html | węzeł wodociągu: stany zbiorników, praca pomp | wodociąg to P1; do prognozy z historii odczytów (§7.4) |
+| disaster-response-messages | https://www.kaggle.com/datasets/sidharth178/disaster-response-messages | meldunki mieszkańców, duplikaty i kategorie | meldunki i wykrywanie duplikatów to P1 |
+| Gmina syntetyczna (P1): firmy, rezerwy, oferty, mapa zależności, meldunki z duplikatami i sprzecznościami | do wygenerowania przez zespół | metryki wykrywania duplikatów i dopasowania ofert | przepływ zapytanie–oferta to P1, nie wygenerowaliśmy tych danych |
 
 ## Dane syntetyczne
 
