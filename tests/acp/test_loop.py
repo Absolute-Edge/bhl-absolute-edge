@@ -104,3 +104,9 @@ def test_cancel_stops_before_next_llm_call(ctx):
 
     assert result.stop_reason == "cancelled"
     assert rec.started == []
+
+
+def test_numbers_typed_by_operator_are_not_flagged(ctx):
+    result, _ = _turn(ScriptedLLM([Reply("Przyjąłem: 120 l dla AGR-P3.")]), ctx, text="zatankowali 120 l do AGR-P3")
+
+    assert "niezweryfikowane" not in result.text

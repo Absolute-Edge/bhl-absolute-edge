@@ -16,9 +16,9 @@ from golab.llm.client import LLM
 from golab.schemas import ToolResult
 
 try:
-    from golab.audit.citations import finalize_answer
+    from golab.audit.citations import finalize_answer, numbers_in
 except ImportError:
-    from golab.acp.stubs import finalize_answer
+    from golab.acp.stubs import finalize_answer, numbers_in
 
 log = logging.getLogger("golab.acp.loop")
 
@@ -150,6 +150,7 @@ def run_turn(
             return first
         return llm.chat([*messages, {"role": "assistant", "content": first}, {"role": "user", "content": feedback}]).content
 
-    answer = finalize_answer(generate, results, ctx.store)
+    # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
+    answer = finalize_answer(generate, results, ctx.store, allowed=numbers_in(text))
     box.response(session, answer.text, answer.verified, answer.problems)
     return TurnResult(answer.text, "end_turn", results, answer.verified)

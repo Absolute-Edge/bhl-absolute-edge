@@ -202,6 +202,10 @@ class Answer:
     cited_ids: list[str]
 
 
+def numbers_in(text: str) -> list[float]:
+    return []
+
+
 def finalize_answer(generate: Callable[[str | None], str], results: list[ToolResult], store, allowed: Iterable[float] = ()) -> Answer:
     """Bez walidacji: odpowiedź modelu + lista źródeł z wyników narzędzi."""
     ids = list(dict.fromkeys(eid for r in results for eid in r.event_ids))
