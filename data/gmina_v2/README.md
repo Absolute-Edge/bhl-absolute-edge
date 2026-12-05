@@ -8,6 +8,20 @@ Odtworzenie: `uv run python scripts/gen_gmina_v2.py` (opcja `--dzien RRRR-MM-DD`
 
 Prąd zniknął o 23:10 poprzedniego dnia. Odczyty są z 07:30, DPS meldował ostatnio o 01:15, a **„teraz” to 08:15**. Wszystkie godziny w plikach leżą na dniu demo. Test generuje dane na prawdziwym zegarze („teraz” = chwila testu), bo czas pomiaru z przyszłości jest odrzucany (#76). Dlatego test sprawdza odstępy od 08:15, a nie daty.
 
+### Dane na żywo: test na 2 laptopy (#139, #140)
+
+Pliki w repo leżą na dniu demo, więc w inny dzień placówki wyszłyby jako „? nieaktualne” albo „z przyszłości”. Na teście generujemy karty na bieżącą chwilę (`--teraz`: odczyty sprzed 45 min, terminy w tych samych odstępach co w scenariuszu). `--tylko` zapisuje pliki płasko do `--out` (domyślnie bieżący katalog):
+
+```bash
+# laptop A (placówka): karta apteki na teraz albo pusta karta do wypełnienia w LibreOffice
+uv run python scripts/gen_gmina_v2.py --teraz --tylko apteka-lipowa --out var/karta
+uv run python scripts/gen_gmina_v2.py --pusta --tylko apteka-lipowa --out var/karta
+# laptop B (gmina): rejestr, zależności, drogi, agregaty i meldunki na teraz
+uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out var/gmina
+```
+
+Pusta karta ma arkusze, nagłówki, nazwy wierszy (`pole`, `zasob`, `kategoria`) i jednostki. Operator wpisuje wartości i `czas_pomiaru` (data i godzina odczytu). Puste komórki dają w gminie „?”, a nie 0. Gdy nie ma wypełnionej żadnej wartości stanu, `golab ingest` to zgłasza.
+
 ## Pliki
 
 | Plik | Węzeł, który go wczytuje | Zawartość |
