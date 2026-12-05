@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 from golab.events.blind_spots import _registry
 from golab.planning.fuel import cite, fmt, in_future, measured_at
-from golab.planning.stock import stock_deadlines
+from golab.planning.stock import stock_rows
 from golab.schemas import Event, EventType, ToolResult
 
 DEP_SUBJECT = "zaleznosc"
@@ -98,10 +98,22 @@ def _edges(store, now: datetime, warnings: list[str]) -> list[Edge]:
     return edges
 
 
-def _own_terms(store, now: datetime, own, warnings: list[str]) -> dict[str, dict]:
-    """Własne terminy od wołającego albo z prognozy zapasów (#94)."""
+def _stock_terms(store, now: datetime, graph: set[str]) -> dict[str, dict]:
+    """Terminy z prognozy zapasów (#94). Zasób będący węzłem grafu (Z1, AGR-P3) ma termin pod swoją nazwą, reszta idzie na placówkę."""
+    terms: dict[str, dict] = {}
+    for row in stock_rows(store, now)[0]:  # najwcześniejsze najpierw, więc setdefault bierze najwcześniejszy termin
+        if row["termin_min"] is None or row.get("krytyczny") is False:
+            continue
+        name = row["zasob"].removeprefix("paliwo ") if row["rodzaj"] == "agregat" else row["zasob"]
+        terms.setdefault(name if name in graph else row["node"],
+                         {k: row[k] for k in ("termin_min", "termin_max", "zrodla")})
+    return terms
+
+
+def _own_terms(store, now: datetime, own, graph: set[str], warnings: list[str]) -> dict[str, dict]:
+    """Własne terminy od wołającego albo z prognozy zapasów per węzeł grafu (#94)."""
     if own is None:
-        own = stock_deadlines(store, now)
+        own = _stock_terms(store, now, graph)
     terms = {}
     for n, d in (own or {}).items():
         if not isinstance(d, dict):
@@ -124,7 +136,7 @@ def _scene(store, now: datetime, own, warnings: list[str]):
     out: dict[str, list[Edge]] = {}
     for e in edges:
         out.setdefault(e.od, []).append(e)
-    terms = _own_terms(store, now, own, warnings)
+    terms = _own_terms(store, now, own, {n for e in edges for n in (e.od, e.do)}, warnings)
     # Pomiar już uwzględnia awarię: propagacja nie cofa terminu węzła, który ma późniejszy pomiar (pomiar > T[u]).
     # Liczy się tylko prawdziwy czas pomiaru; czas wczytania pliku nic nie mówi o awarii.
     meas = {n: [m for z in d["zrodla"] if (m := measured_at(store.get(z)))[1]] for n, d in terms.items()}
