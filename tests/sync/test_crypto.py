@@ -83,8 +83,7 @@ def test_signed_encrypted_roundtrip(tmp_path):
     events = gmina.all(subject="stan_stacji")
     assert len(events) == 1
     assert events[0].node == "stacja-orlik"
-    assert len(PROFILE.export) == 6
-    assert set(events[0].value) == set(PROFILE.export) | {"_pochodzi_z"}
+    assert set(events[0].value) == (set(PROFILE.export) & set(FULL_VALUE)) | {"_pochodzi_z"}
     assert "cena_on" not in events[0].value
 
     logs = gmina.all(subject="import_pakietu")

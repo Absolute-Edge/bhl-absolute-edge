@@ -70,7 +70,7 @@ def test_stacja_to_gmina_roundtrip(tmp_path):
     events = gmina.all(subject="stan_stacji")
     assert len(events) == 1
     assert events[0].node == "stacja-orlik"
-    assert set(events[0].value) == set(PROFILE.export) | {"_pochodzi_z"}
+    assert set(events[0].value) == (set(PROFILE.export) & set(FULL_VALUE)) | {"_pochodzi_z"}
     assert events[0].value["_pochodzi_z"] == original.id
 
     text = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(path.read_bytes())).read().decode("utf-8")

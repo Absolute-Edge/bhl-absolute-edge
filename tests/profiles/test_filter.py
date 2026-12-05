@@ -60,18 +60,25 @@ def test_load_real_profile():
         "terminal_platniczy_dziala",
         "przylacze_agregatu",
         "moc_przylacza_kw",
+        "czas_pomiaru",
     }
 
 
 def test_full_event_keeps_only_export_keys():
     original = _ev(FULL_VALUE)
     result = filter_for_export(original, _profile())
-    export = set(_profile().export)
-    assert set(result.value) == export | {"_pochodzi_z"}
-    assert len(result.value) == 7
-    for key in export:
+    expected = set(_profile().export) & set(original.value)
+    assert set(result.value) == expected | {"_pochodzi_z"}
+    for key in expected:
         assert result.value[key] == original.value[key]
     assert result.value["_pochodzi_z"] == original.id
+
+
+def test_czas_pomiaru_exported_when_present():
+    original = _ev({**FULL_VALUE, "czas_pomiaru": "2026-12-05T06:00:00+01:00"})
+    result = filter_for_export(original, _profile())
+    assert result.value["czas_pomiaru"] == "2026-12-05T06:00:00+01:00"
+    assert "cena_on" not in result.value and "obroty_dzien" not in result.value
 
 
 def test_result_id_and_metadata():
