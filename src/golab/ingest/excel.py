@@ -35,6 +35,7 @@ GENERATOR_BOOLS = ("krytyczny", "mobilny")
 GENERATOR_HEADER = GENERATOR_TEXT + GENERATOR_NUMBERS + GENERATOR_BOOLS
 # Po tych kolumnach rozpoznajemy arkusz agregatów; brak pozostałych to ostrzeżenie, nie odrzucenie pliku.
 GENERATOR_REQUIRED = ("id", "paliwo_litry", "spalanie_l_h")
+GENERATOR_OWNER = "wlasciciel"
 # Opcjonalny czas pomiaru (kolumna agregatów albo pole stanu stacji). Bez niego świeżość liczy się od wczytania pliku.
 MEASURED_AT = "czas_pomiaru"
 
@@ -228,6 +229,8 @@ def _parse_generators(store, ws: Worksheet, file: str, header_row: int, header: 
                 value[MEASURED_AT] = to_time(raw)
             except Unreadable as e:
                 out.warnings.append(f"{locator} ({gen_id}.{MEASURED_AT}): {e}, pole pominięte")
+        if not _is_empty(raw := _cell(row, header, GENERATOR_OWNER)):  # v2 §3.2, opcjonalna
+            value[GENERATOR_OWNER] = str(raw).strip()
         out.events.append(store.new_event(EventType.status, "agregat", value, Source(file=file, locator=locator), AUTHOR))
 
 
