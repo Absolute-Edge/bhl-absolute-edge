@@ -251,7 +251,7 @@ def test_v2_golden_truth_graph_nodes_get_stock_terms(tmp_path):
     assert rows["Z2"]["przyczyna"] == ["AGR-P3", "P3", "Z2"]
     assert rows["os-lesne"]["termin_min"] == rows["Z2"]["termin_min"]
     assert rows["os-lesne"]["przyczyna"] == ["AGR-P3", "P3", "Z2", "os-lesne"]
-    # Z1: 620 m3 / 100 m3/h, dolna granica 5.1 h → 12:36 dla osiedla Rynek, szkoły i apteki.
+    # Z1: 560 m3 / 100 m3/h, dolna granica 4.6 h → 12:06 dla osiedla Rynek i szkoły (apteka ma wcześniejszy własny chłód).
     for f in ("os-rynek", "szkola-2", "apteka-lipowa"):
         assert rows[f]["termin_min"] == (m + timedelta(hours=5.1)).isoformat(), f
         assert rows[f]["przyczyna"] == ["Z1", f]
@@ -290,7 +290,7 @@ def test_v2_generator_golden_truth(tmp_path):
     assert przesuniecie("dps-lesna") == timedelta(hours=4, minutes=15)
     assert rows["dps-lesna"]["przyczyna"] == ["AGR-DPS", "dps-lesna"]
     for node in ("os-rynek", "szkola-2"):
-        assert przesuniecie(node) == timedelta(hours=4, minutes=21)
+        assert przesuniecie(node) == timedelta(hours=3, minutes=51)
         assert rows[node]["przyczyna"] == ["Z1", node]
     assert przesuniecie("os-lesne") == timedelta(hours=7, minutes=21)
     assert rows["os-lesne"]["przyczyna"] == ["AGR-P3", "P3", "Z2", "os-lesne"]
