@@ -143,6 +143,17 @@ def test_reply_for_history_has_no_sources_footer(ctx):
     assert result.reply == "AGR-P3: 3.75 h."
 
 
+@pytest.mark.parametrize("own", ["Źródła: [ev:{id}]", "**Źródła:**\n- [ev:{id}] agregaty.xlsx"])
+def test_model_sources_are_replaced_by_system_section(ctx, own):
+    eid = ctx.store.all(subject="agregat")[0].id[:8]
+    reply = "**Wniosek:** tankuj AGR-P3.\n- AGR-P3: 3.75 h [ev:" + eid + "]\n" + own.format(id=eid)
+    result, _ = _turn(ScriptedLLM([_call("forecast_generators"), Reply(reply)]), ctx)
+
+    assert result.text.count("Źródła") == 1
+    assert "→ data/gmina/agregaty.xlsx, Agregaty!A" in result.text
+    assert result.reply == "**Wniosek:** tankuj AGR-P3.\n- AGR-P3: 3.75 h [ev:" + eid + "]"
+
+
 def test_node_decides_tool_set():
     assert set(tools_for("gmina")) == {
         "ingest_source", "import_bundle", "find_blocked_resources", "forecast_generators",
@@ -292,6 +303,14 @@ def test_data_without_tool_call_gets_one_nudge(ctx):
     assert llm.requests[1][-1]["content"] == NO_TOOL
     assert rec.started == ["forecast_generators"]
     assert result.reply == "AGR-P3: 3.75 h."
+
+
+def test_excel_loaded_by_code_does_not_skip_nudge(station):
+    llm = ScriptedLLM([Reply("Uruchom preview_export [ev:placeholder]."), _call("preview_export"), Reply("1 zdarzenie.")])
+    _, rec = _turn(llm, station)
+
+    assert llm.requests[1][-1]["content"] == NO_TOOL
+    assert rec.started == ["ingest_source", "preview_export"]
 
 
 def test_operator_numbers_do_not_trigger_nudge(ctx):
