@@ -42,8 +42,8 @@ def run_doctor(root: Path | None = None) -> int:
     from golab.acp.tools import own_source
     from golab.llm.client import DEFAULT_HOST, DEFAULT_MODEL
     from golab.profiles import load_profile
-    from golab.sync.crypto import KEYS_DIR
-    from golab.sync.crypto import load_trusted
+    from golab.sync.bundle import ALLOW_UNSIGNED_ENV, unsigned_allowed
+    from golab.sync.crypto import KEYS_DIR, load_trusted
 
     var = root / "var"
     err = None
@@ -76,22 +76,26 @@ def run_doctor(root: Path | None = None) -> int:
         f"Wygeneruj dane: uv run python scripts/gen_scenario.py (brak: {', '.join(missing)})",
     )
 
-    # Informacyjne: brak kluczy to tryb bez podpisu, nie błąd.
+    # Brak kluczy to błąd: bez nich import przyjmuje tylko niepodpisane pakiety, i to tylko przy GOLAB_ALLOW_UNSIGNED=1.
     keys_dir = root / KEYS_DIR
     try:
         key_nodes = sorted(p.stem for p in keys_dir.glob("*.key"))
         trusted = sorted(load_trusted(keys_dir / "trusted.json"))
-        if key_nodes and trusted:
-            _line(True, f"Klucze węzłów: {', '.join(key_nodes)}; zaufane: {', '.join(trusted)}")
-        else:
-            _line(
-                False,
-                f"Brak kluczy w {KEYS_DIR}/ – pakiety będą bez podpisu i szyfrowania",
-                "Opcjonalnie: scripts/reset_demo.sh --keys (albo golab keys / golab trust)",
-                critical=False,
-            )
+        bad += _line(
+            bool(key_nodes and trusted),
+            f"Klucze węzłów: {', '.join(key_nodes) or 'brak'}; zaufane: {', '.join(trusted) or 'brak'} ({KEYS_DIR}/)",
+            "uv run golab keys --node <ten węzeł>, potem uv run golab trust --node <inny węzeł> --pub <jego plik .pub> "
+            "(demo: scripts/reset_demo.sh --keys)",
+        )
     except Exception as exc:
-        _line(False, f"Nie da się odczytać kluczy ({exc})", "Sprawdź albo usuń var/keys/trusted.json", critical=False)
+        bad += _line(False, f"Nie da się odczytać kluczy ({exc})", f"Sprawdź albo usuń {KEYS_DIR}/trusted.json")
+    if unsigned_allowed():
+        _line(
+            False,
+            f"{ALLOW_UNSIGNED_ENV}=1: tryb bez podpisu włączony, węzeł bez kluczy przyjmie niepodpisane pakiety",
+            f"Tylko testy i szybkie demo; w terenie usuń {ALLOW_UNSIGNED_ENV}",
+            critical=False,
+        )
 
     host = os.environ.get("OLLAMA_HOST", DEFAULT_HOST)
     if "://" not in host:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,12 +26,14 @@ from golab.schemas import Bundle, FacilityProfile, Source, event_id
 from golab.sync.crypto import NodeKeys, PublicKeys
 
 __all__ = [
+    "ALLOW_UNSIGNED_ENV",
     "MAGIC",
     "MAX_BUNDLE_BYTES",
     "BundleError",
     "ImportReport",
     "import_bundle",
     "preview_export",
+    "unsigned_allowed",
     "write_bundle",
 ]
 
@@ -38,6 +41,12 @@ __all__ = [
 MAGIC = b"GOLAB2"
 MAX_BUNDLE_BYTES = 5 * 1024 * 1024
 MAX_JSON_BYTES = 10 * MAX_BUNDLE_BYTES  # limit po dekompresji: ochrona przed zip-bombą
+# Niepodpisane pakiety tylko po jawnym włączeniu (testy, szybkie demo); brak kluczy nie może ich po cichu wpuścić.
+ALLOW_UNSIGNED_ENV = "GOLAB_ALLOW_UNSIGNED"
+
+
+def unsigned_allowed() -> bool:
+    return os.environ.get(ALLOW_UNSIGNED_ENV) == "1"
 
 
 class BundleError(ValueError):
@@ -138,6 +147,12 @@ def import_bundle(
     elif keys is not None:
         # Węzeł z kluczami nie przyjmuje niepodpisanych pakietów, bo inaczej stary format omijałby podpis.
         raise BundleError(f"Pakiet {path.name} nie jest podpisany, a węzeł {keys.node} przyjmuje tylko podpisane")
+    elif not unsigned_allowed():
+        # Fail-closed: nowy laptop albo skasowany var/ nie może otworzyć węzła na pakiety od kogokolwiek.
+        raise BundleError(
+            f"Pakiet {path.name} nie jest podpisany, a węzeł nie ma kluczy. Wygeneruj klucze (golab keys, "
+            f"golab trust) albo jawnie włącz tryb bez podpisu: {ALLOW_UNSIGNED_ENV}=1"
+        )
 
     # Twardy limit działa niezależnie od tego, co deklaruje nagłówek ramki zstd.
     try:
