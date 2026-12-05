@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from golab.acp.base import GMINA, Approval, ToolContext, ToolError, inside_root
@@ -34,20 +35,29 @@ def node_profile(ctx: ToolContext) -> FacilityProfile:
     raise ToolError(f"Brak profilu eksportu dla węzła {ctx.node} w config/profiles/")
 
 
+def keys_dir(ctx: ToolContext) -> Path:
+    return ctx.root / (ctx.keys_dir or KEYS_DIR)
+
+
+def _shown(ctx: ToolContext, path: Path) -> str:
+    return str(path.relative_to(ctx.root)) if path.is_relative_to(ctx.root) else str(path)
+
+
 def _node_keys(ctx: ToolContext) -> NodeKeys | None:
     # Ta sama reguła co golab export/import (sync/cli.py): bez kluczy węzeł działa tylko w jawnym trybie testowym.
-    keys_dir = ctx.root / KEYS_DIR
-    if (keys_dir / f"{ctx.node}.key").exists():
-        return load_keys(ctx.node, keys_dir)
-    if (keys_dir / "trusted.json").exists():
+    kdir = keys_dir(ctx)
+    shown = _shown(ctx, kdir)
+    if (kdir / f"{ctx.node}.key").exists():
+        return load_keys(ctx.node, kdir)
+    if (kdir / "trusted.json").exists():
         raise ToolError(
-            f"Jest {KEYS_DIR}/trusted.json, ale brak klucza węzła {KEYS_DIR}/{ctx.node}.key, więc pakiet nie zostanie "
+            f"Jest {shown}/trusted.json, ale brak klucza węzła {shown}/{ctx.node}.key, więc pakiet nie zostanie "
             f"ani wysłany, ani przyjęty. Operator musi przywrócić klucz z kopii albo wygenerować nowy: "
             f"golab keys --node {ctx.node} (i golab trust u pozostałych węzłów)."
         )
     if not unsigned_allowed():
         raise ToolError(
-            f"Węzeł {ctx.node} nie ma kluczy w {KEYS_DIR}/, a pakiety bez podpisu są wyłączone. Operator musi "
+            f"Węzeł {ctx.node} nie ma kluczy w {shown}/, a pakiety bez podpisu są wyłączone. Operator musi "
             f"wygenerować klucze: golab keys --node {ctx.node}, potem golab trust --node <inny węzeł> --pub <jego plik .pub>. "
             f"Tylko testy i szybkie demo: {ALLOW_UNSIGNED_ENV}=1."
         )
@@ -55,7 +65,7 @@ def _node_keys(ctx: ToolContext) -> NodeKeys | None:
 
 
 def _trusted(ctx: ToolContext) -> dict[str, PublicKeys]:
-    return load_trusted(ctx.root / KEYS_DIR / "trusted.json")
+    return load_trusted(keys_dir(ctx) / "trusted.json")
 
 
 def _bundle_summary(bundle, store: EventStore) -> ToolResult:
@@ -74,7 +84,7 @@ def _bundle_summary(bundle, store: EventStore) -> ToolResult:
     )
 
 
-# Odbiorcy nie wybiera model: w MVP stacja wysyła tylko do gminy, a zmyślona nazwa węzła
+# Odbiorcy nie wybiera model: placówka wysyła tylko do gminy, a zmyślona nazwa węzła
 # (np. „gmina-orlik”) dawała pakiet, którego gmina nigdy nie znajdzie.
 def preview_tool(ctx: ToolContext, args: NoInput) -> ToolResult:
     return _bundle_summary(preview_export(ctx.store, node_profile(ctx), GMINA), ctx.store)
@@ -84,14 +94,14 @@ def export_tool(ctx: ToolContext, args: NoInput) -> Approval:
     # Zapisujemy dokładnie ten pakiet, który właściciel zobaczył w oknie zgody, a nie liczony od nowa.
     bundle = preview_export(ctx.store, node_profile(ctx), GMINA)
     if not bundle.events:
-        raise ToolError("Nie ma czego wysłać: najpierw wczytaj Excel stacji (ingest_source).")
+        raise ToolError("Nie ma czego wysłać: najpierw wczytaj Excel placówki (ingest_source).")
     keys = _node_keys(ctx)
     recipient = None
     if keys is not None:
         recipient = _trusted(ctx).get(bundle.to_node)
         if recipient is None:
             raise ToolError(
-                f"Brak klucza węzła {bundle.to_node} w {KEYS_DIR}/trusted.json, więc pakietu nie da się zaszyfrować. "
+                f"Brak klucza węzła {bundle.to_node} w {_shown(ctx, keys_dir(ctx))}/trusted.json, więc pakietu nie da się zaszyfrować. "
                 f"Operator musi dodać klucz: golab trust --node {bundle.to_node} --pub <plik .pub>."
             )
     preview = _bundle_summary(bundle, ctx.store)
@@ -99,7 +109,7 @@ def export_tool(ctx: ToolContext, args: NoInput) -> Approval:
     kept = sorted({k for e in ctx.store.all(node=ctx.node) for k in e.value} - sent)
     text = "\n".join([
         preview.summary,
-        f"Zostają na stacji (nie wychodzą): {', '.join(kept) or 'nic więcej'}.",
+        f"Zostają w placówce (nie wychodzą): {', '.join(kept) or 'nic więcej'}.",
         f"Podpisany kluczem {ctx.node} i zaszyfrowany dla {bundle.to_node}." if keys
         else f"NIEPODPISANY: bez podpisu i szyfrowania (tryb testowy {ALLOW_UNSIGNED_ENV}=1).",
         f"Pakiet trafi do var/outbox; zanosi go patrol do węzła {bundle.to_node}.",
@@ -111,7 +121,7 @@ def export_tool(ctx: ToolContext, args: NoInput) -> Approval:
 
     def reject() -> ToolResult:
         return ToolResult(
-            summary=f"Brak zgody na eksport ({ctx.operator}). Pakiet nie został zapisany i nic nie opuściło stacji. "
+            summary=f"Brak zgody na eksport ({ctx.operator}). Pakiet nie został zapisany i nic nie opuściło placówki. "
             "Możesz pokazać podgląd (preview_export) albo poprosić o eksport ponownie.",
             data={"bundle_id": bundle.id, "decision": "rejected"},
             event_ids=[],

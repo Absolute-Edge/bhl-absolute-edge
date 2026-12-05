@@ -111,7 +111,7 @@ def test_export_asks_owner_over_stdio(tmp_path):
     (tool_call, options), = client.permissions
     assert tool_call.tool_call_id == client.tool_calls[1].tool_call_id
     assert tool_call.status == "pending"
-    assert "cena_on" in tool_call.content[0].content.text.split("Zostają na stacji")[1]
+    assert "cena_on" in tool_call.content[0].content.text.split("Zostają w placówce")[1]
     assert [o.kind for o in options] == ["allow_once", "reject_once"]
     assert [u.status for u in client.tool_updates] == ["completed", "in_progress", "completed"]
     assert len(list((root / "var/outbox").glob("*.golab"))) == 1

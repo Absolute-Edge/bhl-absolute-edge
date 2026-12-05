@@ -25,6 +25,8 @@ class ToolContext:
     root: Path
     operator: str
     box: BlackBox | None = None
+    keys_dir: Path | None = None
+    source: str | None = None
 
 
 @dataclass(frozen=True)

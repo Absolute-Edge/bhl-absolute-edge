@@ -256,7 +256,7 @@ def test_export_shows_fields_and_writes_after_consent(station):
     assert rec.asked[0].details["to_node"] == "gmina"
     text = rec.asked[0].text
     assert "paliwo_on_litry" in text and "dystrybutor_dziala" in text
-    kept = text.split("Zostają na stacji")[1]
+    kept = text.split("Zostają w placówce")[1]
     assert "cena_on" in kept and "obroty_dzien" in kept
     assert "cena_on" not in rec.asked[0].details["fields"]
     assert len(list((station.root / "var/outbox").glob("*.golab"))) == 1
