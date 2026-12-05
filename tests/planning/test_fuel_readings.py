@@ -68,7 +68,8 @@ def test_reading_older_than_agregat_event_is_ignored(store, tmp_path):
 
 def test_latest_reading_by_data_and_godzina_wins_regardless_of_order(store, tmp_path):
     later_rows = [
-        {**later(120), "paliwo_litry": 6.0},
+        # Oba wpisy po wczytaniu arkusza, ale w granicach FUTURE_TOLERANCE (10 min): dalsza przyszłość jest odrzucana (#76).
+        {**later(9), "paliwo_litry": 6.0},
         {**later(5), "paliwo_litry": 12.0},
     ]
     ingested = photo(store, later_rows, tmp_path).event_ids
