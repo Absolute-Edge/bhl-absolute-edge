@@ -8,6 +8,7 @@ import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,8 +18,10 @@ from golab.acp.bundles import export_tool, import_tool, node_profile, preview_to
 from golab.audit.blackbox import audit_log
 from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
-from golab.ingest.excel import ingest_source
-from golab.planning.fuel import blocked_resources_report, forecast_generators
+from golab.ingest.excel import PHOTO_SUFFIXES, ingest_source
+from golab.ingest.photo import confirm_reading, ingest_photo
+from golab.llm.vision import read_image
+from golab.planning.fuel import blocked_resources_report, cite, fmt, forecast_generators
 from golab.planning.plan import (
     SUBJECT as PLAN_SUBJECT,
 )
@@ -29,12 +32,15 @@ from golab.planning.plan import (
     load_plan,
     reject_plan,
 )
-from golab.schemas import Event, EventType, ToolResult
+from golab.schemas import Event, EventType, Source, ToolResult
 
 log = logging.getLogger("golab.acp.tools")
 
 DEFAULT_SOURCES = {GMINA: "data/gmina/agregaty.xlsx"}
 DEFAULT_STATION_SOURCE = "data/{slug}/stany.xlsx"
+LOW_CONFIDENCE = 0.8
+# Osobny temat, żeby odrzucenie zdjęcia nigdy nie wyglądało na odczyt ani nie dało się go pomylić z potwierdzeniem.
+REJECTED_READING = "odczyt_zeszytu_odrzucony"
 
 
 @dataclass(frozen=True)
@@ -91,6 +97,12 @@ class DeliveryInput(_In):
     generator_id: str = Field(description="Id agregatu z kolejki planu, np. AGR-P3")
     liters: float = Field(gt=0, description="Zatankowane litry")
     kierowca: str | None = Field(None, description="Kto fizycznie tankował (opcjonalnie)")
+
+
+class PhotoInput(_In):
+    path: str = Field(
+        description="Ścieżka do zdjęcia zeszytu agregatu (.png/.jpg) względem katalogu projektu, np. data/dps/zeszyt_agregatu/kartka1.png"
+    )
 
 
 def own_source(node: str) -> str:
@@ -201,6 +213,91 @@ def _delivery(ctx: ToolContext, args: DeliveryInput) -> Approval:
         on_reject=reject,
         allow_label="Zapisz tankowanie",
         reject_label="Nie zapisuj",
+    )
+
+
+def _flag(v: dict[str, Any]) -> str:
+    if v["paliwo_litry"] is None:
+        return " – SPRAWDŹ: nieczytelny stan paliwa, nie zostanie potwierdzony"
+    if v["pewnosc"] is None or v["pewnosc"] < LOW_CONFIDENCE:
+        return " – SPRAWDŹ: niska pewność odczytu"
+    if v["wpisal"] is None:
+        return " – SPRAWDŹ: nieczytelne, kto wpisał"
+    return ""
+
+
+def _read_photo(ctx: ToolContext, args: PhotoInput) -> ToolResult | Approval:
+    path = inside_root(ctx, args.path)
+    if path.suffix.lower() not in PHOTO_SUFFIXES:
+        raise ToolError(f"{args.path} nie jest zdjęciem (.jpg, .jpeg, .png)")
+    # Odczyty zapisane jako niepotwierdzone: do rachunków wejdą dopiero po zgodzie operatora.
+    result = ingest_photo(ctx.store, path, read_image, ctx.root)
+    if not result.event_ids:
+        return result
+    events = [ctx.store.get(i) for i in result.event_ids]
+    file, agregat = result.data["file"], result.data["agregat_id"]
+    name = Path(file).name
+
+    lines, to_check = [f"Odczyt zdjęcia {file}, agregat {agregat}:"], []
+    for ev in events:
+        v = ev.value
+        paliwo = f"{fmt(v['paliwo_litry'])} l" if v["paliwo_litry"] is not None else "paliwo nieczytelne"
+        pewnosc = v["pewnosc"] if v["pewnosc"] is not None else "brak"
+        flag = _flag(v)
+        if flag:
+            to_check.append(ev.source.locator)
+        lines.append(
+            f"{name} {ev.source.locator}: {v['data']} {v['godzina']}, {paliwo}, "
+            f"wpisał {v['wpisal'] or 'nieczytelne'}, pewność {pewnosc}{flag}"
+        )
+    if result.data["warnings"]:
+        lines.append("Ostrzeżenia: " + "; ".join(result.data["warnings"]))
+    lines.append("Po zatwierdzeniu odczyty wejdą do prognozy paliwa i planu.")
+
+    def allow() -> ToolResult:
+        ids, parts = [], []
+        for ev in events:
+            where, litry = f"{name} {ev.source.locator}", ev.value["paliwo_litry"]
+            if litry is None:
+                parts.append(f"{where}: paliwo nieczytelne, nie potwierdzono – wpisz stan ręcznie")
+                continue
+            try:
+                confirmed = confirm_reading(ctx.store, ev.id, ctx.operator)
+            except ValueError as exc:  # to samo zdjęcie drugi raz daje te same zdarzenia
+                parts.append(f"{where}: {exc}")
+            else:
+                ids.append(confirmed.id)
+                parts.append(f"{where}: {fmt(litry)} l {cite(confirmed.id)}")
+        return ToolResult(
+            summary=f"Odczyt zdjęcia {file} potwierdził {ctx.operator}: " + "; ".join(parts) + ".",
+            data={"file": file, "confirmed": ids, "decision": "approved"},
+            event_ids=ids,
+        )
+
+    def reject() -> ToolResult:
+        ev = ctx.store.new_event(
+            EventType.correction, REJECTED_READING,
+            {"agregat_id": agregat, "odrzuca": result.event_ids, "odrzucil": ctx.operator, "decyzja": "rejected"},
+            Source(file=file, locator=", ".join(e.source.locator for e in events)), ctx.operator,
+        )
+        return ToolResult(
+            summary=f"Odczyt zdjęcia {file} odrzucony przez {ctx.operator} {cite(ev.id)}. Nic nie weszło do prognozy ani planu. "
+            "Wpisz stany ręcznie albo zrób wyraźniejsze zdjęcie.",
+            data={"file": file, "decision": "rejected", "event_id": ev.id},
+            event_ids=[ev.id],
+        )
+
+    return Approval(
+        title=f"Potwierdzić odczyt zdjęcia {name}?",
+        text="\n".join(lines),
+        details={
+            "file": file, "agregat_id": agregat, "reading_event_ids": result.event_ids,
+            "to_check": to_check, "warnings": result.data["warnings"],
+        },
+        on_allow=allow,
+        on_reject=reject,
+        allow_label="Potwierdź odczyt",
+        reject_label="Odrzuć odczyt",
     )
 
 
@@ -317,6 +414,8 @@ STATION_TOOLS = [
 
 GMINA_TOOLS = [
     _INGEST,
+    Tool("read_photo", "Czyta zdjęcie zeszytu agregatu lokalnym modelem wizyjnym i pokazuje odczyt do potwierdzenia. "
+         "Wymaga zgody operatora gminy.", PhotoInput, _read_photo, "edit"),
     Tool("import_bundle", "Importuje pakiet .golab ze stacji do dziennika gminy.", BundleInput, import_tool, "edit"),
     Tool("find_blocked_resources", "Stacje, które mają paliwo, ale dystrybutor nie działa (zablokowany zasób).", NoInput,
          lambda ctx, _: blocked_resources_report(ctx.store), "search"),
