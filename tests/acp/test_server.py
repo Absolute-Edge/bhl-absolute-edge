@@ -16,6 +16,9 @@ from acp.schema import (
     ToolCallStart,
 )
 
+from golab.sync.bundle import MAGIC
+from golab.sync.crypto import generate_keys, trust
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -117,3 +120,19 @@ def test_refused_export_writes_nothing_over_stdio(tmp_path):
     assert "Brak zgody na eksport (właściciel stacji)" in client.tool_updates[1].content[0].content.text
     assert not (root / "var/outbox").exists()
     assert "Gotowe." in "".join(client.chunks)
+
+
+def test_export_signs_with_keys_from_session_cwd_over_stdio(tmp_path):
+    # Proces agenta startuje w repo, a klucze leżą w katalogu sesji Air.
+    root = _station_root(tmp_path)
+    generate_keys("stacja-orlik", root / "var/keys")
+    trust("gmina", generate_keys("gmina", tmp_path / "gmina").public, root / "var/keys/trusted.json")
+    _, stop_reason, client = asyncio.run(
+        _roundtrip(tmp_path, "stacja-orlik", EXPORT_SCRIPT, "wyślij pakiet do gminy", cwd=root)
+    )
+
+    assert stop_reason == "end_turn"
+    (tool_call, _), = client.permissions
+    assert "Podpisany kluczem stacja-orlik i zaszyfrowany dla gmina" in tool_call.content[0].content.text
+    (bundle,) = (root / "var/outbox").glob("*.golab")
+    assert bundle.read_bytes().startswith(MAGIC)

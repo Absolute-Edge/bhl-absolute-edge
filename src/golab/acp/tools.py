@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
 from golab.events.store import EventStore
 from golab.ingest.excel import ingest_source
@@ -27,7 +28,9 @@ from golab.planning.plan import (
 )
 from golab.profiles import load_profile
 from golab.schemas import Event, EventType, FacilityProfile, ToolResult
-from golab.sync.bundle import import_bundle, preview_export, write_bundle
+from golab.sync.bundle import BundleError, import_bundle, preview_export, write_bundle
+from golab.sync.cli import KEYS_DIR
+from golab.sync.crypto import NodeKeys, PublicKeys, load_keys, load_trusted
 
 log = logging.getLogger("golab.acp.tools")
 
@@ -132,6 +135,16 @@ def _profile(ctx: ToolContext) -> FacilityProfile:
     raise ToolError(f"Brak profilu eksportu dla węzła {ctx.node} w config/profiles/")
 
 
+def _node_keys(ctx: ToolContext) -> NodeKeys | None:
+    # Ta sama reguła co golab export/import: bez pliku klucza węzeł działa na niepodpisanych pakietach.
+    keys_dir = ctx.root / KEYS_DIR
+    return load_keys(ctx.node, keys_dir) if (keys_dir / f"{ctx.node}.key").exists() else None
+
+
+def _trusted(ctx: ToolContext) -> dict[str, PublicKeys]:
+    return load_trusted(ctx.root / KEYS_DIR / "trusted.json")
+
+
 def _event_result(summary: str, event: Event) -> ToolResult:
     return ToolResult(summary=summary, data={"event_id": event.id, "value": event.value}, event_ids=[event.id])
 
@@ -167,17 +180,28 @@ def _export(ctx: ToolContext, args: NoInput) -> Approval:
     bundle = preview_export(ctx.store, _profile(ctx), GMINA)
     if not bundle.events:
         raise ToolError("Nie ma czego wysłać: najpierw wczytaj Excel stacji (ingest_source).")
+    keys = _node_keys(ctx)
+    recipient = None
+    if keys is not None:
+        recipient = _trusted(ctx).get(bundle.to_node)
+        if recipient is None:
+            raise ToolError(
+                f"Brak klucza węzła {bundle.to_node} w {KEYS_DIR}/trusted.json, więc pakietu nie da się zaszyfrować. "
+                f"Operator musi dodać klucz: golab trust --node {bundle.to_node} --pub <plik .pub>."
+            )
     preview = _bundle_summary(bundle, ctx.store)
     sent = set(preview.data["fields"]) | {"_pochodzi_z"}
     kept = sorted({k for e in ctx.store.all(node=ctx.node) for k in e.value} - sent)
     text = "\n".join([
         preview.summary,
         f"Zostają na stacji (nie wychodzą): {', '.join(kept) or 'nic więcej'}.",
+        f"Podpisany kluczem {ctx.node} i zaszyfrowany dla {bundle.to_node}." if keys
+        else f"Bez podpisu i szyfrowania (brak {KEYS_DIR}/{ctx.node}.key).",
         f"Pakiet trafi do var/outbox; zanosi go patrol do węzła {bundle.to_node}.",
     ])
 
     def allow() -> ToolResult:
-        path = write_bundle(bundle, ctx.root / "var/outbox")
+        path = write_bundle(bundle, ctx.root / "var/outbox", keys=keys, recipient=recipient)
         return preview.model_copy(update={"summary": f"Zapisano {path.relative_to(ctx.root)}.\n{preview.summary}"})
 
     def reject() -> ToolResult:
@@ -191,7 +215,10 @@ def _export(ctx: ToolContext, args: NoInput) -> Approval:
     return Approval(
         title=f"Wysłać pakiet do {bundle.to_node}?",
         text=text,
-        details={"bundle_id": bundle.id, "to_node": bundle.to_node, "fields": preview.data["fields"], "kept": kept},
+        details={
+            "bundle_id": bundle.id, "to_node": bundle.to_node, "fields": preview.data["fields"], "kept": kept,
+            "signed": keys is not None, "encrypted": keys is not None,
+        },
         on_allow=allow,
         on_reject=reject,
         allow_label="Wyślij pakiet",
@@ -208,10 +235,17 @@ def _newest_bundle(ctx: ToolContext) -> str:
 
 def _import(ctx: ToolContext, args: BundleInput) -> ToolResult:
     raw = args.path or _newest_bundle(ctx)
-    report = import_bundle(ctx.store, _inside_root(ctx, raw))
+    keys = _node_keys(ctx)
+    try:
+        report = import_bundle(ctx.store, _inside_root(ctx, raw), keys=keys, trusted=_trusted(ctx))
+    except BundleError as exc:
+        raise ToolError(f"{exc}. Pakiet odrzucony, nic nie zostało zaimportowane.") from exc
+    # Węzeł z kluczami przyjmuje tylko podpisane pakiety, a bez kluczy tylko niepodpisane.
+    signed = keys is not None
     return ToolResult(
-        summary=f"Zaimportowano {raw}: nowe zdarzenia {report.added}, duplikaty {report.duplicates}.",
-        data=report.model_dump(),
+        summary=f"Zaimportowano {raw} ({'podpis sprawdzony' if signed else 'bez podpisu'}): "
+        f"nowe zdarzenia {report.added}, duplikaty {report.duplicates}.",
+        data={**report.model_dump(), "signed": signed},
         event_ids=report.event_ids,
     )
 
@@ -240,6 +274,7 @@ def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
         raise ToolError(f"Plan {plan.id} jest pusty, nie ma czego zatwierdzać: {'; '.join(plan.warnings) or 'brak danych'}.")
 
     def allow() -> ToolResult:
+        auto_backup(ctx.store, "approve_plan")
         return _event_result(f"Plan {plan.id} zatwierdzony przez {ctx.operator}.", approve_plan(ctx.store, plan.id, ctx.operator))
 
     def reject() -> ToolResult:
