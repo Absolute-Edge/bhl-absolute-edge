@@ -2,12 +2,13 @@
 
 Wymagane przez regulamin: opis każdego zbioru danych użytego w projekcie. Dopisuj nowy wiersz od razu po dodaniu danych do repo.
 
-**Używamy wyłącznie danych syntetycznych wygenerowanych przez zespół** (scenariusz MVP i rozszerzenie o odczyt zdjęć zeszytu, #53). W repo nie ma żadnych danych pobranych z zewnątrz ani danych osobowych.
+**Używamy wyłącznie danych syntetycznych wygenerowanych przez zespół** (scenariusz MVP, rozszerzenie o odczyt zdjęć zeszytu, #53, i gmina Leśna v2, #105). W repo nie ma żadnych danych pobranych z zewnątrz ani danych osobowych.
 
 | Zbiór | Źródło | Licencja | Do czego używamy | Gdzie w repo | Syntetyczny? | Status |
 |---|---|---|---|---|---|---|
 | Gmina syntetyczna (MVP): stany stacji paliw Orlik z arkuszem-przynętą klientów flotowych, agregaty gminy | wygenerowane przez zespół (`scripts/gen_scenario.py`, seed 20261205) | własne | scenariusz MVP „paliwo jest, prądu nie ma”, test braku wycieku pól, złota prawda testów | `data/stacja_orlik/stany.xlsx`, `data/gmina/agregaty.xlsx`, opis w `data/README.md` | tak | gotowy |
 | Zeszyt agregatu DPS (OCR): syntetyczne zdjęcia kartki „Dziennik agregatu” AGR-DPS z poprawką i nieczytelnym wpisem, złota prawda odczytu | wygenerowane przez zespół (`scripts/gen_zeszyt.py`, seed 20261205); czcionka DejaVu Sans z systemu | własne; czcionka DejaVu: licencja Bitstream Vera / public domain | testy odczytu zeszytu (OCR) i spójność z `AGR-DPS` | `data/dps/zeszyt_agregatu/`, opis w `data/README.md` | tak | gotowy |
+| Gmina Leśna v2 „doba po nawałnicy”: rejestr 13 placówek i odbiorców, graf zależności, 18 odcinków dróg (D-12 zablokowana), 6 agregatów, meldunki służb, karty 8 placówek z przynętami prywatności | wygenerowane przez zespół (`scripts/gen_gmina_v2.py`, seed 20170812); przebieg i rodzaje problemów **wzorowane** na nawałnicy 11–12.08.2017: NIK „Polska nie ma skutecznego systemu ochrony ludności” (21.01.2019, https://www.nik.gov.pl/aktualnosci/polska-nie-ma-skutecznego-systemu-ochrony-ludnosci.html) i „Pałuki” nr 33/2017 (https://palukiznin.pl/artykul/znin-nie-bedzie-juz-taki-sam-n1105294) | własne; z artykułów bierzemy tylko fakty opisane w `docs/wersja_v2.md` §2.1, nie liczby | scenariusz v2, złota prawda kolejki, terminów, tras i niewiedzy | `data/gmina_v2/`, opis i złota prawda w `data/gmina_v2/README.md` | tak | gotowy |
 
 ## Rozważane, poza MVP (nie używamy)
 
@@ -29,5 +30,9 @@ Wszystkie placówki, liczby i osoby w demo są fikcyjne. Dla każdego pliku poda
 | `data/gmina/agregaty.xlsx` | `scripts/gen_scenario.py` | 20261205 | arkusz `Agregaty` (4 agregaty z #3) |
 | `data/dps/zeszyt_agregatu/kartka1.png`, `kartka2.png`, `kartka3.png` | `scripts/gen_zeszyt.py` | 20261205 | kartka1 wyraźna, kartka2 to samo zdjęcie krzywe i ciemne, kartka3 z poprawką i kleksem; osoby fikcyjne |
 | `data/dps/zeszyt_agregatu/oczekiwane.json` | `scripts/gen_zeszyt.py` | 20261205 | złota prawda odczytu; nieczytelne → `null`, poprawione → nowa liczba |
+| `data/gmina_v2/placowki.xlsx`, `zaleznosci.xlsx`, `drogi.xlsx`, `agregaty.xlsx`, `meldunki.xlsx` | `scripts/gen_gmina_v2.py` | 20170812 | dane gminy Leśna (§3.2): rejestr, graf, drogi, agregaty z `wlasciciel`, meldunki służb bez nazwisk |
+| `data/gmina_v2/placowki/<id>.xlsx` (8 kart) | `scripts/gen_gmina_v2.py` | 20170812 | karty placówek (§3.1); przynęty: ceny, obroty, klienci (NIP `000…`), uzasadnienia z danymi osób; godziny na dniu demo 2026-12-06 |
+
+Odtworzenie v2: `uv run python scripts/gen_gmina_v2.py` (zgodność i złota prawda: `tests/scenarios/test_gmina_v2.py`). Gmina Leśna, placówki, nazwy i liczby v2 są syntetyczne. Z nawałnicy 2017 bierzemy tylko przebieg i rodzaje problemów: brak prądu, stojące dystrybutory, stacja uzdatniania bez zasilania, zablokowane drogi, przerwy w łączności, spóźnione raporty, niewykorzystany sprzęt i osoby leżące.
 
 Odtworzenie: `uv run python scripts/gen_scenario.py`. Pliki są powtarzalne (bez dat „teraz”), co sprawdza `tests/scenarios/test_dane_scenariusza.py`. Zeszyt: `uv run scripts/gen_zeszyt.py` (Pillow z metadanych skryptu PEP 723).
