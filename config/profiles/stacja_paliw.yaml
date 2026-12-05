@@ -1,0 +1,6 @@
+typ: stacja_paliw
+node: stacja-orlik
+export: [paliwo_on_litry, paliwo_pb_litry, dystrybutor_dziala, terminal_platniczy_dziala, przylacze_agregatu, moc_przylacza_kw]
+never: [cena_on, cena_pb, obroty_dzien, klienci, nip, rabat]
+resources: [paliwo]
+risks: [brak_pradu_dystrybutor]
