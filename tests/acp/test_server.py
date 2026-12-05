@@ -8,17 +8,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from acp import PROTOCOL_VERSION, Client, spawn_agent_process
+from acp import PROTOCOL_VERSION, Client, RequestError, spawn_agent_process
 from acp.schema import (
     AgentMessageChunk,
     AllowedOutcome,
     DeniedOutcome,
+    McpServerStdio,
     RequestPermissionResponse,
     TextContentBlock,
     ToolCallProgress,
     ToolCallStart,
 )
 
+from golab.acp.loop import MAX_STEPS
 from golab.acp.server import THINKING, GolabAgent, tool_title
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.sync.bundle import MAGIC
@@ -222,6 +224,73 @@ def test_cancel_at_permission_closes_open_tool_call(tmp_path):
     assert sum(u.tool_call_id == export for u in client.tool_updates) == 1
     assert client.chunks == []
     assert not (root / "var/outbox").exists()
+
+
+def test_unknown_session_is_invalid_params_over_stdio(tmp_path):
+    script_path = tmp_path / "llm.json"
+    script_path.write_text(json.dumps([{"content": "Nie powinienem odpowiedzieć."}]), encoding="utf-8")
+    args = ("-m", "golab.cli", "acp", "--node", "gmina", "--db", str(tmp_path / "gmina.db"))
+    env = {**os.environ, "GOLAB_LLM_SCRIPT": str(script_path)}
+
+    async def scenario():
+        client = RecordingClient()
+        async with spawn_agent_process(client, sys.executable, *args, env=env, cwd=REPO) as (conn, _proc):
+            await conn.initialize(protocol_version=PROTOCOL_VERSION)
+            with pytest.raises(RequestError) as err:
+                await conn.prompt(session_id="nie-ma-takiej", prompt=[TextContentBlock(text="ewidencja")])
+        return err.value, client
+
+    error, client = asyncio.run(scenario())
+
+    assert error.code == -32602
+    assert client.chunks == []
+
+
+def test_unknown_session_fails_before_turn_starts(tmp_path):
+    llm = ScriptedLLM([Reply("Nie powinienem odpowiedzieć.")])
+    agent = GolabAgent("gmina", tmp_path / "gmina.db", llm=llm)
+    client = InProcessClient()
+    agent.on_connect(client)
+
+    with pytest.raises(RequestError) as err:
+        asyncio.run(agent.prompt("nie-ma-takiej", [TextContentBlock(type="text", text="ewidencja")]))
+
+    assert err.value.code == -32602
+    assert llm.requests == [] and client.updates == []
+    assert not (tmp_path / "gmina.db").exists()
+
+
+def test_mcp_servers_are_logged_and_ignored(tmp_path, caplog):
+    agent = GolabAgent("gmina", tmp_path / "gmina.db", llm=ScriptedLLM([Reply("ok")]))
+    server = McpServerStdio(name="fs", command="/bin/true", args=[], env=[])
+
+    with caplog.at_level("WARNING", logger="golab.acp"):
+        asyncio.run(agent.new_session(cwd=str(tmp_path), mcp_servers=[]))
+        assert caplog.records == []
+        session = asyncio.run(agent.new_session(cwd=str(tmp_path), mcp_servers=[server]))
+
+    assert "MCP" in caplog.records[0].getMessage()
+    assert session.session_id
+
+
+def test_step_limit_returns_max_turn_requests_and_keeps_answer(tmp_path):
+    llm = ScriptedLLM([Reply(content="", tool_calls=[ToolCall("fuel_ledger", {})])])
+
+    async def scenario():
+        agent = GolabAgent("gmina", tmp_path / "gmina.db", llm=llm)
+        client = InProcessClient(agent)
+        session_id, prompt = await _prompt(agent, client, tmp_path, "ewidencja")
+        stop_reason = (await asyncio.wait_for(prompt, 5)).stop_reason
+        await asyncio.get_running_loop().shutdown_default_executor()
+        return stop_reason, client, agent._history[session_id]
+
+    stop_reason, client, history = asyncio.run(scenario())
+
+    assert stop_reason == "max_turn_requests"
+    assert sum(c.title == tool_title("fuel_ledger", {}) for c in client.tool_calls) == MAX_STEPS
+    (answer,) = client.chunks
+    assert answer.strip()
+    assert len(history) == 1
 
 
 @pytest.mark.parametrize(
