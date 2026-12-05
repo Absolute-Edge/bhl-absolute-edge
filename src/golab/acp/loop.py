@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -22,7 +23,7 @@ MAX_STEPS = 6
 _MAX_DATA_CHARS = 2000
 
 SYSTEM_PROMPT = """Jesteś GołąbAI, asystentem węzła „{node}” w kryzysie: nie ma prądu ani internetu.
-Rozmawiasz z operatorem pod presją czasu. Odpowiadaj po polsku, krótko: 1–5 zdań albo krótka lista.
+Rozmawiasz z operatorem pod presją czasu. Odpowiadaj po polsku, krótko.
 
 Zasady:
 - Każdą liczbę przepisz dokładnie tak, jak jest w wyniku narzędzia (np. 8000 l, nie „8 tys.”).
@@ -41,7 +42,11 @@ Zasady:
 - Gdy brakuje danych, wywołaj narzędzie. Jeśli narzędzie zwróci brak danych, najpierw sam wywołaj
   ingest_source (wczytuje Excel tego węzła) i powtórz pierwsze narzędzie. Jeśli dalej brak danych,
   powiedz, czego brakuje (np. pakietu ze stacji), zamiast zgadywać.
-- Nie pokazuj rozumowania, tylko wynik."""
+- Nie pokazuj rozumowania, tylko wynik.
+
+Układ odpowiedzi: zacznij od „**Wniosek:**” i 1–2 zdań z odpowiedzią (a jeśli trzeba działać, co zrobić). Potem krótka lista
+z liczbami z wyniku narzędzia. Czas do wyczerpania paliwa przepisuj razem z zakresem, tak jak jest w wyniku.
+Nie pisz sekcji „Źródła”: system dopisze ją sam."""
 
 ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
@@ -50,6 +55,7 @@ NO_TOOL = (
     "Podałeś dane bez wywołania narzędzia w tej turze. Wywołaj właściwe narzędzie i odpowiedz na podstawie jego wyniku."
 )
 STEP_LIMIT = "Osiągnięto limit kroków. Odpowiedz teraz na podstawie dotychczasowych wyników narzędzi."
+_MODEL_SOURCES = re.compile(r"^[ \t#*_]*źródła\b.*", re.M | re.S | re.I)
 
 
 class Emitter(Protocol):
@@ -143,6 +149,12 @@ def _own_source_loaded(ctx: ToolContext) -> bool:
     return any(e.source.file.endswith(source) for e in ctx.store.all(node=ctx.node))
 
 
+def _without_sources(reply: str) -> str:
+    # Model dopisywał własne „Źródła: [ev:…]”, a sekcję z plikiem i komórką i tak dokleja finalize_answer.
+    m = _MODEL_SOURCES.search(reply)
+    return reply[: m.start()].rstrip() if m and m.start() > 0 else reply
+
+
 def _claims_data(reply: str, allowed: list[float]) -> bool:
     return "[ev:" in reply or any(n not in allowed for n in numbers_in(reply))
 
@@ -180,6 +192,7 @@ def run_turn(
         messages.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "ingest_source", "arguments": {}}}]})
         call("ingest_source", {})
     messages.append({"role": "user", "content": text})
+    preloaded = len(results)
 
     allowed = numbers_in(text)
     nudged = False
@@ -189,7 +202,7 @@ def run_turn(
         reply = llm.chat(messages, schemas)
         if not reply.tool_calls:
             # Z dłuższą historią model odpowiadał z pamięci rozmowy, zmyślając liczby i cytaty.
-            if not nudged and not results and _claims_data(reply.content, allowed):
+            if not nudged and len(results) == preloaded and _claims_data(reply.content, allowed):
                 nudged = True
                 messages += [{"role": "assistant", "content": reply.content}, {"role": "user", "content": NO_TOOL}]
                 continue
@@ -208,13 +221,13 @@ def run_turn(
     else:
         reply = llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}])
 
-    first = reply.content
+    first = _without_sources(reply.content)
     last = [first]
 
     def generate(feedback: str | None) -> str:
         if feedback is not None:
             fixed = llm.chat([*messages, {"role": "assistant", "content": first}, {"role": "user", "content": feedback}]).content
-            last.append(fixed)
+            last.append(_without_sources(fixed))
         return last[-1]
 
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
