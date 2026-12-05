@@ -121,9 +121,8 @@ def test_own_excel_is_loaded_by_code_once(empty_gmina):
     llm = ScriptedLLM([_call("forecast_generators"), Reply("AGR-P3: 3.75 h.")])
     _, rec = _turn(llm, empty_gmina)
     assert rec.started == ["ingest_source", "forecast_generators"]
-    *_, ingested, question = llm.requests[0]
-    assert "agregat" in json.loads(ingested["content"])["wynik"]
-    assert question == {"role": "user", "content": "?"}
+    assert [m["role"] for m in llm.requests[0]] == ["system", "user"]
+    assert empty_gmina.store.all(node="gmina")
 
     _, rec = _turn(ScriptedLLM([Reply("Bez zmian.")]), empty_gmina)
     assert rec.started == []
@@ -439,6 +438,20 @@ def test_history_keeps_tool_trace_without_stale_results(ctx):
     assert result.history[1]["tool_calls"][0]["function"]["name"] == "forecast_generators"
     assert result.history[2]["content"] == OLD_RESULT
     assert result.history[-1]["content"] == "AGR-P3: 3.75 h."
+
+
+def test_history_keeps_only_first_sentence_without_citations(ctx):
+    reply = "**Wniosek:** AGR-P3 pierwszy [ev:276c154d].\n\n- AGR-P3: 3.75 h [ev:276c154d]"
+    result, _ = _turn(ScriptedLLM([_call("forecast_generators"), Reply(reply)]), ctx, text="Co pierwsze?")
+
+    assert result.history[-1]["content"] == "**Wniosek:** AGR-P3 pierwszy."
+    assert "3.75 h" in result.text
+
+
+def test_history_without_tools_keeps_whole_reply(ctx):
+    result, _ = _turn(ScriptedLLM([Reply("Dzień dobry.\nW czym pomóc?")]), ctx, text="Cześć")
+
+    assert result.history[-1]["content"] == "Dzień dobry.\nW czym pomóc?"
 
 
 def test_answer_from_history_without_tool_is_nudged(ctx, box):
