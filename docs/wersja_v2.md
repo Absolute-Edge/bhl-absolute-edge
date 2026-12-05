@@ -13,7 +13,7 @@ Oznaczenia: **[JEST]** działa na `main`, **[NOWE]** do zrobienia. Identyfikator
 2. **Scenariusz opiera się na prawdziwym zdarzeniu:** nawałnicy z 11–12 sierpnia 2017 r. NIK napisała o niej, że raporty o skutkach były kompletne „dopiero po sześciu dniach” i „nie zawierały bardzo istotnych informacji dla procesu podejmowania decyzji”. Placówki i liczby są syntetyczne, ale rodzaje problemów pochodzą z artykułów (§2.1).
 3. **Każdy zasób liczymy jednym silnikiem.** Czas do wyczerpania liczy się tak samo dla paliwa w agregacie, wody w zbiorniku, chłodu w lodówce apteki i autonomii szpitala. Nowy typ placówki to nowy profil YAML i wiersz w rejestrze, bez nowego kodu.
 4. **Pięć narzędzi dla decydenta, wszystkie deterministyczne:** mapa zależności z analizą skutków, kolejka priorytetów, dopasowanie potrzeb do ofert, trasy pojazdów i patroli oraz mapa niewiedzy.
-5. **Panel decydenta robi Piotrek.** Na start proponujemy statyczny HTML. Decyzje zatwierdza się w Air (`request_permission`). **Dopasowanie, trasy i mapa wchodzą do demo.**
+5. **UI robi Piotrek u siebie i sam decyduje, co na nim jest** (#67). Decyzje zatwierdza się w Air (`request_permission`). Na razie nie robimy prezentacji ani slajdów.
 6. **Dane służb uzupełniają obraz**, który budujemy z danych placówek i firm. Ich implementacja jest najprostsza możliwa i idzie na koniec, ale waga spraw w kolejce się nie zmienia: szpital to klasa A.
 7. **MVP zostaje nietknięte, a `main` działa przez cały czas** (zasady w §9.1).
 
@@ -53,11 +53,11 @@ MVP odpowiada na kryterium „działa end-to-end w Air”. Jury oceni jednak tak
 Linki:
 - NIK: https://www.nik.gov.pl/aktualnosci/polska-nie-ma-skutecznego-systemu-ochrony-ludnosci.html (pełny raport z kontroli P/17/039: https://www.nik.gov.pl/kontrole/wyniki-kontroli-nik/pobierz,kpb~p_17_039_201801041249341515070174~01,typ,kk.pdf)
 - „Pałuki”: https://palukiznin.pl/artykul/znin-nie-bedzie-juz-taki-sam-n1105294
-- Uzupełniająco, na slajd, bez użycia w danych: blackout w Szczecinie 7–8.04.2008 (stacje paliw zamknięte, pompownie wody stanęły, szpitale na agregatach). https://portalkomunalny.pl/szczecin-blackout-10-lat-372790/
+- Uzupełniająco, bez użycia w danych: blackout w Szczecinie 7–8.04.2008 (stacje paliw zamknięte, pompownie wody stanęły, szpitale na agregatach). https://portalkomunalny.pl/szczecin-blackout-10-lat-372790/
 
 **Zasada uczciwości:** gmina Leśna, placówki, nazwy i liczby są **syntetyczne**. Z prawdziwego zdarzenia bierzemy przebieg i rodzaje problemów: brak prądu przez wiele dni, stojące dystrybutory, stacja uzdatniania wody bez zasilania, drogi zablokowane drzewami, przerwy w łączności, raporty spóźnione i niepełne, sprzęt, o którym nikt nie wiedział albo którego nie wykorzystano, oraz osoby leżące. Tak to mówimy jury i tak opisujemy w `docs/dane.md`.
 
-**Czas w danych:** odtwarzamy kolejne godziny po nawałnicy, ale znaczniki czasu w plikach ustawiamy na dzień demo. Inaczej każdy odczyt miałby 9 lat i wszystko byłoby „? nieaktualne”. Prąd zniknął o 23:10, odczyty są z 07:30, a teraz jest 08:15.
+**Czas w danych:** odtwarzamy kolejne godziny po nawałnicy, ale znaczniki czasu w plikach ustawiamy na dzień uruchomienia. Inaczej każdy odczyt miałby 9 lat i wszystko byłoby „? nieaktualne”. Prąd zniknął o 23:10, odczyty są z 07:30, a teraz jest 08:15.
 
 ### 2.2. Uczestnicy sieci
 
@@ -187,7 +187,7 @@ przyczyny przed skutkami: działanie odblokowujące dziedziczy najwcześniejszy 
 
 Każda pozycja ma czasownik, termin, skutek zaniechania, źródło z wiekiem i jedną akcję. Model niczego tu nie ustala. Może tylko objaśnić „dlaczego SUW-1 przed apteką?” na podstawie `data`, z cytatami `[ev:…]`.
 
-T4 daje też `situation_snapshot(store, now) -> dict`: jeden JSON z całym obrazem (§10.2). Z niego korzystają panel (P2, P3) i `golab status` (S4).
+T4 daje też `situation_snapshot(store, now) -> dict`: jeden JSON z całym obrazem (§10.2). Z niego korzystają `golab status` (S4) i, jeśli Piotrek zechce, UI (#67).
 
 ### 4.4. Dopasowanie potrzeb do zasobów: `match_resources` — M1
 
@@ -228,50 +228,29 @@ Projekt nie kręci się wokół służb. Mają własne, znacznie lepsze kanały 
 
 - **Waga w decyzjach się nie zmienia.** Szpital w kolejce ma klasę A, a zablokowana droga wyłącza odcinek z tras.
 - **Implementacja jest najprostsza możliwa:**
-  - w demo szpital to wiersz w rejestrze gminy i agregat `AGR-SZP-POW`;
+  - w danych v2 szpital to wiersz w rejestrze gminy i agregat `AGR-SZP-POW`;
   - OSP to wiersz z agregatem i pojazdem;
   - stan dróg od policji to kolumna `stan` w `drogi.xlsx`;
   - nie potrzeba nowego parsera.
-- **Pełny meldunek służb** (arkusz „Meldunki”: kanał, wiarygodność, łączenie tego samego faktu z dwóch kanałów, sprzeczności) to **jedno zadanie na koniec (T5)**. Jeśli zabraknie czasu, wypada bez szkody dla demo.
+- **Pełny meldunek służb** (arkusz „Meldunki”: kanał, wiarygodność, łączenie tego samego faktu z dwóch kanałów, sprzeczności) to **jedno zadanie na koniec (T5)**. Jeśli zabraknie czasu, wypada bez szkody dla reszty v2.
 - Zasady: tylko liczby i TAK/NIE; żadnych danych pacjentów ani nazwisk; zamknięta lista pól; brak wartości = „?”. Z SWD PRM, PSP ani systemami policji się nie łączymy. Nie dysponujemy karetkami ani zastępami.
 
 ---
 
-## 6. Panel decydenta — Piotrek (P2, P3)
+## 6. UI i rozmowa w Air
 
-### 6.1. Zasada
+### 6.1. UI — Piotrek (#67)
 
-**Decyzje zapadają w Air** (kryterium konkursowe, `request_permission`), a **panel służy do patrzenia i druku**. Każdy element panelu powstaje z `situation_snapshot` (T4) bez LLM. Jeśli AI nie działa, panel działa dalej.
+Piotrek robi UI u siebie i **sam decyduje o zakresie, formie i technologii**. Wcześniejszy plan panelu (statyczny HTML, widoki F1–F5, #106 i #107) został zamknięty. Z repo UI może wziąć, jeśli się przyda:
 
-### 6.2. Forma techniczna: propozycja dla Piotrka
+- `situation_snapshot(store, now)` (T4): JSON z §10.2, bez LLM;
+- `golab status` (S4): ten sam obraz w terminalu Air;
+- liczby ze złotej prawdy w `data/gmina_v2/README.md`;
+- wskazówki z raportu UI (§5): kolor tylko ze słowem i kształtem, „?” zamiast 0, źródło i wiek przy liczbie, godzina zegarowa z zakresem. To propozycje, nie wymagania.
 
-- **Na start statyczny HTML:** `golab panel` generuje jeden plik `var/panel.html` z SVG i CSS w środku, bez JS i fontów z internetu. Plik odświeża się co 30 s (`<meta refresh>`), a generator działa po każdym imporcie i decyzji. Nie trzeba serwera ani nowej zależności. Działa offline i drukuje się na A4.
-- Piotrek może zacząć od przykładowego JSON-a z §10.2, zanim T4 będzie gotowe.
-- Później, jeśli zostanie czas: FastAPI + Jinja/HTMX na tych samych szablonach.
-- **Tekstowy bliźniak:** `golab status` (S4) w terminalu Air, czyli ten sam ekran TERAZ w ASCII. To też plan B.
+**Decyzje zapadają w Air** (`request_permission`), niezależnie od tego, jak wygląda UI.
 
-### 6.3. Widoki
-
-| # | Widok | Co pokazuje | Zadanie |
-|---|---|---|---|
-| F1 | **TERAZ** | pasek świeżości; kolejka (≤ 7 pozycji, ▲ ◆ ? ●); „czeka na decyzję”; paski czasu do wyczerpania z zakresem | P2 #106 |
-| F2 | **Tablica placówek** | jeden wiersz na placówkę: stan, najwcześniejszy problem (godzina) i jego przyczyna, ludzie (w tym leżący), oferta, wiek danych, akcja | P2 #106 |
-| F3 | **Tablica połączeń** | graf warstwowy od lewej do prawej: PRĄD → PALIWO/AGREGATY → INFRASTRUKTURA → PLACÓWKI → LUDZIE. Krawędzie podpisane terminem, węzły ✗ / ✓ / ?. Obok macierz „kto od kogo zależy”, pod spodem zdanie „Jeśli stacja Orlik nie ruszy: …” | P3 #107 |
-| F4 | **Mapa gminy** | schemat SVG z placówkami (`x, y`), drogami (D-12 przekreślona), trasami z planu i placówkami bez danych wyszarzonymi („mapa niewiedzy”) | P3 #107 |
-| F5 | **Plan i trasy** | karta decyzji (CO / DLACZEGO / JEŚLI NIC / ZAŁOŻENIA / ŹRÓDŁA) i karty tras do druku dla kierowców i patroli | P3 #107 |
-
-Zasady wyglądu bierzemy z raportu UI (§5) i #67:
-
-- kolor tylko dla stanów nienormalnych, zawsze razem z kształtem i słowem;
-- przy każdej liczbie źródło i wiek;
-- „?” zamiast 0;
-- godziny zegarowe z zakresem;
-- układ mieści się na 1366×768;
-- bez żargonu.
-
-Mapa i graf **nigdy nie są ekranem głównym**.
-
-### 6.4. W Air (rozmowa) — M3
+### 6.2. W Air (rozmowa) — M3
 
 Nowe narzędzia gminy (najwyżej 4, bo mały model gorzej wybiera z długiej listy):
 
@@ -282,23 +261,13 @@ Nowe narzędzia gminy (najwyżej 4, bo mały model gorzej wybiera z długiej lis
 | `propose_operational_plan` | „Zaproponuj plan dla całej gminy” (dopasowanie + trasy) | — |
 | `approve_plan` [JEST, uogólnić] | „Zatwierdzam” | `request_permission` |
 
-Przed włączeniem do demo: pomiar `scripts/bench_cpu.py` z nowymi pytaniami i jedną pułapką („Ile wolnych łóżek ma szpital?” → „?”).
+Przed włączeniem narzędzi: pomiar `scripts/bench_cpu.py` z nowymi pytaniami i jedną pułapką („Ile wolnych łóżek ma szpital?” → „?”).
 
 ---
 
-## 7. Demo v2 (dokładka do demo MVP, ok. 1:30)
+## 7. Test scenariusza v2 (P4 #108)
 
-Demo MVP (3 min, `docs/demo.md`) zostaje bez zmian. v2 zastępuje slajd „co dalej” działającym pokazem:
-
-| Czas | Gdzie | Co | Co widać |
-|---|---|---|---|
-| 0:00–0:15 | narrator | „Sierpień 2017: po nawałnicy NIK pisze, że pełne raporty dotarły po sześciu dniach. U nas: 9 placówek i 3 służby, pakiety przyniósł patrol.” `golab import` paczki pakietów | 8 pakietów, podpisy sprawdzone |
-| 0:15–0:35 | panel F1 | ekran TERAZ | kolejka: Orlik → SUW-1 → szpital → apteka → ? DPS |
-| 0:35–0:55 | Air | „Co się stanie, jeśli stacja uzdatniania nie dostanie prądu?” | 800 osób, apteka i punkt pomocy bez wody od 12:40, z cytatami |
-| 0:55–1:15 | Air | „Zaproponuj plan dla całej gminy.” → okno zgody → Zatwierdź | przydziały, trasa OSP objazdem D-7, agregat OSP 12 kW odrzucony z powodem |
-| 1:15–1:30 | panel F4 / F3 | mapa z trasami i tablica połączeń | patrol KPP-1 jedzie do DPS i wodociągu po brakujące pakiety |
-
-Zdanie na koniec: „W 2017 raporty szły sześć dni. Tu obraz sieci jest po imporcie pakietów, każda liczba ma źródło, a każdą decyzję zatwierdza człowiek.”
+Na razie nie robimy prezentacji ani slajdów, więc v2 nie ma osobnego demo. Scenariusz sprawdza test `tests/scenarios/test_gmina_v2.py` na funkcjach bez LLM: import pakietów → kolejka → impact → niewiedza → trasy (już jest) oraz plan → zatwierdzenie → wydania (po M3 #104). Liczby pochodzą ze złotej prawdy w `data/gmina_v2/README.md`.
 
 ---
 
@@ -333,7 +302,7 @@ Zdanie na koniec: „W 2017 raporty szły sześć dni. Tu obraz sieci jest po im
 | **T1** #93 | Import karty placówki i rejestru gminy (placówki, zależności, drogi) | Tomek | `ingest/` | — |
 | **T2** #94 | `forecast_stock`: prognoza dowolnego zasobu, godzina zegarowa z zakresem | Tomek | `planning/` | — |
 | **T3** #95 | Graf zależności, `impact_analysis`, „co jeśli”, „co odblokowuje najwięcej” | Tomek | `planning/` | T1, T2 |
-| **T4** #96 | `situation_overview` (kolejka) i `situation_snapshot` (JSON dla panelu i CLI) | Tomek | `planning/` | T3 #95 |
+| **T4** #96 | `situation_overview` (kolejka) i `situation_snapshot` (JSON dla CLI i UI) | Tomek | `planning/` | T3 #95 |
 | T5 #97 | Meldunki służb (arkusz „Meldunki”, kanał, wiarygodność, łączenie kanałów); **implementacja na koniec** | Tomek | `ingest/` | T1 #93 |
 | **S1** #98 | Profile `apteka`, `sklep`, `wodociag`, `firma_sprzet`, `rolnik`, rozszerzony `dps`; `FOREIGN_ALLOWED` z profilu | Stasiek | `config/profiles/`, `profiles/`, `sync/` | — |
 | **S2** #99 | Oferty i potrzeby w pakietach: `compute_offer` (rezerwa właściciela), podgląd i eksport | Stasiek | `profiles/`, `sync/` | S1 #98 |
@@ -343,9 +312,9 @@ Zdanie na koniec: „W 2017 raporty szły sześć dni. Tu obraz sieci jest po im
 | **M2** #103 | `plan_routes`: Dijkstra po drogach, przegląd kolejności, karty tras, trasa patrolu | Michał | `logistics/` | T1 #93 |
 | **M3** #104 | Plan operacyjny (`propose`/`approve`, `request_permission`) i 4 narzędzia w Air, bench | Michał | `logistics/`, `acp/`, `scripts/bench_cpu.py` (za zgodą Piotrka) | M1, M2, T4 |
 | **P1** #105 | Dane `data/gmina_v2/` z generatorem, złotą prawdą i `docs/dane.md` (z prawdziwym zdarzeniem jako źródłem) | Piotrek | `data/`, `scripts/`, `docs/` | — |
-| **P2** #106 | Panel statyczny: `golab panel`, F1 TERAZ i F2 tablica placówek | Piotrek | `panel/` (nowy) | P1 (+ T4 do integracji) |
-| **P3** #107 | Panel: F3 tablica połączeń, F4 mapa gminy, F5 karty planu i tras, druk A4 | Piotrek | `panel/` | P1 (+ T4, M2 do integracji) |
-| **P4** #108 | Test scenariusza v2 bez LLM, demo v2 w `docs/demo.md`, slajd z prawdziwym zdarzeniem | Piotrek | `tests/scenarios/`, `docs/` | T4, M3, S4, P2, P3 |
+| ~~P2~~ #106 | zamknięte: UI Piotrek robi u siebie (#67) | Piotrek | — | — |
+| ~~P3~~ #107 | zamknięte: UI Piotrek robi u siebie (#67) | Piotrek | — | — |
+| **P4** #108 | Test scenariusza v2 bez LLM: plan → zatwierdzenie → wydania | Piotrek | `tests/scenarios/` | T4, M3, S4 |
 
 **Ścieżka krytyczna:** T1 → T3 → T4 → M3 → P4. Michał dochodzi do niej z najdłuższą listą własnych otwartych issues, więc M1 i M2 można pisać i testować na fixtures, zanim T4 będzie gotowe.
 
@@ -353,8 +322,8 @@ Zdanie na koniec: „W 2017 raporty szły sześć dni. Tu obraz sieci jest po im
 
 - **Do ~02:00:** T1–T4, S1, S3, P1. Wtedy v2 jest już pokazywalne w `golab status` i przez `impact_analysis`.
 - **Do ~07:00:** M1–M3, S2, S4. Plan dla całej gminy w Air.
-- **Do ~10:30:** P2–P4. Panel i próby demo.
-- Jeśli o 07:00 M3 nie działa, demo v2 pokazuje kolejkę, analizę skutków i panel (bez zatwierdzania planu w Air). T5 wypada pierwsze.
+- **Do ~10:30:** P4.
+- Jeśli o 07:00 M3 nie działa, v2 pokazuje kolejkę i analizę skutków (bez zatwierdzania planu w Air). T5 wypada pierwsze.
 
 ---
 
@@ -394,7 +363,7 @@ Przykład skrócony. Wartości są ilustracyjne, a pola obowiązujące. Godziny 
 }
 ```
 
-Klucze `plan` i `trasy` są puste (`null` / `[]`), dopóki M1–M3 nie są gotowe. Panel ma to obsłużyć napisem „plan nie został jeszcze policzony”, a nie błędem.
+Klucze `plan` i `trasy` są puste (`null` / `[]`), dopóki M1–M3 nie są gotowe. Kto czyta snapshot (`golab status`, UI), ma to obsłużyć napisem „plan nie został jeszcze policzony”, a nie błędem.
 
 ---
 
@@ -402,9 +371,9 @@ Klucze `plan` i `trasy` są puste (`null` / `[]`), dopóki M1–M3 nie są gotow
 
 | Ryzyko | Co robimy |
 |---|---|
-| Brak czasu, v2 zjada próby demo MVP | MVP ma pierwszeństwo; v2 w osobnych plikach; linia cięcia o 07:00 |
+| Brak czasu, v2 psuje MVP | MVP ma pierwszeństwo; v2 w osobnych plikach; linia cięcia o 07:00 |
 | Blokady per osoba opóźnią start (Michał ma najwięcej otwartych issues) | fixtures zamiast czekania na dane; M1/M2 niezależne od T4 do etapu integracji |
-| Mały model gubi się przy większej liczbie narzędzi | najwyżej 4 nowe; bench przed włączeniem; panel działa bez modelu |
+| Mały model gubi się przy większej liczbie narzędzi | najwyżej 4 nowe; bench przed włączeniem; kolejka i `golab status` działają bez modelu |
 | Za dużo liczb na ekranie | kolejka ≤ 7 pozycji, reszta zwinięta; test 5 sekund |
 | Graf „wygląda mądrze”, ale ma złe dane | każda krawędź i bufor ma źródło w `zaleznosci.xlsx` (plik i wiersz); brak = „?” |
 | Jury: „czy to prawdziwy problem?” | §2.1: NIK i prasa lokalna, cytaty dosłowne; jasno mówimy, co jest syntetyczne |
@@ -417,9 +386,10 @@ Klucze `plan` i `trasy` są puste (`null` / `[]`), dopóki M1–M3 nie są gotow
 | Decyzja | Kto |
 |---|---|
 | Pełny zakres: 9 placówek + 3 służby | Tomek |
-| Służby to dane uzupełniające: proste wiersze w demo, pełne meldunki (T5) na koniec, waga w kolejce bez zmian | Tomek |
-| Dopasowanie, trasy i mapa wchodzą do demo | Tomek |
-| Panel i całe UI robi Piotrek; propozycja na start: statyczny HTML | Tomek |
+| Służby to dane uzupełniające: proste wiersze w danych v2, pełne meldunki (T5) na koniec, waga w kolejce bez zmian | Tomek |
+| Dopasowanie, trasy i mapa niewiedzy są w v2 | Tomek |
+| UI robi Piotrek u siebie; zakres i formę decyduje sam (#106, #107 zamknięte) | Tomek |
+| Na razie bez prezentacji i slajdów; v2 bez osobnego demo, scenariusz sprawdza test (P4) | Tomek |
 | Bez NetworkX i OR-Tools (niepotrzebne, więc bez issue) | Tomek |
 | Podział zadań jak w §9.2, w tym nowy folder `logistics/` dla Michała | Michał (lider) |
 | Blokady per osoba; main ma działać przez cały czas; bez CI, zasady w każdym issue | Tomek |
