@@ -15,13 +15,12 @@ from golab.planning.fuel import blocked_resources_report, forecast_generators
 from golab.planning.plan import fuel_plan_report
 from golab.profiles import load_profile
 from golab.sync.bundle import BundleError, import_bundle, preview_export, write_bundle
-from golab.sync.crypto import NodeKeys, generate_keys, load_keys, load_public, load_trusted, trust
+from golab.sync.crypto import KEYS_DIR, NodeKeys, generate_keys, load_keys, load_public, load_trusted, trust
 
 __all__ = ["COMMANDS", "add_commands", "run"]
 
 FUEL_COMMANDS = ("ingest", "blocked", "forecast", "plan", "approve", "deliver")
 COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", *FUEL_COMMANDS)
-KEYS_DIR = "var/keys"
 
 
 def add_commands(sub: argparse._SubParsersAction) -> None:
