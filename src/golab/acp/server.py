@@ -60,6 +60,7 @@ _TITLES: dict[str, str] = {
     "export_bundle": "Pakiet do gminy",
     "audit_log": "Sprawdzam czarną skrzynkę",
     "show_source": "Szukam źródła: {ref}",
+    "read_photo": "Czytam zdjęcie {path}",
 }
 _TITLE_DEFAULTS: dict[str, Any] = {"path": "węzła", "plan_id": "(ostatni zaproponowany)", "hours": 2.0}
 

@@ -232,6 +232,7 @@ def test_cancel_at_permission_closes_open_tool_call(tmp_path):
         ("record_delivery", {"generator_id": "AGR-P3", "liters": 90, "plan_id": None}, "Zapis tankowania AGR-P3: 90 l"),
         ("record_delivery", {"generator_id": "AGR-P3", "liters": "dużo"}, "Zapis tankowania"),
         ("approve_plan", {"plan_id": None}, "Zatwierdzenie planu (ostatni zaproponowany)"),
+        ("read_photo", {"path": "data/dps/zeszyt_agregatu/kartka1.png"}, "Czytam zdjęcie data/dps/zeszyt_agregatu/kartka1.png"),
         ("nowe_narzedzie", {"x": 1}, "nowe_narzedzie(x=1)"),
     ],
 )

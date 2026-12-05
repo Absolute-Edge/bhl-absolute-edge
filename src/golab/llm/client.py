@@ -49,7 +49,9 @@ class Reply:
 class LLM(Protocol):
     model: str
 
-    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply: ...
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
+    ) -> Reply: ...
 
 
 class OllamaLLM:
@@ -74,7 +76,9 @@ class OllamaLLM:
         except Exception as exc:
             log.warning("rozgrzewka modelu %s nie powiodła się: %s", self.model, exc)
 
-    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply:
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
+    ) -> Reply:
         import httpx
         import ollama
 
@@ -83,6 +87,7 @@ class OllamaLLM:
                 model=self.model,
                 messages=messages,
                 tools=tools or None,
+                format=format,
                 think=False,
                 options=self.options,
                 keep_alive=self.keep_alive,
@@ -126,7 +131,9 @@ class ScriptedLLM:
             ]
         )
 
-    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Reply:
+    def chat(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
+    ) -> Reply:
         self.requests.append(list(messages))
         return self._replies.pop(0) if len(self._replies) > 1 else self._replies[0]
 

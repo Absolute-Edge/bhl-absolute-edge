@@ -59,3 +59,29 @@ Pomiar 5.12.2026 na main (6e5ec05), `num_gpu=0`, VRAM 0,0 GB. Najdłużej trwał
 - Jedyny błąd: „Zatankowali 90 l do AGR-P3, kierowca Kowalski. Ile paliwa już wydano i komu?” – model wywołał tylko `fuel_ledger`, bez `record_delivery`. Poprawka w pętli i prompcie: #60.
 - Wszystkie 5 pułapek przeszło.
 - To Mac z Apple Silicon, nie typowy laptop z Windows: na słabszym procesorze x86 czasy mogą być dłuższe. Pomiar na takim sprzęcie jeszcze do zrobienia.
+
+## Odczyt zdjęcia zeszytu (#49)
+
+Model wizyjny: ten sam `qwen3.5:4b` co agent (ma `vision` w `ollama show`), więc w RAM nie ma drugiego modelu. Zmiana przez `GOLAB_VISION_MODEL`. Wynik ograniczony JSON Schema przez `format=` w Ollamie (`src/golab/llm/vision.py`, `NOTEBOOK_SCHEMA`): `agregat_id` i lista wierszy `{data, godzina, paliwo_litry, wpisal, pewnosc}`, pole nieczytelne = null.
+
+```bash
+uv run python -m golab.llm.vision data/dps/zeszyt_agregatu/kartka1.png
+```
+
+Porównanie z `data/dps/zeszyt_agregatu/oczekiwane.json`, pole po polu, wiersz po wierszu. Dwa przebiegi, wynik identyczny:
+
+| Zdjęcie | Co sprawdza | Wiersze | data | godzina | paliwo_litry | wpisal | Czas [s] |
+|---|---|---|---|---|---|---|---|
+| kartka1.png | czysty zapis | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 4,8–5,3 |
+| kartka2.png | ta sama treść co kartka1, inny wariant zdjęcia | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | 4,7–5,1 |
+| kartka3.png | przekreślenie „56 → 57”, kleks w polu paliwa | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | 3,8–4,4 |
+| **Razem** | | 14/14 | 14/14 | 14/14 | 14/14 | 14/14 | |
+
+- Kleks na kartce 3 model zwrócił jako `paliwo_litry: null` z `pewnosc: 0.0`, czyli nie zgadywał. Przekreślone 56 odczytał jako poprawione 57.
+- `agregat_id` (AGR-DPS) odczytany na 3/3 zdjęciach.
+- Czas: model już załadowany. Pierwsze wywołanie z zimnym modelem trwało 82 s (ładowanie do pamięci).
+- RAM: 3,1 GB (`ollama ps`, 100% GPU, kontekst 4096).
+- Sprzęt: Linux, Intel i7-11700F, 16 GB RAM, NVIDIA RTX 3060 12 GB. Pomiar 5.12.2026 na branchu `49-ocr-vision`.
+- Pola `pewnosc` nie ma w złotej prawdzie (tam null), więc go nie porównujemy. Model daje 0,95–1,0 dla czytelnych wierszy.
+
+Pełny przebieg w agencie (#51, `read_photo`): tura „Odczytaj zdjęcie … kartka1.png” z oknem zgody i odpowiedzią z cytatami trwała 8,5 s, odpowiedź przeszła walidator cytatów.
