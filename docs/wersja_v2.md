@@ -3,7 +3,7 @@
 Opis wersji rozszerzonej, zatwierdzony przez Tomka 5.12.2026. Decyzje podziału zatwierdził lider (Michał).
 Stan repo w chwili pisania: `origin/main` @ `e53f409`.
 Podstawa: `docs/Golab_better.md` (§2, §4, §7, §9), raport Tomka o UI sztabu (ten sam, na którym stoi #67) i raport o danych ze szpitali i służb.
-Oznaczenia: **[JEST]** działa na `main`, **[NOWE]** do zrobienia. Identyfikatory zadań (T1, S2, M3, P4…) odpowiadają issues z etykietą `v2` (lista w §9.2). Issue zbiorcze: #91. Tablica tylko dla v2: #90.
+Oznaczenia: **[JEST]** działa na `main`, **[NOWE]** do zrobienia. Identyfikatory zadań (T1, S2, M3, P4…) odpowiadają issues z etykietą `v2` (lista w §9.2). Issue zbiorcze: #91. Tablica: #1 (wspólna dla MVP i v2).
 
 ---
 
@@ -323,7 +323,7 @@ Zdanie na koniec: „W 2017 raporty szły sześć dni. Tu obraz sieci jest po im
    - liczby MVP bez zmian (3,75 / 5 / 6 h, 192 l, `tests/scenarios/test_fuel_unlock.py`).
 3. **Kod v2 nie zmienia zachowania MVP.** Nowe funkcje są w nowych plikach albo za nowymi argumentami. Dane v2 tylko w `data/gmina_v2/`. Nowe narzędzia w Air pojawiają się dopiero po zielonym benchu (M3).
 4. **Każde zadanie ma testy na małych danych testowych (fixtures)** i nie czeka na dane Piotrka (P1). Integracja z P1 to osobny, ostatni krok w każdym zadaniu.
-5. Zmiana formatu z §3 albo §10 → wpis na tablicy v2 i oznaczenie osób, których dotyczy.
+5. Zmiana formatu z §3 albo §10 → wpis na tablicy #1 i oznaczenie osób, których dotyczy.
 
 ### 9.2. Kto co robi (~6–7 h na osobę)
 
@@ -362,7 +362,7 @@ Zdanie na koniec: „W 2017 raporty szły sześć dni. Tu obraz sieci jest po im
 
 ### 10.1. Formaty plików
 
-Formaty z §3.1 i §3.2. Właściciel formatu to P1 (dane), a T1 musi je czytać. Zmianę ogłaszamy na tablicy v2.
+Formaty z §3.1 i §3.2. Właściciel formatu to P1 (dane), a T1 musi je czytać. Zmianę ogłaszamy na tablicy #1.
 
 ### 10.2. `situation_snapshot` (T4 → P2, P3, S4)
 
@@ -425,4 +425,4 @@ Klucze `plan` i `trasy` są puste (`null` / `[]`), dopóki M1–M3 nie są gotow
 | Blokady per osoba; main ma działać przez cały czas; bez CI, zasady w każdym issue | Tomek |
 | Scenariusz oparty na nawałnicy z sierpnia 2017 | Tomek |
 | Opis v2 w `docs/wersja_v2.md` wstawia Tomek, zatwierdza Piotrek | Tomek |
-| Osobna tablica dla v2 | Tomek |
+| Jedna wspólna tablica #1 dla MVP i v2 | Tomek |
