@@ -1,0 +1,214 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from golab.events.store import EventStore
+from golab.planning.impact import impact_analysis, what_unblocks
+from golab.schemas import EventType, Source, make_event
+
+# „Teraz” z zegara: zdarzenia dostają ts z zegara, a czas z przyszłości jest odrzucany (#76).
+NOW = datetime.now(UTC).replace(microsecond=0)
+H = timedelta(hours=1)
+SRC = Source(file="data/gmina_v2/zaleznosci.xlsx", locator="Zaleznosci!A2:E2")
+
+
+def edge(store, od, do, bufor=None, rodzaj="prąd"):
+    v = {"od": od, "do": do, "rodzaj": rodzaj}
+    if bufor is not None:
+        v["bufor_h"] = bufor
+    return store.new_event(EventType.status, "zaleznosc", v, SRC, "ingest_source")
+
+
+def reg(store, fid, **fields):
+    src = Source(file="data/gmina_v2/placowki.xlsx", locator="Placowki!A2:J2")
+    return store.new_event(EventType.status, "placowka_rejestr", {"id": fid, **fields}, src, "ingest_source")
+
+
+def dl(tmin, tmax=None, zrodla=()):
+    return {"termin_min": tmin, "termin_max": tmax, "zrodla": list(zrodla)}
+
+
+def rows_by_id(rows):
+    return {r["id"]: r for r in rows}
+
+
+def test_chain_with_buffer_and_registry(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    reg(store, "os-rynek", nazwa="Rynek", klasa="B", ludzie=800)
+    edge(store, "prad", "SUW-1", 0)
+    edge(store, "SUW-1", "Z1", 6, "woda")
+    z1 = edge(store, "Z1", "os-rynek", 0, "woda")
+    res = impact_analysis(store, NOW, own={"prad": dl(NOW - H, NOW - H)})
+    p = rows_by_id(res.data["placowki"])["os-rynek"]
+    assert p["termin_min"] == (NOW + 5 * H).isoformat()
+    assert p["przyczyna"] == ["prad", "SUW-1", "Z1", "os-rynek"]
+    assert p["ludzie"] == 800 and p["klasa"] == "B"
+    assert "ev:" + z1.id[:8] in p["zrodla"]
+    assert z1.id in res.event_ids
+    assert f"os-rynek o {(NOW + 5 * H):%H:%M} przez prad → SUW-1 → Z1 → os-rynek" in res.summary
+
+
+def test_cycle_terminates_and_keeps_own_time(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    edge(store, "a", "b", 1)
+    edge(store, "b", "a", 1, "woda")
+    res = impact_analysis(store, NOW, own={"a": dl(NOW)})
+    p = rows_by_id(res.data["placowki"])
+    assert p["a"]["termin_min"] == NOW.isoformat()
+    assert p["b"]["termin_min"] == (NOW + H).isoformat()
+
+
+def test_two_paths_pick_earlier_and_name_its_cause(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    edge(store, "AGR-DPS", "dps-lesna", 0)
+    edge(store, "P3", "Z2", 5, "woda")
+    edge(store, "Z2", "dps-lesna", 0, "woda")
+    own = {"AGR-DPS": dl(NOW.replace(hour=12, minute=30)), "P3": dl(NOW.replace(hour=10, minute=37))}
+    p = rows_by_id(impact_analysis(store, NOW, own=own).data["placowki"])["dps-lesna"]
+    assert p["termin_min"] == NOW.replace(hour=12, minute=30).isoformat()
+    assert p["przyczyna"] == ["AGR-DPS", "dps-lesna"]
+
+
+def test_missing_buffer_counts_as_zero_with_warning(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    edge(store, "prad", "SUW-1", None)
+    edge(store, "SUW-1", "Z1", 6, "woda")
+    res = impact_analysis(store, NOW, own={"prad": dl(NOW)})
+    assert rows_by_id(res.data["placowki"])["Z1"]["termin_min"] == (NOW + 6 * H).isoformat()
+    assert any("bufor_h" in w for w in res.data["ostrzezenia"])
+    assert "Ostrzeżenia:" in res.summary
+
+
+def test_min_and_max_propagate_separately(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    edge(store, "prad", "SUW-1", 0)
+    edge(store, "SUW-1", "Z1", 2, "woda")
+    own = {"prad": dl(NOW - 2 * H, NOW + H)}
+    p = rows_by_id(impact_analysis(store, NOW, own=own).data["placowki"])["Z1"]
+    assert p["termin_min"] == (NOW).isoformat()
+    assert p["termin_max"] == (NOW + 3 * H).isoformat()
+
+
+@pytest.mark.parametrize("prad_h, expected_h", [(-3, None), (1, 1)])
+def test_measurement_rule_blocks_propagation_before_measurement(tmp_path, prad_h, expected_h):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    zapas = store.new_event(
+        EventType.status, "zapas",
+        {"czas_pomiaru": (NOW - H).isoformat(), "ilosc": 100}, SRC, "ingest_source",
+    )
+    edge(store, "prad", "SUW-1", 0)
+    own = {
+        "prad": dl(NOW + prad_h * H),
+        "SUW-1": dl(NOW + 4 * H, zrodla=[zapas.id]),
+    }
+    p = rows_by_id(impact_analysis(store, NOW, own=own).data["placowki"])["SUW-1"]
+    if expected_h is None:
+        assert p["termin_min"] == (NOW + 4 * H).isoformat()
+        assert p["przyczyna"] == ["SUW-1"]
+    else:
+        assert p["termin_min"] == (NOW + expected_h * H).isoformat()
+
+
+def test_what_if_node_down_now(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    reg(store, "os-rynek", klasa="B", ludzie=800)
+    edge(store, "prad", "SUW-1", 0)
+    edge(store, "SUW-1", "Z1", 6, "woda")
+    edge(store, "Z1", "os-rynek", 0, "woda")
+    res = impact_analysis(store, NOW, own={}, co_jesli=["SUW-1"])
+    assert {r["id"] for r in res.data["dotkniete"]} == {"SUW-1", "Z1", "os-rynek"}
+    assert res.data["ludzie_dotknieci"] == 800
+    assert res.data["co_jesli"] == ["SUW-1"]
+    assert "Jeśli SUW-1 padnie teraz" in res.summary
+
+
+def test_what_unblocks_ranks_actions_by_people(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    reg(store, "os-rynek", klasa="B", ludzie=800)
+    reg(store, "dps-lesna", klasa="A", ludzie=50)
+    edge(store, "prad", "SUW-1", 0)
+    edge(store, "SUW-1", "os-rynek", 0, "woda")
+    edge(store, "AGR-DPS", "dps-lesna", 0)
+    own = {"prad": dl(NOW - H), "AGR-DPS": dl(NOW - 2 * H)}
+    res = what_unblocks(store, NOW, own=own)
+    names = [d["dzialanie"] for d in res.data["dzialania"]]
+    assert names == ["odblokuj prad", "odblokuj AGR-DPS"]
+    prad, dps = res.data["dzialania"]
+    assert prad["ludzie"] == 800 and prad["placowki_ab"] == 1
+    assert dps["ludzie"] == 50 and dps["placowki_ab"] == 1
+    assert "Co odblokowuje najwięcej" in res.summary
+
+
+def test_foreign_and_future_edges_are_skipped_with_warning(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    edge(store, "prad", "SUW-1", 0)
+    store.append(make_event(
+        "stacja-x", 1, EventType.status, "zaleznosc", {"od": "prad", "do": "X", "bufor_h": 0},
+        SRC, "ingest_source", ts=NOW - H,
+    ))
+    store.append(make_event(
+        "gmina", 500, EventType.status, "zaleznosc", {"od": "SUW-1", "do": "Y", "bufor_h": 0},
+        SRC, "ingest_source", ts=NOW + timedelta(days=1),
+    ))
+    r = reg(store, "SUW-1", klasa="C", ludzie=10)
+    full_zrodlo = store.new_event(
+        EventType.status, "zapas", {"czas_pomiaru": (NOW - H).isoformat()}, SRC, "ingest_source"
+    )
+    res = impact_analysis(store, NOW, own={"prad": {
+        "termin_min": (NOW - H).isoformat(), "termin_max": None, "zrodla": ["ev:" + full_zrodlo.id],
+    }})
+    nodes = rows_by_id(res.data["placowki"])
+    assert "X" not in nodes and "Y" not in nodes
+    assert any("stacja-x" in w for w in res.data["ostrzezenia"])
+    assert any("przyszłości" in w for w in res.data["ostrzezenia"])
+    assert all(not i.startswith("ev:") for i in res.event_ids)
+    assert full_zrodlo.id in res.event_ids and r.id in res.event_ids
+    assert len(res.event_ids) == len(set(res.event_ids))
+
+
+def test_own_none_uses_stock_deadlines(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    reg(store, "os-lesne", klasa="B", ludzie=1200)
+    edge(store, "wodociag", "os-lesne", 2, "woda")
+    value = {"zasob": "Z2", "ilosc": 600.0, "jm": "m3", "zuzycie_na_h": 100.0, "czas_pomiaru": (NOW - H).isoformat()}
+    z2 = make_event("wodociag", 1, EventType.status, "zapas", value, SRC, "ingest_source")
+    store.append(z2)
+    res = impact_analysis(store, NOW)
+    rows = rows_by_id(res.data["placowki"])
+    # 600 / 100 = 6 h od pomiaru (zakres ±20%: 5–7.5 h), plus 2 h buforu do osiedla.
+    assert rows["wodociag"]["termin_min"] == (NOW + 4 * H).isoformat()
+    assert rows["os-lesne"]["termin_min"] == (NOW + 6 * H).isoformat()
+    assert rows["os-lesne"]["termin_max"] == (NOW + 8.5 * H).isoformat()
+    assert rows["os-lesne"]["przyczyna"] == ["wodociag", "os-lesne"]
+    assert z2.id in res.event_ids
+
+
+@pytest.mark.parametrize("bad", [float("nan"), -2, float("inf"), True])
+def test_bad_buffer_counts_as_zero_with_warning(tmp_path, bad):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    edge(store, "prad", "SUW-1", bad)
+    res = impact_analysis(store, NOW, own={"prad": dl(NOW + H)})
+    assert rows_by_id(res.data["placowki"])["SUW-1"]["termin_min"] == (NOW + H).isoformat()
+    assert any("bufor_h" in w for w in res.data["ostrzezenia"])
+
+
+def test_load_time_does_not_block_propagation(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    # Zapas bez czas_pomiaru: jest tylko czas wczytania, który nie mówi, czy awaria już się odbiła.
+    zapas = store.new_event(EventType.status, "zapas", {"ilosc": 100}, SRC, "ingest_source")
+    edge(store, "prad", "SUW-1", 0)
+    own = {"prad": dl(NOW - 3 * H), "SUW-1": dl(NOW + 4 * H, zrodla=[zapas.id])}
+    p = rows_by_id(impact_analysis(store, NOW, own=own).data["placowki"])["SUW-1"]
+    assert p["termin_min"] == (NOW - 3 * H).isoformat() and p["przyczyna"] == ["prad", "SUW-1"]
+
+
+def test_what_if_unknown_node_and_bad_own_only_warn(tmp_path):
+    store = EventStore(tmp_path / "g.db", "gmina")
+    edge(store, "prad", "SUW-1", 0)
+    own = {"prad": dl(NOW + H, zrodla=["deadbeef" * 8]), "x": None}
+    res = impact_analysis(store, NOW, own=own, co_jesli=["ghost"])
+    assert res.data["dotkniete"] == [] and res.data["liczba_dotknietych"] == 0
+    assert "ghost" not in rows_by_id(res.data["placowki"])
+    assert "deadbeef" * 8 not in res.event_ids
+    assert "(własny termin, bez źródła)" in res.summary
+    assert len(res.data["ostrzezenia"]) == 3
