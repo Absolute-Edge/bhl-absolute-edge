@@ -11,6 +11,7 @@ import pytest
 from golab import doctor
 from golab.cli import build_parser
 from golab.doctor import run_doctor
+from golab.sync.crypto import generate_keys, trust
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -55,13 +56,35 @@ def test_ollama_down_fails_but_points_to_plan_b(root, monkeypatch, capsys):
 
 
 def test_all_ok_with_model_present(root, monkeypatch, capsys):
+    monkeypatch.delenv("GOLAB_ALLOW_UNSIGNED")
+    keys = generate_keys("gmina", root / "var/keys")
+    trust("gmina", keys.public, root / "var/keys/trusted.json")
     fake_ollama(monkeypatch)
 
     assert run_doctor(root) == 0
     out = capsys.readouterr().out
     assert "❌" not in out
+    assert "tryb bez podpisu" not in out
     assert "Wszystko gotowe." in out
     assert (root / "var").is_dir()
+
+
+def test_missing_keys_is_critical(root, monkeypatch, capsys):
+    monkeypatch.delenv("GOLAB_ALLOW_UNSIGNED")
+    fake_ollama(monkeypatch)
+
+    assert run_doctor(root) == 1
+    out = capsys.readouterr().out
+    assert "❌ Klucze węzłów" in out
+    assert "golab keys --node" in out
+    assert "golab trust --node" in out
+
+
+def test_missing_keys_with_unsigned_env_warns(root, monkeypatch, capsys):
+    fake_ollama(monkeypatch)  # GOLAB_ALLOW_UNSIGNED=1 z fixture conftest
+
+    assert run_doctor(root) == 1
+    assert "GOLAB_ALLOW_UNSIGNED=1: tryb bez podpisu włączony" in capsys.readouterr().out
 
 
 def test_missing_model_tells_how_to_pull(root, monkeypatch, capsys):

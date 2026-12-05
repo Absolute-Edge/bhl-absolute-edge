@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import zstandard
 
+from golab.events.backup import backup_dir
 from golab.events.store import EventStore
 from golab.profiles import load_profile
 from golab.schemas import Source, make_event
@@ -139,6 +140,29 @@ def test_import_logs_black_box_event(tmp_path):
     assert log.value["dodane"] == 1
     assert log.value["plik"] == path.name
     assert log.source.locator == bundle.id
+
+
+def test_unsigned_rejected_without_keys_and_env(tmp_path, monkeypatch):
+    monkeypatch.delenv("GOLAB_ALLOW_UNSIGNED")
+    monkeypatch.delenv("GOLAB_BACKUP_DIR", raising=False)
+    stacja, gmina, _ = _setup(tmp_path)
+    _, path = _export(stacja, tmp_path)
+
+    with pytest.raises(BundleError, match="GOLAB_ALLOW_UNSIGNED"):
+        import_bundle(gmina, path)
+    assert gmina.all() == []
+    # Odrzucenie przed zapisem: nie ma nawet automatycznej kopii.
+    assert not backup_dir(gmina).exists()
+
+
+def test_unsigned_accepted_with_env_is_marked(tmp_path):
+    stacja, gmina, _ = _setup(tmp_path)
+    _, path = _export(stacja, tmp_path)
+
+    report = import_bundle(gmina, path)
+    assert report.added == 1
+    (log,) = gmina.all(subject="import_pakietu")
+    assert log.value["podpisany"] is False
 
 
 def test_double_import_is_idempotent(tmp_path):

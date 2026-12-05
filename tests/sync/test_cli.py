@@ -4,6 +4,7 @@ from pathlib import Path
 from golab.cli import main
 from golab.events.store import EventStore
 from golab.schemas import Source
+from golab.sync.crypto import generate_keys, trust
 
 PROFILE = str(Path(__file__).parents[2] / "config/profiles/stacja_paliw.yaml")
 
@@ -96,3 +97,47 @@ def test_signed_node_refuses_export_to_unknown_recipient(tmp_path, capsys):
 def test_ledger_empty(tmp_path, capsys):
     assert main(["ledger", "--db", str(tmp_path / "g.db"), "--node", "gmina"]) == 0
     assert "Brak tankowań" in capsys.readouterr().out
+
+
+def test_unsigned_cli_roundtrip_prints_niepodpisany(tmp_path, capsys):
+    db, out, gmina_db = _station_db(tmp_path), tmp_path / "outbox", str(tmp_path / "gmina.db")
+    keys = str(tmp_path / "nokeys")  # brak katalogu kluczy; GOLAB_ALLOW_UNSIGNED=1 z fixture
+
+    assert main(["export", "--db", db, "--profile", PROFILE, "--to", "gmina", "--out", str(out), "--keys-dir", keys, "--yes"]) == 0
+    assert "NIEPODPISANY" in capsys.readouterr().out
+    (bundle,) = out.glob("*.golab")
+
+    assert main(["import", "--db", gmina_db, "--node", "gmina", str(bundle), "--keys-dir", keys]) == 0
+    assert "NIEPODPISANY, dodane 1, duplikaty 0" in capsys.readouterr().out
+
+
+def test_cli_without_keys_and_env_refuses(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("GOLAB_ALLOW_UNSIGNED")
+    db, out, gmina_db = _station_db(tmp_path), tmp_path / "outbox", str(tmp_path / "gmina.db")
+    keys = str(tmp_path / "nokeys")
+
+    rc = main(["export", "--db", db, "--profile", PROFILE, "--to", "gmina", "--out", str(out), "--keys-dir", keys, "--yes"])
+    assert rc == 1
+    assert not out.exists() or not any(out.iterdir())
+    assert "golab keys --node" in capsys.readouterr().err
+
+    bundle = tmp_path / "pakiet.golab"
+    bundle.write_bytes(b"GOLAB2 cokolwiek")
+    assert main(["import", "--db", gmina_db, "--node", "gmina", str(bundle), "--keys-dir", keys]) == 1
+    assert not Path(gmina_db).exists()
+
+
+def test_trusted_without_own_key_is_error(tmp_path, capsys):
+    # Env ustawiony (fixture): brak własnego klucza przy rejestrze zaufanych nie może być obejściem.
+    keys = tmp_path / "keys"
+    other = generate_keys("stacja-orlik", tmp_path / "other")
+    trust("stacja-orlik", other.public, keys / "trusted.json")
+    db, out, gmina_db = _station_db(tmp_path), tmp_path / "outbox", str(tmp_path / "gmina.db")
+
+    assert main(["import", "--db", gmina_db, "--node", "gmina", str(tmp_path / "x.golab"), "--keys-dir", str(keys)]) == 1
+    err = capsys.readouterr().err
+    assert "trusted.json" in err and "gmina.key" in err
+
+    rc = main(["export", "--db", db, "--profile", PROFILE, "--to", "gmina", "--out", str(out), "--keys-dir", str(keys), "--yes"])
+    assert rc == 1
+    assert not out.exists() or not any(out.iterdir())
