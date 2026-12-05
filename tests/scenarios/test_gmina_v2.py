@@ -10,6 +10,7 @@ from __future__ import annotations
 import heapq
 import importlib.util
 import json
+import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -60,13 +61,20 @@ def lesna(tmp_path_factory):
     gmina.close()
 
 
+def _content(path: Path) -> dict[str, bytes]:
+    """Rozpakowana treść XLSX, jak w test_dane_scenariusza.py: nagłówki zip (system, wersja zlib) różnią się
+    między Windowsem a Linuksem/macOS, a treść arkuszy nie."""
+    with zipfile.ZipFile(path) as z:
+        return {name: z.read(name) for name in z.namelist()}
+
+
 def test_files_in_repo_match_generator(tmp_path):
     written = gen.generate(tmp_path)
 
     assert len(written) == len(GMINA_FILES) + len(gen.FACILITIES)
     for path in written:
         rel = path.relative_to(tmp_path)
-        assert (REPO / rel).read_bytes() == path.read_bytes(), (
+        assert _content(REPO / rel) == _content(path), (
             f"{rel} nie odpowiada skryptowi: uruchom uv run python scripts/gen_gmina_v2.py"
         )
 
