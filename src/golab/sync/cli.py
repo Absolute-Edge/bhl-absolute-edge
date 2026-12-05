@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from golab.events.backup import backup, backup_dir, restore
@@ -18,6 +20,7 @@ from golab.sync.bundle import (
     ALLOW_UNSIGNED_ENV,
     BundleError,
     import_bundle,
+    offer_kept,
     preview_export,
     unsigned_allowed,
     write_bundle,
@@ -27,7 +30,7 @@ from golab.sync.crypto import KEYS_DIR, NodeKeys, generate_keys, load_keys, load
 __all__ = ["COMMANDS", "add_commands", "run"]
 
 FUEL_COMMANDS = ("ingest", "blocked", "forecast", "plan", "approve", "deliver")
-COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", *FUEL_COMMANDS)
+COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", "status", *FUEL_COMMANDS)
 
 
 def add_commands(sub: argparse._SubParsersAction) -> None:
@@ -98,6 +101,10 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     dl.add_argument("--plan-id", dest="plan_id", help="Id zatwierdzonego planu; domyślnie ostatni zatwierdzony")
     dl.add_argument("--yes", action="store_true", help="Bez pytania o zgodę (tylko skrypty i testy)")
 
+    st = sub.add_parser("status", help="Ekran TERAZ: kolejka, czasy, plan i wydania w terenie (bez LLM)")
+    _node_db(st)
+    st.add_argument("--json", action="store_true", help="Wypisz snapshot jako JSON")
+
 
 def _node_db(p: argparse.ArgumentParser) -> None:
     p.add_argument("--db", required=True)
@@ -128,6 +135,7 @@ def _export(args: argparse.Namespace) -> int:
     store = EventStore(args.db, profile.node)
     try:
         bundle = preview_export(store, profile, args.to)
+        kept = offer_kept(store, bundle)  # przed close: po nim store jest zamknięty
     finally:
         store.close()
     if not bundle.events:
@@ -145,6 +153,10 @@ def _export(args: argparse.Namespace) -> int:
     for e in bundle.events:
         fields = ", ".join(f"{k}={v}" for k, v in e.value.items() if k != "_pochodzi_z")
         print(f"  {e.subject}: {fields}  [źródło: {e.source.file} {e.source.locator}]")
+    if kept:
+        print("Zostaje w placówce (nie wychodzi):")
+        for line in kept:
+            print(f"  {line}")
     print("Podpisany i zaszyfrowany." if keys else f"NIEPODPISANY i niezaszyfrowany (tryb bez podpisu: {ALLOW_UNSIGNED_ENV}=1).")
     if not args.yes:
         try:
@@ -213,6 +225,18 @@ def _fuel(args: argparse.Namespace, store: EventStore) -> int:
     return 0
 
 
+def _status(args: argparse.Namespace, store: EventStore) -> int:
+    from golab.events.wydania import in_field  # w funkcji: moduł ewidencji v2
+    from golab.sync.status import load_snapshot, render_status
+
+    snapshot = load_snapshot(store, datetime.now().astimezone())
+    if args.json:
+        print(json.dumps(snapshot, ensure_ascii=False, indent=2))
+    else:
+        print(render_status(snapshot, in_field(store)))
+    return 0
+
+
 def _confirm(approval, yes: bool, question: str) -> int:
     print(approval.title)
     print(approval.text)
@@ -252,6 +276,8 @@ def run(args: argparse.Namespace) -> int:
         try:
             if args.command == "backup":
                 print(f"Kopia: {backup(store, 'reczna', args.to or backup_dir(store))}")
+            elif args.command == "status":
+                return _status(args, store)
             elif args.command in FUEL_COMMANDS:
                 return _fuel(args, store)
             else:

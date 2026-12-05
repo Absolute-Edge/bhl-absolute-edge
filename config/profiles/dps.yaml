@@ -1,6 +1,6 @@
 typ: dps
 node: dps-lesna
-export: [agregat_id, data, godzina, paliwo_litry]
-never: [wpisal, potwierdzil, mieszkancy, pesel]
-resources: [agregat, paliwo]
-risks: [wyczerpanie_paliwa_agregatu]
+export: [agregat_id, data, godzina, paliwo_litry, ludzie, ludzie_lezacy, wolne_miejsca, woda_dziala, prad_z_sieci, czas_pomiaru, zasob, ilosc, jm, zuzycie_na_h, autonomia_h, krytyczny, ilosc_oferowana, moc_kw, dostepne_od, dostepne_do, warunki, kategoria, moc_kw_min, termin, id, rodzaj, ladownosc, dostepny_od, dostepny_do, baza]
+never: [wpisal, potwierdzil, mieszkancy, pesel, diagnozy, leki, opiekunowie, nazwisko, imie, imie_nazwisko, telefon, email, adres, nip, cena, ceny, obroty, klienci, rabat, marza, utarg, rezerwa_wlasna, zobowiazania, stan, uzasadnienie, uwagi]
+resources: [agregat, paliwo, woda, miejsca]
+risks: [wyczerpanie_paliwa_agregatu, brak_wody]
