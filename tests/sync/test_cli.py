@@ -50,6 +50,18 @@ def test_signed_roundtrip_without_llm(tmp_path, capsys):
     assert ev.value["paliwo_on_litry"] == 8000 and "cena_on" not in ev.value
 
 
+def test_ledger_on_fresh_clone_creates_db_directory(tmp_path):
+    db = tmp_path / "nowy" / "katalog" / "g.db"
+    assert main(["ledger", "--db", str(db), "--node", "gmina"]) == 0
+    assert db.is_file()
+
+
+def test_sqlite_error_is_readable(tmp_path, capsys):
+    # Katalog zamiast pliku bazy: sqlite3 go nie otworzy, CLI ma to powiedzieć bez tracebacku.
+    assert main(["ledger", "--db", str(tmp_path), "--node", "gmina"]) == 1
+    assert capsys.readouterr().err.startswith("golab ledger: ")
+
+
 def test_export_without_consent_writes_nothing(tmp_path, monkeypatch, capsys):
     db, out = _station_db(tmp_path), tmp_path / "outbox"
     monkeypatch.setattr("sys.stdin", io.StringIO("n\n"))

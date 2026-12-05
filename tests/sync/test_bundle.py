@@ -254,6 +254,24 @@ def test_event_from_other_node_rejected(tmp_path):
     assert gmina.all() == []  # wszystko albo nic: poprawne zdarzenie też nie weszło
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": "0" * 64},  # podrobione id
+        {"value": {"paliwo_on_litry": 99999}},  # zmieniona treść, stare id
+    ],
+)
+def test_event_with_mismatched_id_rejected(tmp_path, change):
+    stacja, gmina, _ = _setup(tmp_path)
+    bundle = preview_export(stacja, PROFILE, "gmina")
+    forged = bundle.events[0].model_copy(update=change)
+    path = write_bundle(bundle.model_copy(update={"events": [*bundle.events, forged]}), tmp_path / "outbox")
+
+    with pytest.raises(BundleError, match="id nie zgadza się"):
+        import_bundle(gmina, path)
+    assert gmina.all() == []  # wszystko albo nic: poprawne zdarzenie też nie weszło
+
+
 def test_write_bundle_rejects_path_in_node_name(tmp_path):
     stacja, _, _ = _setup(tmp_path)
     with pytest.raises(BundleError):

@@ -3,6 +3,9 @@
 Kopia to cała baza węzła, także pola spoza białej listy. To nie jest pakiet eksportowy i nie wychodzi z węzła.
 """
 
+# shortcut: kopie są nieszyfrowane (ceny, obroty, czarna skrzynka w jawnym SQLite), więc GOLAB_BACKUP_DIR
+# na pendrivie ujawnia całą bazę po zgubieniu; szyfrować kluczem węzła (SecretBox), gdy kopie wyjdą poza laptop (#63, B11).
+
 from __future__ import annotations
 
 import logging
