@@ -37,10 +37,10 @@ def _reject(file: str, reason: str) -> ToolResult:
     )
 
 
-def ingest_photo(store, path: str | Path, reader: Reader) -> ToolResult:
+def ingest_photo(store, path: str | Path, reader: Reader, root: str | Path | None = None) -> ToolResult:
     """Narzędzie agenta: zdjęcie zeszytu → zdarzenia status/odczyt_zeszytu (niepotwierdzone)."""
     path = Path(path)
-    file = source_file(path)
+    file = source_file(path, root)
     odczyt = reader(path)
     if not isinstance(odczyt, dict) or not isinstance(odczyt.get("wiersze"), list):
         return _reject(file, "odczyt w złym formacie (oczekiwano agregat_id i listy wierszy)")

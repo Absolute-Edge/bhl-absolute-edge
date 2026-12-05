@@ -161,7 +161,7 @@ def _event_result(summary: str, event: Event) -> ToolResult:
 
 
 def _ingest(ctx: ToolContext, args: SourceInput) -> ToolResult:
-    return ingest_source(ctx.store, _inside_root(ctx, args.path or own_source(ctx.node)))
+    return ingest_source(ctx.store, _inside_root(ctx, args.path or own_source(ctx.node)), root=ctx.root)
 
 
 def _bundle_summary(bundle, store: EventStore) -> ToolResult:
