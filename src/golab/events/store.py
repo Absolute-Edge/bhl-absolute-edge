@@ -14,6 +14,7 @@ from golab.schemas import Event, EventType, Source, event_id, make_event
 class EventStore:
     def __init__(self, path: str | Path, node: str):
         self.node = node
+        self.path = Path(path)
         self._db = sqlite3.connect(path)
         self._db.execute("PRAGMA journal_mode=WAL")
         with self._db:
@@ -92,6 +93,14 @@ class EventStore:
             if seq == vector[node] + 1:
                 vector[node] = seq
         return vector
+
+    def backup_to(self, dest: str | Path) -> None:
+        """Spójna kopia bazy (SQLite backup API, bezpieczne przy WAL i otwartych połączeniach)."""
+        target = sqlite3.connect(dest)
+        try:
+            self._db.backup(target)
+        finally:
+            target.close()
 
     def close(self) -> None:
         self._db.close()

@@ -18,6 +18,7 @@ from nacl.exceptions import BadSignatureError, CryptoError
 from nacl.public import SealedBox
 from pydantic import BaseModel
 
+from golab.events.backup import auto_backup
 from golab.events.store import EventStore
 from golab.profiles import filter_for_export
 from golab.schemas import Bundle, FacilityProfile, Source
@@ -172,6 +173,7 @@ def import_bundle(
                 f"Pakiet {path.name} zawiera zdarzenie {e.id} z węzła {e.node}, a nadawca to {bundle.from_node}"
             )
 
+    auto_backup(store, f"import_{bundle.from_node}")
     added = sum(store.append(e) for e in bundle.events)
     duplicates = len(bundle.events) - added
     store.new_event(

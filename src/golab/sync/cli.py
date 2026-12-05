@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from golab.events.backup import backup, backup_dir, restore
 from golab.events.ledger import fuel_ledger
 from golab.events.store import EventStore
 from golab.profiles import load_profile
@@ -14,7 +15,7 @@ from golab.sync.crypto import NodeKeys, generate_keys, load_keys, load_public, l
 
 __all__ = ["COMMANDS", "add_commands", "run"]
 
-COMMANDS = ("keys", "trust", "export", "import", "ledger")
+COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore")
 KEYS_DIR = "var/keys"
 
 
@@ -45,6 +46,17 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     le = sub.add_parser("ledger", help="Ewidencja wydań paliwa")
     le.add_argument("--db", required=True)
     le.add_argument("--node", required=True)
+
+    bk = sub.add_parser("backup", help="Kopia zapasowa bazy węzła (domyślnie GOLAB_BACKUP_DIR albo var/backup)")
+    bk.add_argument("--db", required=True)
+    bk.add_argument("--node", required=True)
+    bk.add_argument("--to", help="Katalog kopii, np. pendrive")
+
+    rs = sub.add_parser("restore", help="Przywróć bazę węzła z kopii zapasowej")
+    rs.add_argument("--db", required=True)
+    rs.add_argument("--node", required=True)
+    rs.add_argument("--from", dest="source", required=True, help="Plik kopii .db")
+    rs.add_argument("--force", action="store_true", help="Nadpisz istniejącą bazę (najpierw zostanie skopiowana)")
 
 
 def _node_keys(node: str, keys_dir: str) -> NodeKeys | None:
@@ -122,9 +134,18 @@ def run(args: argparse.Namespace) -> int:
             return _export(args)
         if args.command == "import":
             return _import(args)
+        if args.command == "restore":
+            saved = restore(args.source, args.db, args.node, force=args.force)
+            if saved:
+                print(f"Poprzednia baza zachowana w {saved}")
+            print(f"Przywrócono {args.db} z {args.source}")
+            return 0
         store = EventStore(args.db, args.node)
         try:
-            print(fuel_ledger(store).summary)
+            if args.command == "backup":
+                print(f"Kopia: {backup(store, 'reczna', args.to or backup_dir(store))}")
+            else:
+                print(fuel_ledger(store).summary)
         finally:
             store.close()
         return 0

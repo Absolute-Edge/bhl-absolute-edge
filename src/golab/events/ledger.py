@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from golab.events.backup import auto_backup
 from golab.events.store import EventStore
 from golab.schemas import Event, EventType, Source, ToolResult
 
@@ -51,6 +52,7 @@ def record_delivery(
         # id zdarzenia nie zawiera ts, a zegar bywa za gruby (Windows ~15 ms): bez tego dwa identyczne tankowania zlałyby się w jedno
         "tankowanie_id": uuid4().hex,
     }
+    auto_backup(store, "record_delivery")
     return store.new_event(
         EventType.delivery,
         SUBJECT,
