@@ -5,9 +5,12 @@ Dla każdego pytania świeża baza z danymi scenariusza, prawdziwa pętla agenta
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,7 +22,7 @@ from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
 from golab.llm.client import OllamaLLM
 from golab.profiles import load_profile
-from golab.sync.bundle import import_bundle, preview_export, write_bundle
+from golab.sync.bundle import ALLOW_UNSIGNED_ENV, import_bundle, preview_export, write_bundle
 
 QUESTIONS = [
     ("gmina", "Które agregaty skończą się najszybciej?", "forecast_generators"),
@@ -55,6 +58,20 @@ class _Calls:
     def tool_finished(self, call_id, result, error) -> None: ...
 
 
+@contextmanager
+def allow_unsigned() -> Iterator[None]:
+    """Pakiet testowy powstaje bez kluczy, a import domyślnie odrzuca niepodpisane (fail-closed, #78)."""
+    old = os.environ.get(ALLOW_UNSIGNED_ENV)
+    os.environ[ALLOW_UNSIGNED_ENV] = "1"
+    try:
+        yield
+    finally:
+        if old is None:
+            del os.environ[ALLOW_UNSIGNED_ENV]
+        else:
+            os.environ[ALLOW_UNSIGNED_ENV] = old
+
+
 def _seed(tmp: Path, root: Path, node: str) -> EventStore:
     tools = tools_for("stacja-orlik")
     station = EventStore(tmp / "stacja.db", "stacja-orlik")
@@ -64,7 +81,8 @@ def _seed(tmp: Path, root: Path, node: str) -> EventStore:
     bundle = write_bundle(preview_export(station, load_profile(root / "config/profiles/stacja_paliw.yaml"), "gmina"), tmp)
     station.close()
     gmina = EventStore(tmp / "gmina.db", "gmina")
-    import_bundle(gmina, bundle)
+    with allow_unsigned():
+        import_bundle(gmina, bundle)
     tools = tools_for("gmina")
     tools["ingest_source"].run(ToolContext(gmina, "gmina", root, "smoke"), tools["ingest_source"].input())
     return gmina
