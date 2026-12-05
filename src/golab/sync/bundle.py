@@ -1,4 +1,7 @@
-"""Pakiety .golab: eksport zdarzeń z węzła do pliku zstd i ich bezpieczny import na drugim węźle."""
+"""Pakiety .golab: eksport zdarzeń z węzła do pliku zstd i ich bezpieczny import na drugim węźle.
+
+Opcjonalnie pakiet jest podpisany Ed25519 i zaszyfrowany SealedBox (PyNaCl); patrz golab.sync.crypto.
+"""
 
 from __future__ import annotations
 
@@ -11,14 +14,27 @@ from pathlib import Path
 
 import pydantic
 import zstandard
+from nacl.exceptions import BadSignatureError, CryptoError
+from nacl.public import SealedBox
 from pydantic import BaseModel
 
 from golab.events.store import EventStore
 from golab.profiles import filter_for_export
 from golab.schemas import Bundle, FacilityProfile, Source
+from golab.sync.crypto import NodeKeys, PublicKeys
 
-__all__ = ["BundleError", "ImportReport", "MAX_BUNDLE_BYTES", "import_bundle", "preview_export", "write_bundle"]
+__all__ = [
+    "MAGIC",
+    "MAX_BUNDLE_BYTES",
+    "BundleError",
+    "ImportReport",
+    "import_bundle",
+    "preview_export",
+    "write_bundle",
+]
 
+# Nagłówek pakietu podpisanego i zaszyfrowanego; zwykły zstd zaczyna się od 28 b5 2f fd.
+MAGIC = b"GOLAB2"
 MAX_BUNDLE_BYTES = 5 * 1024 * 1024
 MAX_JSON_BYTES = 10 * MAX_BUNDLE_BYTES  # limit po dekompresji: ochrona przed zip-bombą
 
@@ -52,25 +68,75 @@ def preview_export(
     )
 
 
-def write_bundle(bundle: Bundle, out_dir: str | Path = "var/outbox") -> Path:
+def write_bundle(
+    bundle: Bundle,
+    out_dir: str | Path = "var/outbox",
+    *,
+    keys: NodeKeys | None = None,
+    recipient: PublicKeys | None = None,
+) -> Path:
     # Nazwy węzłów trafiają do nazwy pliku: bez tego to_node="../x" zapisałby plik poza out_dir.
     for node in (bundle.from_node, bundle.to_node):
         if not re.fullmatch(r"[\w-]+", node):
             raise BundleError(f"Niedozwolona nazwa węzła w nazwie pliku: {node!r}")
+    if (keys is None) != (recipient is None):
+        raise BundleError("Do szyfrowania potrzebne są oba: klucze nadawcy i klucz publiczny odbiorcy")
+    if keys is not None and keys.node != bundle.from_node:
+        raise BundleError(f"Klucze węzła {keys.node} nie pasują do nadawcy pakietu {bundle.from_node}")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{bundle.from_node}__{bundle.to_node}__{bundle.id[:8]}.golab"
-    path.write_bytes(zstandard.ZstdCompressor(level=19).compress(bundle.model_dump_json().encode("utf-8")))
+    payload = zstandard.ZstdCompressor(level=19).compress(bundle.model_dump_json().encode("utf-8"))
+    if keys is not None and recipient is not None:
+        # Nadawca jest w podpisanej części, więc odbiorca wie, którym kluczem sprawdzić podpis,
+        # zanim cokolwiek sparsuje; całość w SealedBox, więc zgubiony pendrive nic nie ujawnia.
+        payload = MAGIC + SealedBox(recipient.box).encrypt(
+            keys.signing.sign(bundle.from_node.encode("utf-8") + b"\n" + payload)
+        )
+    path.write_bytes(payload)
     return path
 
 
-def import_bundle(store: EventStore, path: str | Path) -> ImportReport:
+def import_bundle(
+    store: EventStore,
+    path: str | Path,
+    *,
+    keys: NodeKeys | None = None,
+    trusted: dict[str, PublicKeys] | None = None,
+) -> ImportReport:
     path = Path(path)
-    # Rozmiar sprawdzamy przed odczytem, żeby nie wczytywać dowolnie dużego pliku do pamięci.
+    # Rozmiar sprawdzamy przed odczytem i deszyfrowaniem, żeby nie wczytywać dowolnie dużego pliku do pamięci.
     size = path.stat().st_size
     if size > MAX_BUNDLE_BYTES:
         raise BundleError(f"Pakiet {path.name} ma {size} B, limit {MAX_BUNDLE_BYTES} B")
     data = path.read_bytes()
+
+    sender = None
+    if data.startswith(MAGIC):
+        if keys is None:
+            raise BundleError(f"Pakiet {path.name} jest zaszyfrowany, a węzeł nie ma kluczy")
+        try:
+            signed = SealedBox(keys.box).decrypt(data[len(MAGIC) :])
+        except CryptoError as exc:
+            raise BundleError(
+                f"Pakiet {path.name} nie daje się odszyfrować kluczem węzła {keys.node} "
+                "(inny odbiorca albo uszkodzony plik)"
+            ) from exc
+        # Podpis Ed25519 to pierwsze 64 B; nadawca jest w podpisanej treści, ale ufamy mu dopiero po weryfikacji.
+        sender_raw, sep, _ = signed[64:].partition(b"\n")
+        sender = sender_raw.decode("utf-8", "replace")
+        known = (trusted or {}).get(sender)
+        if not sep or known is None:
+            raise BundleError(
+                f"Pakiet {path.name} pochodzi od nieznanego węzła {sender!r} (brak w rejestrze zaufanych)"
+            )
+        try:
+            data = known.verify.verify(signed).partition(b"\n")[2]
+        except BadSignatureError as exc:
+            raise BundleError(f"Pakiet {path.name} ma nieprawidłowy podpis węzła {sender}") from exc
+    elif keys is not None:
+        # Węzeł z kluczami nie przyjmuje niepodpisanych pakietów, bo inaczej stary format omijałby podpis.
+        raise BundleError(f"Pakiet {path.name} nie jest podpisany, a węzeł {keys.node} przyjmuje tylko podpisane")
 
     # Twardy limit działa niezależnie od tego, co deklaruje nagłówek ramki zstd.
     try:
@@ -96,8 +162,11 @@ def import_bundle(store: EventStore, path: str | Path) -> ImportReport:
     # Plik nie może dopisać zdarzeń do naszego własnego dziennika.
     if bundle.from_node == store.node:
         raise BundleError(f"Pakiet {path.name} pochodzi z własnego węzła {store.node}")
+    if sender is not None and bundle.from_node != sender:
+        raise BundleError(f"Pakiet {path.name} podpisał węzeł {sender}, a w treści nadawca to {bundle.from_node}")
     for e in bundle.events:
-        # shortcut: bez przekazywania cudzych zdarzeń (relay DTN), zmienić razem z podpisem PyNaCl (P1)
+        # shortcut: bez przekazywania cudzych zdarzeń (relay DTN); podpis obejmuje cały pakiet,
+        # więc relay wymagałby podpisu każdego zdarzenia (Event.sig)
         if e.node != bundle.from_node:
             raise BundleError(
                 f"Pakiet {path.name} zawiera zdarzenie {e.id} z węzła {e.node}, a nadawca to {bundle.from_node}"
@@ -116,6 +185,7 @@ def import_bundle(store: EventStore, path: str | Path) -> ImportReport:
             "dodane": added,
             "duplikaty": duplicates,
             "plik": path.name,
+            "podpisany": sender is not None,
             # id jest oparte na treści, więc bez znacznika czasu powtórny import identyczny
             # zostałby zdeduplikowany i zniknąłby z czarnej skrzynki.
             "zaimportowano": datetime.now(UTC).isoformat(),

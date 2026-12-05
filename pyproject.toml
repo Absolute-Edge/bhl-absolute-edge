@@ -10,6 +10,7 @@ dependencies = [
     "zstandard>=0.22",
     "agent-client-protocol",
     "ollama>=0.4",
+    "pynacl>=1.6.2",
 ]
 
 [project.scripts]
