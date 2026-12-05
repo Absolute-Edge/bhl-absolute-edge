@@ -74,3 +74,21 @@ def test_photo_without_reader_reports_relative_path(store, tmp_path, monkeypatch
     result = ingest_source(store, root / "data" / "kartka.jpg", root=root)
 
     assert result.data["file"] == "data/kartka.jpg"
+
+
+def test_acp_tool_uses_session_root_for_sources(store, tmp_path, monkeypatch):
+    """Air uruchamia agenta z katalogiem sesji jako root; cwd procesu może być gdzie indziej."""
+    from excel_builders import write_generators_xlsx
+
+    from golab.acp.tools import ToolContext, tools_for
+
+    root = tmp_path / "sesja"
+    (root / "data" / "gmina").mkdir(parents=True)
+    write_generators_xlsx(root / "data" / "gmina" / "agregaty.xlsx")
+    (tmp_path / "inny").mkdir()
+    monkeypatch.chdir(tmp_path / "inny")
+
+    tool = tools_for("gmina")["ingest_source"]
+    result = tool.run(ToolContext(store, "gmina", root, "wójt"), tool.input(path="data/gmina/agregaty.xlsx"))
+
+    assert {store.get(eid).source.file for eid in result.event_ids} == {"data/gmina/agregaty.xlsx"}
