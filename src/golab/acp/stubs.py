@@ -13,7 +13,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from golab.schemas import EventType, FuelingSlot, Plan, PowerAssignment, Source, ToolResult
+from golab.schemas import (
+    Event,
+    EventType,
+    FuelingSlot,
+    Plan,
+    PowerAssignment,
+    Source,
+    ToolResult,
+)
 
 AUTHOR = "atrapa"
 PLAN_SUBJECT = "plan_paliwowy"
@@ -152,31 +160,51 @@ def fuel_plan_report(store, hours: float = 2.0) -> ToolResult:
     )
     event = store.new_event(EventType.plan, PLAN_SUBJECT, plan.model_dump(mode="json"),
                             Source(file="src/golab/acp/stubs.py", locator=f"propose_fuel_plan:{plan_id}"), AUTHOR)
-    lines = [
-        f"Plan {plan_id} (proposed)",
-        "Zasilanie: AGR-ZK → stacja-orlik na 2 h, zużyje 14 l z własnego zbiornika",
-        "Kolejka tankowania (najpierw te, którym paliwo skończy się najszybciej):",
-        *[f"  {s.order}. {s.generator_id} ({s.obiekt}): paliwa na {_fmt(s.hours_left)} h, zatankować {_fmt(s.liters)} l" for s in queue],
-        "Razem z dystrybutora: 192 l",
-        *[f"  ⚠ {w}" for w in warnings],
-    ]
     return ToolResult(
-        summary="\n".join(lines),
+        summary=describe_plan(plan),
         data={"plan": plan.model_dump(mode="json"), "plan_event_id": event.id, "freshness_warnings": []},
         event_ids=[event.id, *sources],
     )
 
 
-def approve_plan(store, plan_id: str, operator: str):
+def describe_plan(plan: Plan) -> str:
+    lines = [f"Plan {plan.id} ({plan.status})"]
+    if plan.power:
+        p = plan.power
+        lines.append(f"Zasilanie: {p.generator_id} → {p.to_node} na {_fmt(p.hours)} h, zużyje {_fmt(p.fuel_needed_l)} l z własnego zbiornika")
+    lines.append("Kolejka tankowania (najpierw te, którym paliwo skończy się najszybciej):")
+    lines += [f"  {s.order}. {s.generator_id} ({s.obiekt}): paliwa na {_fmt(s.hours_left)} h, zatankować {_fmt(s.liters)} l" for s in plan.queue]
+    lines.append(f"Razem z dystrybutora: {_fmt(sum(s.liters for s in plan.queue))} l")
+    lines += [f"  ⚠ {w}" for w in plan.warnings]
+    return "\n".join(lines)
+
+
+def load_plan(store, plan_id: str) -> tuple[Plan, Event] | None:
     plans = [e for e in store.all(type=EventType.plan, subject=PLAN_SUBJECT) if e.value.get("id") == plan_id]
     if not plans:
-        raise ValueError(f"nieznany plan {plan_id}")
+        return None
     latest = plans[-1]
-    if latest.value["status"] != "proposed":
-        raise ValueError(f"plan {plan_id} ma już status {latest.value['status']}, nie można go zmienić")
-    value = {**latest.value, "status": "approved", "operator": operator, "decyzja_dla": latest.id}
+    return Plan.model_validate({k: v for k, v in latest.value.items() if k in Plan.model_fields}), latest
+
+
+def _decide(store, plan_id: str, status: str, operator: str, extra: dict) -> Event:
+    found = load_plan(store, plan_id)
+    if found is None:
+        raise ValueError(f"nieznany plan {plan_id}")
+    plan, event = found
+    if plan.status != "proposed":
+        raise ValueError(f"plan {plan_id} ma już status {plan.status}, nie można go zmienić")
+    value = {**event.value, "status": status, "operator": operator, "decyzja_dla": event.id, **extra}
     return store.new_event(EventType.plan, PLAN_SUBJECT, value,
-                           Source(file="src/golab/acp/stubs.py", locator=f"approved_plan:{plan_id}"), operator)
+                           Source(file="src/golab/acp/stubs.py", locator=f"{status}_plan:{plan_id}"), operator)
+
+
+def approve_plan(store, plan_id: str, operator: str) -> Event:
+    return _decide(store, plan_id, "approved", operator, {})
+
+
+def reject_plan(store, plan_id: str, operator: str, reason: str | None = None) -> Event:
+    return _decide(store, plan_id, "rejected", operator, {"powod": reason} if reason else {})
 
 
 class NullBlackBox:
@@ -188,6 +216,12 @@ class NullBlackBox:
 
     def call_tool(self, session: str, name: str, fn: Callable[..., Any], args: dict[str, Any]) -> Any:
         return fn(**args)
+
+    def permission_request(self, session: str, title: str, details: dict[str, Any] | None = None) -> int:
+        return 0
+
+    def permission_decision(self, session: str, title: str, decision: str, operator: str) -> int:
+        return 0
 
     def response(self, session: str, text: str, verified: bool, problems: list[str] | None = None) -> int:
         return 0

@@ -1,10 +1,11 @@
 import json
+import shutil
 import threading
 from pathlib import Path
 
 import pytest
 
-from golab.acp.loop import MAX_STEPS, PERMISSION_PENDING, run_turn
+from golab.acp.loop import ALLOW, CANCELLED, MAX_STEPS, NO_DECISION, REJECT, run_turn
 from golab.acp.stubs import NullBlackBox
 from golab.acp.tools import ToolContext, tools_for
 from golab.events.store import EventStore
@@ -14,15 +15,34 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 class Recorder:
-    def __init__(self) -> None:
+    def __init__(self, decision: str = ALLOW) -> None:
         self.started: list[str] = []
         self.finished: list[tuple[str, str | None]] = []
+        self.asked = []
+        self.decision = decision
 
     def tool_started(self, call_id, tool, name, args):
         self.started.append(name)
 
     def tool_finished(self, call_id, result, error):
         self.finished.append((call_id, error))
+
+    def request_permission(self, call_id, approval):
+        self.asked.append(approval)
+        return self.decision
+
+
+class RecordingBox(NullBlackBox):
+    def __init__(self) -> None:
+        self.entries: list[tuple] = []
+
+    def permission_request(self, session, title, details=None):
+        self.entries.append(("request", title))
+        return 0
+
+    def permission_decision(self, session, title, decision, operator):
+        self.entries.append(("decision", title, decision, operator))
+        return 0
 
 
 @pytest.fixture
@@ -32,10 +52,30 @@ def ctx(tmp_path):
     store.close()
 
 
-def _turn(llm, ctx, text="?", cancelled=None):
-    rec = Recorder()
-    result = run_turn(llm, tools_for(ctx.node), ctx, NullBlackBox(None, ctx.node), "s1", [], text, rec, cancelled)
+@pytest.fixture
+def station(tmp_path):
+    # Własny katalog projektu, żeby eksport nie pisał do var/outbox w repo.
+    root = tmp_path / "stacja"
+    for name in ("config/profiles", "data/stacja_orlik"):
+        shutil.copytree(REPO / name, root / name)
+    store = EventStore(tmp_path / "stacja.db", "stacja-orlik")
+    yield ToolContext(store=store, node="stacja-orlik", root=root, operator="wlasciciel")
+    store.close()
+
+
+def _turn(llm, ctx, text="?", cancelled=None, decision=ALLOW, box=None):
+    rec = Recorder(decision)
+    result = run_turn(llm, tools_for(ctx.node), ctx, box or NullBlackBox(None, ctx.node), "s1", [], text, rec, cancelled)
     return result, rec
+
+
+def _plan_statuses(ctx):
+    return [e.value["status"] for e in ctx.store.all(subject="plan_paliwowy")]
+
+
+def _proposed_plan(ctx) -> str:
+    _turn(ScriptedLLM([_call("ingest_source"), _call("propose_fuel_plan"), Reply("Plan gotowy.")]), ctx)
+    return ctx.store.all(subject="plan_paliwowy")[-1].value["id"]
 
 
 def _call(name, **args):
@@ -72,12 +112,73 @@ def test_step_limit_forces_answer_without_tools(ctx):
     assert "limit kroków" in llm.requests[-1][-1]["content"]
 
 
-def test_permission_tool_is_refused(ctx):
-    llm = ScriptedLLM([_call("approve_plan", plan_id="plan-x"), Reply("Potrzebna zgoda.")])
-    _, rec = _turn(llm, ctx)
+def test_approve_plan_asks_operator_and_records_approval(ctx):
+    plan_id = _proposed_plan(ctx)
+    box = RecordingBox()
+    llm = ScriptedLLM([_call("approve_plan", plan_id=plan_id), Reply("Plan zatwierdzony.")])
+    _, rec = _turn(llm, ctx, box=box)
 
-    assert rec.finished[0][1] == PERMISSION_PENDING
-    assert ctx.store.all(subject="plan_paliwowy") == []
+    assert rec.finished[0][1] is None
+    assert rec.asked[0].text.startswith(f"Plan {plan_id} (proposed)")
+    assert _plan_statuses(ctx) == ["proposed", "approved"]
+    assert ctx.store.all(subject="plan_paliwowy")[-1].value["operator"] == "wojt"
+    title = rec.asked[0].title
+    assert box.entries == [("request", title), ("decision", title, ALLOW, "wojt")]
+
+
+def test_rejected_plan_is_recorded_and_turn_goes_on(ctx):
+    plan_id = _proposed_plan(ctx)
+    llm = ScriptedLLM([_call("approve_plan", plan_id=plan_id), Reply("Plan odrzucony. Mogę policzyć nowy.")])
+    result, rec = _turn(llm, ctx, decision=REJECT)
+
+    assert rec.finished[0][1] is None
+    assert _plan_statuses(ctx) == ["proposed", "rejected"]
+    assert "odrzucony" in json.loads(llm.requests[1][-1]["content"])["wynik"]
+    assert result.stop_reason == "end_turn"
+    assert result.text.startswith("Plan odrzucony.")
+
+
+def test_closed_dialog_changes_nothing(ctx):
+    plan_id = _proposed_plan(ctx)
+    _, rec = _turn(ScriptedLLM([_call("approve_plan", plan_id=plan_id), Reply("Bez decyzji.")]), ctx, decision=CANCELLED)
+
+    assert rec.finished[0][1] == NO_DECISION
+    assert _plan_statuses(ctx) == ["proposed"]
+
+
+def test_unknown_plan_is_an_error_without_dialog(ctx):
+    _, rec = _turn(ScriptedLLM([_call("approve_plan", plan_id="plan-x"), Reply("Nie ma planu.")]), ctx)
+
+    assert "plan-x" in rec.finished[0][1]
+    assert rec.asked == []
+
+
+def test_export_shows_fields_and_writes_after_consent(station):
+    llm = ScriptedLLM([_call("ingest_source"), _call("export_bundle"), Reply("Pakiet zapisany.")])
+    _, rec = _turn(llm, station)
+
+    assert [e for _, e in rec.finished] == [None, None]
+    text = rec.asked[0].text
+    assert "paliwo_on_litry" in text and "dystrybutor_dziala" in text
+    kept = text.split("Zostają na stacji")[1]
+    assert "cena_on" in kept and "obroty_dzien" in kept
+    assert "cena_on" not in rec.asked[0].details["fields"]
+    assert len(list((station.root / "var/outbox").glob("*.golab"))) == 1
+
+
+def test_export_refused_writes_nothing(station):
+    llm = ScriptedLLM([_call("ingest_source"), _call("export_bundle"), Reply("Nie wysłano.")])
+    _turn(llm, station, decision=REJECT)
+
+    assert "Brak zgody" in json.loads(llm.requests[2][-1]["content"])["wynik"]
+    assert not (station.root / "var/outbox").exists()
+
+
+def test_export_without_data_asks_for_ingest(station):
+    _, rec = _turn(ScriptedLLM([_call("export_bundle"), Reply("Brak danych.")]), station)
+
+    assert "ingest_source" in rec.finished[0][1]
+    assert rec.asked == []
 
 
 @pytest.mark.parametrize(

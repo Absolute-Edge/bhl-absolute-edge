@@ -11,7 +11,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from golab.acp.tools import Tool, ToolContext, ToolError
+from golab.acp.tools import Approval, Tool, ToolContext, ToolError
 from golab.llm.client import LLM
 from golab.schemas import ToolResult
 
@@ -36,16 +36,15 @@ Zasady:
   Gdy „zrodla” są puste, nie dopisuj żadnego cytatu.
 - Nazwy pól, agregatów i planów przepisuj bez zmian. ON to olej napędowy, PB to benzyna.
 - Plan z propose_fuel_plan jest tylko propozycją (status proposed). Nigdy nie pisz, że jest zatwierdzony,
-  dopóki operator go nie zatwierdzi; eksport pakietu też wymaga jego zgody.
+  dopóki approve_plan nie zwróci zatwierdzenia. approve_plan i export_bundle otwierają operatorowi okno zgody:
+  wołaj je tylko, gdy operator o to prosi. Po odmowie powiedz, co się stało i co można zrobić dalej.
 - Gdy brakuje danych, wywołaj narzędzie. Jeśli narzędzie zwróci brak danych, najpierw sam wywołaj
   ingest_source (wczytuje Excel tego węzła) i powtórz pierwsze narzędzie. Jeśli dalej brak danych,
   powiedz, czego brakuje (np. pakietu ze stacji), zamiast zgadywać.
 - Nie pokazuj rozumowania, tylko wynik."""
 
-PERMISSION_PENDING = (
-    "Nie wykonano: ta operacja wymaga zgody operatora w oknie zgody Air (session/request_permission), "
-    "które nie jest jeszcze podłączone. Poproś operatora o wykonanie jej ręcznie."
-)
+ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
+NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
 STEP_LIMIT = "Osiągnięto limit kroków. Odpowiedz teraz na podstawie dotychczasowych wyników narzędzi."
 
 
@@ -54,11 +53,19 @@ class Emitter(Protocol):
 
     def tool_finished(self, call_id: str, result: ToolResult | None, error: str | None) -> None: ...
 
+    def request_permission(self, call_id: str, approval: Approval) -> str:
+        """Blokuje do decyzji operatora: ALLOW, REJECT albo CANCELLED."""
+        ...
+
 
 class BlackBoxLike(Protocol):
     def prompt(self, session: str, text: str) -> int: ...
 
     def call_tool(self, session: str, name: str, fn: Any, args: dict[str, Any]) -> Any: ...
+
+    def permission_request(self, session: str, title: str, details: dict[str, Any] | None = None) -> int: ...
+
+    def permission_decision(self, session: str, title: str, decision: str, operator: str) -> int: ...
 
     def response(self, session: str, text: str, verified: bool, problems: list[str] | None = None) -> int: ...
 
@@ -84,14 +91,36 @@ def _tool_message(name: str, result: ToolResult | None, error: str | None) -> di
     return {"role": "tool", "tool_name": name, "content": json.dumps(payload, ensure_ascii=False)}
 
 
-def _execute(tool: Tool | None, name: str, args: dict[str, Any], ctx: ToolContext, box: BlackBoxLike, session: str) -> tuple[ToolResult | None, str | None]:
+class _NoDecision(Exception):
+    pass
+
+
+def _ask(approval: Approval, call_id: str, ctx: ToolContext, box: BlackBoxLike, session: str, emit: Emitter) -> ToolResult:
+    box.permission_request(session, approval.title, approval.details)
+    decision = emit.request_permission(call_id, approval)
+    box.permission_decision(session, approval.title, decision, ctx.operator)
+    if decision == ALLOW:
+        return approval.on_allow()
+    if decision == REJECT:
+        return approval.on_reject()
+    raise _NoDecision
+
+
+def _execute(
+    tool: Tool | None, name: str, args: dict[str, Any], call_id: str, ctx: ToolContext, box: BlackBoxLike, session: str, emit: Emitter
+) -> tuple[ToolResult | None, str | None]:
     if tool is None:
         return None, f"Nie ma narzędzia {name}."
-    if tool.needs_permission:
-        return None, PERMISSION_PENDING
+
+    def run(**_: Any) -> ToolResult:
+        out = tool.run(ctx, parsed)
+        return _ask(out, call_id, ctx, box, session, emit) if isinstance(out, Approval) else out
+
     try:
         parsed = tool.input.model_validate(args)
-        return box.call_tool(session, name, lambda **_: tool.run(ctx, parsed), args), None
+        return box.call_tool(session, name, run, args), None
+    except _NoDecision:
+        return None, NO_DECISION
     except ValidationError as exc:
         return None, f"Złe argumenty dla {name}: " + "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
     except (ToolError, ValueError, OSError) as exc:
@@ -141,7 +170,7 @@ def run_turn(
             tool = tools.get(call.name)
             call_id = f"{call.name}-{uuid.uuid4().hex[:8]}"
             emit.tool_started(call_id, tool, call.name, call.arguments)
-            result, error = _execute(tool, call.name, call.arguments, ctx, box, session)
+            result, error = _execute(tool, call.name, call.arguments, call_id, ctx, box, session, emit)
             emit.tool_finished(call_id, result, error)
             if result is not None:
                 results.append(result)
