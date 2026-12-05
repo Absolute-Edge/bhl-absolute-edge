@@ -44,7 +44,8 @@ Zasady:
   ingest_source (wczytuje Excel tego węzła) i powtórz pierwsze narzędzie. Jeśli dalej brak danych,
   powiedz, czego brakuje (np. pakietu ze stacji), zamiast zgadywać.
 - Pytanie „skąd ta liczba?” albo „skąd wiadomo?” to show_source (id z cytatu albo sama liczba).
-  Pytanie „co się działo?”, „kto zatwierdził?” albo „co wysłano?” to audit_log.
+  Pytanie „co się działo?”, „kto zatwierdził?”, „co wysłano?” albo „co wysłaliśmy?” to audit_log.
+  Pytanie, co wyjdzie albo czy jakieś pole (np. ceny) wyjdzie do gminy, to preview_export.
 - Nie pokazuj rozumowania, tylko wynik.
 
 Układ odpowiedzi: zacznij od „**Wniosek:**” i 1–2 zdań z odpowiedzią (a jeśli trzeba działać, co zrobić). Potem krótka lista
@@ -60,6 +61,7 @@ NO_TOOL = (
 )
 OLD_RESULT = "Wynik z poprzedniej tury. Przy nowym pytaniu wywołaj narzędzie ponownie."
 STEP_LIMIT = "Osiągnięto limit kroków. Odpowiedz teraz na podstawie dotychczasowych wyników narzędzi."
+_CITATION = re.compile(r"\s*\[ev:[^\]]*\]")
 _MODEL_SOURCES = re.compile(r"^[ \t#*_]*źródła\b.*", re.M | re.S | re.I)
 
 
@@ -161,13 +163,18 @@ def _without_sources(reply: str) -> str:
     return reply[: m.start()].rstrip() if m and m.start() > 0 else reply
 
 
-def _history_entry(text: str, called: list[tuple[str, dict[str, Any]]], reply: str) -> list[dict[str, Any]]:
-    # Sam tekst poprzednich odpowiedzi uczył model odpowiadać bez narzędzi, więc zostaje ślad wywołań, bez nieaktualnych wyników.
+def _history_entry(text: str, called: list[tuple[str, dict[str, Any]]], reply: str, verified: bool) -> list[dict[str, Any]]:
+    # Pełne poprzednie odpowiedzi uczyły model odpowiadać bez narzędzi (naśladował „Wniosek … [ev:…]”),
+    # więc zostaje ślad wywołań bez nieaktualnych wyników i tylko pierwsze zdanie odpowiedzi, bez cytatów.
+    # Odpowiedź odrzuconą przez walidator pomijamy: jej „brak danych” model powtarzał w kolejnych turach.
     entry: list[dict[str, Any]] = [{"role": "user", "content": text}]
-    if called:
-        entry.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in called]})
-        entry += [{"role": "tool", "tool_name": n, "content": OLD_RESULT} for n, _ in called]
-    return entry + [{"role": "assistant", "content": reply}]
+    if not called:
+        return entry + [{"role": "assistant", "content": reply}]
+    names = [n for n, _ in called]
+    entry.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in called]})
+    entry += [{"role": "tool", "tool_name": n, "content": OLD_RESULT} for n in names]
+    first = _CITATION.sub("", reply.split("\n", 1)[0]).strip() if verified else ""
+    return entry + [{"role": "assistant", "content": first or f"Odpowiedziałem na podstawie wyniku {', '.join(names)}."}]
 
 
 def _claims_data(reply: str, allowed: list[float]) -> bool:
@@ -191,7 +198,7 @@ def run_turn(
     results: list[ToolResult] = []
     box.prompt(session, text)
 
-    def call(name: str, args: dict[str, Any]) -> None:
+    def call(name: str, args: dict[str, Any], *, show_model: bool = True) -> None:
         tool = tools.get(name)
         call_id = f"{name}-{uuid.uuid4().hex[:8]}"
         emit.tool_started(call_id, tool, name, args)
@@ -199,13 +206,13 @@ def run_turn(
         emit.tool_finished(call_id, result, error)
         if result is not None:
             results.append(result)
-        messages.append(_tool_message(name, result, error))
+        if show_model:
+            messages.append(_tool_message(name, result, error))
 
     # Model potrafił odpowiedzieć „brak danych” zamiast sięgnąć po Excel własnego węzła, więc wczytuje go kod.
-    # Przed pytaniem operatora: inaczej model brał ten wynik za wykonanie prośby (np. „zaimportowano”).
+    # Wynik nie trafia do rozmowy: model brał go za wykonanie prośby i nie wołał już właściwego narzędzia.
     if "ingest_source" in tools and not _own_source_loaded(ctx):
-        messages.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "ingest_source", "arguments": {}}}]})
-        call("ingest_source", {})
+        call("ingest_source", {}, show_model=False)
     messages.append({"role": "user", "content": text})
     preloaded = len(results)
 
@@ -251,4 +258,4 @@ def run_turn(
     answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
     box.response(session, answer.text, answer.verified, answer.problems)
     reply_text = last[-1].strip()
-    return TurnResult(answer.text, "end_turn", results, answer.verified, reply_text, _history_entry(text, called, reply_text))
+    return TurnResult(answer.text, "end_turn", results, answer.verified, reply_text, _history_entry(text, called, reply_text, answer.verified))
