@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from golab.events.ledger import fuel_ledger, record_delivery
@@ -105,6 +107,18 @@ def test_two_identical_deliveries_are_two_events(tmp_path):
     agregaty = {a["agregat"]: a for a in fuel_ledger(store).data["agregaty"]}
     assert agregaty["AGR-P3"]["wydane_l"] == 90
     assert fuel_ledger(store).data["ostrzezenia"] == []
+
+
+def test_identical_deliveries_in_same_clock_tick_stay_separate(tmp_path, monkeypatch):
+    import golab.events.ledger as ledger
+
+    frozen = datetime(2026, 12, 5, 12, tzinfo=UTC)
+    monkeypatch.setattr(ledger, "datetime", type("FrozenDT", (), {"now": staticmethod(lambda tz=None: frozen)}))
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    approved_plan(store)
+    record_delivery(store, PLAN_ID, "AGR-P3", 45.0, "wojt")
+    record_delivery(store, PLAN_ID, "AGR-P3", 45.0, "wojt")
+    assert len(store.all(type=EventType.delivery)) == 2
 
 
 def test_over_plan_delivery_is_recorded_with_warning(tmp_path):
