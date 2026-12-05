@@ -13,6 +13,10 @@ def build_parser() -> argparse.ArgumentParser:
     acp = sub.add_parser("acp", help="Serwer ACP po stdio dla JetBrains Air")
     acp.add_argument("--node", required=True, help='Węzeł, np. "gmina" albo "stacja-orlik"')
     acp.add_argument("--db", required=True, help="Ścieżka do bazy SQLite węzła, np. var/gmina.db")
+
+    from golab.sync.cli import add_commands
+
+    add_commands(sub)
     return parser
 
 
@@ -24,7 +28,10 @@ def main(argv: list[str] | None = None) -> int:
         from golab.acp.server import serve
 
         serve(args.node, Path(args.db))
-    return 0
+        return 0
+    from golab.sync.cli import run
+
+    return run(args)
 
 
 if __name__ == "__main__":

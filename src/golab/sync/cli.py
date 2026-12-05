@@ -1,0 +1,133 @@
+"""Komendy bez LLM: klucze, pakiety .golab i ewidencja działają z terminala, nawet gdy model nie wstaje."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from golab.events.ledger import fuel_ledger
+from golab.events.store import EventStore
+from golab.profiles import load_profile
+from golab.sync.bundle import BundleError, import_bundle, preview_export, write_bundle
+from golab.sync.crypto import NodeKeys, generate_keys, load_keys, load_public, load_trusted, trust
+
+__all__ = ["COMMANDS", "add_commands", "run"]
+
+COMMANDS = ("keys", "trust", "export", "import", "ledger")
+KEYS_DIR = "var/keys"
+
+
+def add_commands(sub: argparse._SubParsersAction) -> None:
+    keys = sub.add_parser("keys", help="Wygeneruj klucze węzła (podpis i szyfrowanie pakietów)")
+    keys.add_argument("--node", required=True)
+    keys.add_argument("--keys-dir", default=KEYS_DIR)
+
+    tr = sub.add_parser("trust", help="Dopisz klucz publiczny innego węzła do rejestru zaufanych")
+    tr.add_argument("--node", required=True, help="Węzeł, którego klucz dodajemy")
+    tr.add_argument("--pub", required=True, help="Plik .pub tego węzła")
+    tr.add_argument("--keys-dir", default=KEYS_DIR)
+
+    ex = sub.add_parser("export", help="Pokaż pakiet, zapytaj o zgodę i zapisz go do var/outbox")
+    ex.add_argument("--db", required=True)
+    ex.add_argument("--profile", required=True, help="Profil węzła, np. config/profiles/stacja_paliw.yaml")
+    ex.add_argument("--to", required=True, help="Węzeł odbiorcy, np. gmina")
+    ex.add_argument("--out", default="var/outbox")
+    ex.add_argument("--keys-dir", default=KEYS_DIR)
+    ex.add_argument("--yes", action="store_true", help="Bez pytania o zgodę (tylko skrypty i testy)")
+
+    im = sub.add_parser("import", help="Wczytaj pakiety .golab do dziennika węzła")
+    im.add_argument("--db", required=True)
+    im.add_argument("--node", required=True)
+    im.add_argument("files", nargs="+")
+    im.add_argument("--keys-dir", default=KEYS_DIR)
+
+    le = sub.add_parser("ledger", help="Ewidencja wydań paliwa")
+    le.add_argument("--db", required=True)
+    le.add_argument("--node", required=True)
+
+
+def _node_keys(node: str, keys_dir: str) -> NodeKeys | None:
+    # Węzeł bez kluczy działa na niepodpisanych pakietach, tak jak import_bundle bez keys.
+    return load_keys(node, keys_dir) if (Path(keys_dir) / f"{node}.key").exists() else None
+
+
+def _export(args: argparse.Namespace) -> int:
+    profile = load_profile(args.profile)
+    store = EventStore(args.db, profile.node)
+    try:
+        bundle = preview_export(store, profile, args.to)
+    finally:
+        store.close()
+    if not bundle.events:
+        print("Nie ma zdarzeń do wysłania.")
+        return 0
+
+    keys = _node_keys(profile.node, args.keys_dir)
+    recipient = None
+    if keys is not None:
+        recipient = load_trusted(Path(args.keys_dir) / "trusted.json").get(args.to)
+        if recipient is None:
+            raise BundleError(f"Brak klucza węzła {args.to} w rejestrze zaufanych: golab trust --node {args.to} --pub ...")
+
+    print(f"Pakiet {profile.node} → {args.to}: {len(bundle.events)} zdarzeń")
+    for e in bundle.events:
+        fields = ", ".join(f"{k}={v}" for k, v in e.value.items() if k != "_pochodzi_z")
+        print(f"  {e.subject}: {fields}  [źródło: {e.source.file} {e.source.locator}]")
+    print("Podpisany i zaszyfrowany." if keys else "Bez podpisu i szyfrowania (węzeł nie ma kluczy).")
+    if not args.yes:
+        try:
+            answer = input("Wysłać? [t/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("t", "tak", "y", "yes"):
+            print("Anulowano, nic nie zapisano.")
+            return 1
+    path = write_bundle(bundle, args.out, keys=keys, recipient=recipient)
+    print(f"Zapisano {path} ({path.stat().st_size} B)")
+    return 0
+
+
+def _import(args: argparse.Namespace) -> int:
+    keys = _node_keys(args.node, args.keys_dir)
+    trusted = load_trusted(Path(args.keys_dir) / "trusted.json")
+    store = EventStore(args.db, args.node)
+    failed = 0
+    try:
+        # Każdy plik osobno: jeden zły plik z pendrive'a nie blokuje pozostałych.
+        for f in args.files:
+            try:
+                r = import_bundle(store, f, keys=keys, trusted=trusted)
+            except (BundleError, OSError) as exc:
+                failed += 1
+                print(f"{f}: odrzucony: {exc}", file=sys.stderr)
+            else:
+                print(f"{f}: dodane {r.added}, duplikaty {r.duplicates}")
+    finally:
+        store.close()
+    return 1 if failed else 0
+
+
+def run(args: argparse.Namespace) -> int:
+    try:
+        if args.command == "keys":
+            keys = generate_keys(args.node, args.keys_dir)
+            print(f"Klucze węzła {keys.node}: {args.keys_dir}/{keys.node}.key (tajny), {args.keys_dir}/{keys.node}.pub")
+            return 0
+        if args.command == "trust":
+            trust(args.node, load_public(args.pub), Path(args.keys_dir) / "trusted.json")
+            print(f"Węzeł {args.node} dodany do zaufanych")
+            return 0
+        if args.command == "export":
+            return _export(args)
+        if args.command == "import":
+            return _import(args)
+        store = EventStore(args.db, args.node)
+        try:
+            print(fuel_ledger(store).summary)
+        finally:
+            store.close()
+        return 0
+    except (BundleError, OSError, ValueError) as exc:
+        print(f"golab {args.command}: {exc}", file=sys.stderr)
+        return 1
