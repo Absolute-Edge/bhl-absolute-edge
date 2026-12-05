@@ -30,7 +30,7 @@ Ważne: skrypty trzymają dane w `var/laptop_a` i `var/laptop_b` (osobna baza i 
 
 Wymiana kluczy wymaga dwóch rund. Apteka szyfruje pakiet kluczem publicznym gminy, więc najpierw musi mieć `gmina.pub`. Najkrótsza kolejność to **B → A → B**:
 
-1. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt tworzy klucze gminy (tylko gdy ich brak), kopiuje `gmina.pub` na pendrive generuje rejestr gminy z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko gmina` do `var/laptop_b/gmina/`) i wczytuje `{placowki,agregaty,zaleznosci,drogi}.xlsx`. Pakietów jeszcze nie ma.
+1. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt tworzy klucze gminy (tylko gdy ich brak), kopiuje `gmina.pub` na pendrive, generuje rejestr gminy z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko gmina` do `var/laptop_b/gmina/`) i wczytuje `{placowki,agregaty,zaleznosci,drogi}.xlsx`. Pakietów jeszcze nie ma.
 2. **Laptop A:** `scripts/laptop_a.sh <pendrive>`. Skrypt tworzy klucze apteki, kopiuje `apteka-lipowa.pub` na pendrive, ufa `gmina.pub` (`golab trust`), generuje kartę apteki z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko apteka-lipowa` do `var/laptop_a/karta/`), wczytuje ją i eksportuje pakiet dla gminy. Właściciel apteki widzi, co wyjdzie, i odpowiada na pytanie „Wysłać? [t/N]”. Opcja `--yes` pomija pytanie. Używaj jej tylko w automatycznych przebiegach na sucho. W prawdziwym teście zgoda zostaje.
 3. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt ufa `apteka-lipowa.pub`, importuje `*__gmina__*.golab` z pendrive'a i pokazuje `golab status`.
 
@@ -79,7 +79,7 @@ Blok grupuje komendy według laptopa. Uruchamiaj je w kolejności z sekcji 2: na
 - Serwer: `uv run golab serve --db var/laptop_b/golab.db --node gmina --port 8765 --keys-dir var/laptop_b/keys`. Słucha tylko na 127.0.0.1.
 - Dashboard: otwórz `ui/index.html` w przeglądarce (działa z dysku, bez internetu) albo podaj go przez `python -m http.server 8080 --bind 127.0.0.1 --directory ui` i wejdź na http://localhost:8080. Strona co 5 s czyta `GET /api/snapshot`. Inny adres API: `?api=http://127.0.0.1:PORT`. Kontrakt jest w docstringu `src/golab/sync/api.py`.
 - Na dashboardzie: przycisk „Wczytaj pakiet z pendrive'a” (albo przeciągnij plik `.golab` na mapę) robi to samo co curl niżej. Po imporcie apteka zmienia się z „brak danych” na stan z pakietu, a świeże dane rosną do 9 z 9.
-- Pola, których snapshot jeszcze nie ma (ostatni pakiet, kopia zapasowa, dyżur), dashboard pokazuje jako `?`.
+- Ostatni pakiet, kopię zapasową i dyżur dashboard bierze z `meta` w snapshocie (#158). `?` oznacza, że importu albo kopii jeszcze nie było.
 - Import przez API zamiast `golab import`:
 
 ```bash
@@ -96,7 +96,7 @@ curl -s -H 'Content-Type: application/octet-stream' --data-binary @<pendrive>/ap
 - Oczekiwany wynik: każda liczba ma cytat `[ev:...]` i plik `apteka-lipowa.xlsx`.
 - Czas odpowiedzi większego modelu: **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
 
-Uwaga dla Air: `golab acp` bierze klucze z `var/keys` i zapisuje pakiety do `var/outbox` (bez `--keys-dir`). Żeby użyć Air z kluczami ze skryptu, skopiuj `var/laptop_X/keys/*` do `var/keys`. Air na węźle apteki dostaje dziś narzędzia stacji paliw (osobne zgłoszenie). **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+Uwaga dla Air: `golab acp --keys-dir var/laptop_X/keys --source <karta>` używa kluczy i karty ze skryptu bez kopiowania (#161). Wzór apteki to wpis „GołąbAI – Apteka Lipowa” w `config/acp.json`. Pakiety z Air trafiają do `var/outbox`, więc na pendrive przenieś je ręcznie. Apteka ma własne narzędzia (`facility_status`: prąd, lodówka, chłód, potrzeby) zamiast narzędzi stacji. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
 
 ## 5. Co sprawdzić (oczekiwane wyniki)
 
@@ -142,7 +142,7 @@ W przebiegu odrzucenie jednego pakietu nie przerywa `laptop_b.sh`. Status i tak 
 
 - Pobranie modeli i pomiar większego modelu na laptopie B. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
 - Pytania do AI przez `/api/zapytaj` i przez Air. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
-- Air na węźle apteki. Dziś dostaje narzędzia stacji paliw. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+- Air na węźle apteki: narzędzia są (#161), rozmowa z modelem jeszcze niesprawdzona. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
 - Skrypty `.ps1` na Windowsie: nieprzetestowane.
 - Test na dwóch fizycznych laptopach z prawdziwym pendrive'em.
 
