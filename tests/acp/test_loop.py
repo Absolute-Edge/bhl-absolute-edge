@@ -156,8 +156,21 @@ def test_model_sources_are_replaced_by_system_section(ctx, own):
 def test_node_decides_tool_set():
     assert set(tools_for("gmina")) == {
         "ingest_source", "import_bundle", "find_blocked_resources", "forecast_generators",
-        "propose_fuel_plan", "approve_plan", "record_delivery", "fuel_ledger", "audit_log", "show_source", "read_photo",
+        "advise", "propose_fuel_plan", "approve_plan", "record_delivery", "fuel_ledger", "audit_log", "show_source", "read_photo",
     }
+
+
+def test_advise_hint_only_in_gmina_prompt(ctx):
+    from golab.acp.loop import ADVISE_HINT, FACILITY_HINT, _system_prompt
+
+    prompt = _system_prompt(ctx, tools_for("gmina"))
+    assert ADVISE_HINT in prompt and FACILITY_HINT not in prompt
+    assert ADVISE_HINT not in _system_prompt(ctx, tools_for("stacja-orlik"))
+
+
+def test_advise_tool_answers_from_code_with_sources(ctx):
+    result = tools_for("gmina")["advise"].run(ctx, NoInput())
+    assert result.summary and result.event_ids
     assert set(tools_for("stacja-orlik")) == {"ingest_source", "preview_export", "export_bundle", "audit_log", "show_source"}
 
 

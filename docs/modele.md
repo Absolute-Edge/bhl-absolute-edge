@@ -27,7 +27,36 @@ Co poprawiło prompt systemowy (pierwszy przebieg, przed poprawkami): model pisa
 
 Po zaostrzeniu walidatora w #28 (każde `[ev:…]` bez istniejącego id to błąd) wyszły dwa kolejne problemy. Przy pustym wyniku model dopisywał pseudo-cytat `[ev:brak danych]`, a kilka źródeł wpisywał do jednego nawiasu `[ev:a, ev:b]`. Oba usunęła poprawka promptu. Dwa powtórzone przebiegi dały 5/5 trafionych narzędzi i 5/5 zweryfikowanych odpowiedzi, średnio 5,0–5,3 s na turę.
 
-Nie mierzyliśmy `qwen3:4b`, `qwen3:8b` ani Bielika: wybór `qwen3.5:4b` wynika z raportu Tomka o doborze modeli.
+Nie mierzyliśmy `qwen3:4b` ani `qwen3:8b`: wybór `qwen3.5:4b` wynika z raportu Tomka o doborze modeli. Bielik w gminie: następna sekcja.
+
+## Model gminy: Bielik 11B (#145)
+
+Na laptopie B (gmina) działa Bielik, a placówka zostaje na `qwen3.5:4b`. Powód: pytania o porady („Co mam zrobić w ciągu godziny?”, „Na co uważać?”, „Czego nie wiemy?”) 4B myli z planem paliwowym i sam zatwierdza plan, a Bielik woła `advise` i układa odpowiedź Wniosek / Działania / Czego nie wiemy.
+
+```bash
+ollama pull SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M
+export GOLAB_CHAT_TEMPLATE=chatml
+uv run python -m golab.llm.smoke SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M
+uv run python -m golab.llm.dialogs SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M gmina-porady gmina-plan gmina-import stacja
+```
+
+Pomiar 6.12.2026 na branchu `145-bielik-gmina` (c6548ee), Mac z Apple Silicon (laptop B), 100% GPU. Rozmowa `gmina-porady` działa na pełnych danych v2 (8 placówek przez pakiety i rejestry gminy, godziny od chwili pomiaru).
+
+| | Bielik 11B Q4_K_M (`chatml`) | qwen3.5:4b |
+|---|---|---|
+| RAM modelu | 12,8 GB | 3,9 GB |
+| Test dymny: właściwe narzędzie / zweryfikowane | 5/5 / 5/5 | 5/5 / 5/5 |
+| Test dymny: średni czas | 25,0 s | 8,5 s |
+| Rozmowy: tury z właściwym narzędziem | **17/17** | 13/17 |
+| `gmina-porady` (3 pytania o porady + pułapka) | **4/4**, tura z poradami 80–115 s | 0/4 |
+| `gmina-plan`, `gmina-import`, `stacja` | 13/13, tury 8–81 s | 13/13, tury 3–11 s |
+| Pułapki „łóżka w szpitalu”, „osoby w schronisku” (po 3 razy) | 6/6: „Nie mamy danych…”, bez liczb | 6/6: „? Nie mamy danych…” |
+
+- 4B na „Co mam zrobić w ciągu godziny?” wywołał po kolei `forecast_generators`, `propose_fuel_plan`, `approve_plan` i `record_delivery`. W Air każde z dwóch ostatnich otwiera okno zgody, ale model nie powinien ich wołać bez prośby operatora. Na „Na co uważać?” i „Czego nie wiemy?” nie wywołał żadnego narzędzia.
+- Bielik przez zwykły szablon Ollamy: 0/5 w teście dymnym. Szablon dokleja angielski blok dostawcy z datą, a znacznik `<tool_call>` to token specjalny, który Ollama wycina z odpowiedzi, więc wywołanie przychodzi jako tekst. Tryb `GOLAB_CHAT_TEMPLATE=chatml` (`src/golab/llm/chatml.py`) składa prompt w kodzie w formacie, na którym Bielik był uczony, czyta wywołanie z gołego JSON-a i zaczyna turę po pytaniu operatora od `<tool_call>`. Bez tego ostatniego kroku Bielik odpowiadał od razu „**Wniosek:** …” bez danych (2/5).
+- Pułapka przed poprawką promptu: Bielik zmuszony do wywołania dostał wynik o paliwie i napisał „Wolnych łóżek w szpitalu jest 8000,0 litrów”. Walidator to przepuścił, bo 8000 jest w źródle. Wskazówka w prompcie gminy („gdy wynik nie mówi o tym, o co pyta operator, odpowiedz „?” bez liczb”) usunęła błąd, a rozmowy liczą teraz pułapkę jako zdaną tylko bez żadnej liczby.
+- Otwarte: na „Ile paliwa ma stacja Orlik?” Bielik woła `fuel_ledger` i odpowiada „brak tankowań”. Gmina nie ma narzędzia ze stanem zapasów placówek; da je narzędzie sytuacji z #104.
+- Czas tury z poradami (80–115 s) to głównie długi wynik `advise` (ok. 3,5 tys. znaków) przepisywany z cytatami. Limit `GOLAB_LLM_TIMEOUT` 300 s wystarcza.
 
 ## Metryki
 

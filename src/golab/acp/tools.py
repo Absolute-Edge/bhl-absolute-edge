@@ -27,6 +27,7 @@ from golab.llm.vision import read_image
 from golab.logistics.plan import (
     _hm, approve_operational_plan, describe_operational_plan, load_operational_plan, propose_operational_plan, reject_operational_plan,
 )
+from golab.planning.advice import advise
 from golab.planning.fuel import blocked_resources_report, cite, fmt, forecast_generators
 from golab.planning.impact import impact_analysis
 from golab.planning.plan import (
@@ -598,16 +599,7 @@ V2_TOOLS = [
 ]
 
 
-class _GminaTools(list):
-    """Lista narzędzi gminy; V2_TOOLS dochodzą przy każdym tools_for, gdy GOLAB_V2_TOOLS=1 (flaga bez zmiany tools_for)."""
-
-    def __iter__(self):
-        yield from super().__iter__()
-        if os.environ.get(V2_TOOLS_ENV) == "1":
-            yield from V2_TOOLS
-
-
-GMINA_TOOLS = _GminaTools([
+GMINA_TOOLS = [
     _INGEST,
     Tool("read_photo", "Czyta zdjęcie zeszytu agregatu lokalnym modelem wizyjnym i pokazuje odczyt do potwierdzenia. "
          "Wymaga zgody operatora gminy.", PhotoInput, _read_photo, "edit"),
@@ -616,6 +608,8 @@ GMINA_TOOLS = _GminaTools([
          lambda ctx, _: blocked_resources_report(ctx.store), "search"),
     Tool("forecast_generators", "Agregaty krytyczne według czasu do wyczerpania paliwa (najpilniejsze pierwsze).", NoInput,
          lambda ctx, _: forecast_generators(ctx.store), "search"),
+    Tool("advise", "Porady na teraz z kodu: co zrobić najpierw, dlaczego, co jeśli nic, na co uważać i czego nie wiemy.", NoInput,
+         lambda ctx, _: advise(ctx.store), "think"),
     Tool("propose_fuel_plan", "Liczy plan: agregat mobilny na stację i kolejkę tankowania agregatów krytycznych.", PlanInput,
          lambda ctx, a: fuel_plan_report(ctx.store, a.hours), "think"),
     Tool("approve_plan", "Zatwierdza plan paliwowy. Wymaga zgody operatora gminy.", PlanIdInput, _approve, "edit"),
@@ -625,12 +619,13 @@ GMINA_TOOLS = _GminaTools([
          lambda ctx, _: fuel_ledger(ctx.store), "read"),
     _AUDIT,
     _SHOW_SOURCE,
-])
+]
 
 
 def tools_for(node: str) -> dict[str, Tool]:
     if node == GMINA:
-        tools = GMINA_TOOLS
+        # V2_TOOLS na końcu: ich approve_plan zastępuje w słowniku ten z MVP na tym samym miejscu.
+        tools = GMINA_TOOLS + V2_TOOLS if os.environ.get(V2_TOOLS_ENV) == "1" else GMINA_TOOLS
     else:
         profile = profile_for(node)
         tools = FACILITY_TOOLS if profile is not None and profile.typ != STATION_TYPE else STATION_TOOLS

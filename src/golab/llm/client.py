@@ -6,6 +6,8 @@ import json
 import logging
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -79,10 +81,7 @@ class OllamaLLM:
     def chat(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
     ) -> Reply:
-        import httpx
-        import ollama
-
-        try:
+        with self._errors():
             resp = self._client.chat(
                 model=self.model,
                 messages=messages,
@@ -92,6 +91,17 @@ class OllamaLLM:
                 options=self.options,
                 keep_alive=self.keep_alive,
             )
+        msg = resp.message
+        calls = [ToolCall(name=c.function.name, arguments=dict(c.function.arguments or {})) for c in msg.tool_calls or []]
+        return Reply(content=_THINK.sub("", msg.content or "").strip(), tool_calls=calls)
+
+    @contextmanager
+    def _errors(self) -> Iterator[None]:
+        import httpx
+        import ollama
+
+        try:
+            yield
         except (httpx.ConnectError, ConnectionError) as exc:
             raise LLMUnavailable(f"Ollama nie odpowiada pod {self.host}. Uruchom `ollama serve`.") from exc
         except httpx.TimeoutException as exc:
@@ -105,9 +115,6 @@ class OllamaLLM:
             if _BAD_OUTPUT.search(exc.error or ""):
                 raise LLMBadOutput(f"Model {self.model} zwrócił wywołanie narzędzia, którego nie da się odczytać: {exc.error}") from exc
             raise LLMUnavailable(f"Ollama zwróciła błąd: {exc.error}") from exc
-        msg = resp.message
-        calls = [ToolCall(name=c.function.name, arguments=dict(c.function.arguments or {})) for c in msg.tool_calls or []]
-        return Reply(content=_THINK.sub("", msg.content or "").strip(), tool_calls=calls)
 
 
 class ScriptedLLM:
@@ -138,7 +145,16 @@ class ScriptedLLM:
         return self._replies.pop(0) if len(self._replies) > 1 else self._replies[0]
 
 
+def ollama_llm(model: str | None = None) -> OllamaLLM:
+    """Model z Ollamy; GOLAB_CHAT_TEMPLATE=chatml składa prompt w kodzie zamiast szablonu modelu (Bielik, #145)."""
+    if os.environ.get("GOLAB_CHAT_TEMPLATE", "").lower() == "chatml":
+        from golab.llm.chatml import ChatMLLLM
+
+        return ChatMLLLM(model=model)
+    return OllamaLLM(model=model)
+
+
 def llm_from_env() -> LLM:
     # Ścieżka do skryptu odpowiedzi pozwala testować serwer ACP po stdio bez Ollamy.
     script = os.environ.get("GOLAB_LLM_SCRIPT")
-    return ScriptedLLM.from_file(script) if script else OllamaLLM()
+    return ScriptedLLM.from_file(script) if script else ollama_llm()

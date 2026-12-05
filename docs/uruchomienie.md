@@ -47,6 +47,22 @@ ollama list
 - Linux/macOS: `export GOLAB_MODEL=qwen3:4b-instruct-2507` w `~/.bashrc` / `~/.zshrc`, potem uruchom Air z tego terminala albo wyloguj się i zaloguj.
 - Windows: `setx GOLAB_MODEL qwen3:4b-instruct-2507`, potem zrestartuj Air.
 
+Zmienne można też podać jednemu wpisowi w `~/.jetbrains/acp.json` (pole `"env"`, wzór w `config/acp.json`). Tak działa gmina z Bielikiem na laptopie B (#145):
+
+| Zmienna | Co robi | Gmina z Bielikiem |
+|---|---|---|
+| `GOLAB_MODEL` | model z `ollama list` | `SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M` |
+| `GOLAB_CHAT_TEMPLATE` | `chatml`: prompt składa kod zamiast szablonu modelu w Ollamie | `chatml` (bez tego Bielik nie wywołuje narzędzi) |
+| `GOLAB_NUM_CTX` | długość kontekstu; domyślnie ustawienie Ollamy | nie trzeba (Bielik ma 32768) |
+| `GOLAB_LLM_TIMEOUT` | limit jednej odpowiedzi modelu w sekundach, domyślnie 300 | zostaw 300 (najdłuższa tura z poradami ok. 115 s) |
+| `GOLAB_KEEP_ALIVE` | jak długo model zostaje w pamięci po pytaniu, domyślnie `30m` | domyślne |
+
+```bash
+ollama pull SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M   # 6,7 GB, w RAM ok. 13 GB
+```
+
+Szablon Bielika w Ollamie dokleja do każdej rozmowy angielski blok dostawcy (kim jest model, data z zegara), a jego wywołań narzędzi Ollama nie rozpoznaje. W trybie `chatml` prompt ma tylko narzędzia i nasze zasady, a wywołania czyta kod (`src/golab/llm/chatml.py`). Pomiar w `docs/modele.md`.
+
 Jeśli serwer Ollamy nie działa (np. Linux bez usługi), uruchom go w osobnym terminalu: `ollama serve`.
 
 ## 3. Praca bez internetu
