@@ -1,0 +1,236 @@
+"""Obraz sytuacji gminy (v2, #96): kolejka priorytetów i jeden JSON dla panelu i `golab status` (§4.3, §10.2).
+
+Rachunki robi kod. Termin placówki to najwcześniejsze wyczerpanie jej zasobu krytycznego (`stock_deadlines`, #94).
+Z grafem zależności (#95) zastąpi go `impact_analysis`. Działanie odblokowujące (stacja bez prądu) dziedziczy
+najwcześniejszy termin swoich skutków i stoi w kolejce przed nimi. Brak danych to „?”, nigdy „w porządku”.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from golab.events.blind_spots import find_blind_spots
+from golab.planning.fuel import STALE_AFTER_H, _latest, _trusted, find_blocked_resources, in_future, measured_at
+from golab.planning.stock import stock_deadlines, stock_rows
+from golab.schemas import BlockedResource, Event, EventType, ToolResult
+
+# Założenie (edytowalne): podłączenie i dojazd, dopóki trasy (#103) nie dają prawdziwego dojazdu.
+CZAS_WYKONANIA_H = 1.0
+PILNE_H, UWAGA_H = 3.0, 8.0
+POZIOM_ORDER = {"PILNE": 0, "UWAGA": 1, "BRAK_DANYCH": 2, "NORMALNE": 3}
+KLASA_ORDER = {"A": 0, "B": 1, "C": 2}
+SYMBOL = {"PILNE": "▲", "UWAGA": "◆", "BRAK_DANYCH": "?", "NORMALNE": "●"}
+UNKNOWN_KINDS = ("nigdy", "stare")  # brak pola przy znanym terminie nie spycha placówki do „?”
+NOT_OWN = "rejestr gminy prowadzi gmina"
+
+
+def _ev(eid: str) -> str:
+    return "ev:" + eid[:8]
+
+
+def _iso(t: datetime | None) -> str | None:
+    return t.isoformat() if t else None
+
+
+def _minutes(now: datetime, t: datetime) -> int:
+    return int((now - t).total_seconds() // 60)
+
+
+def _own_rows(store, subject: str, key, warnings: list[str]) -> dict:
+    """Najnowszy wiersz rejestru gminy (§3.2) na klucz. Obce węzły i czas z przyszłości odpadają."""
+    events = _trusted(store.all(type=EventType.status, subject=subject), warnings, lambda e: e.node == store.node, NOT_OWN)
+    return _latest(events, key=key)
+
+
+def _level(termin: datetime | None, now: datetime) -> tuple[str, float | None]:
+    if termin is None:
+        return "NORMALNE", None
+    zapas_h = (termin - now).total_seconds() / 3600 - CZAS_WYKONANIA_H
+    if zapas_h < PILNE_H:
+        return "PILNE", zapas_h
+    return ("UWAGA" if zapas_h < UWAGA_H else "NORMALNE"), zapas_h
+
+
+def _freshness(store, registry: dict[str, Event], now: datetime) -> tuple[list[dict], dict[str, Event]]:
+    """Wiek najnowszego pomiaru każdej placówki z rejestru: ok / stare (po oczekiwanym meldunku) / nigdy."""
+    rows, newest = [], {}
+    for fid in sorted(registry):
+        reports = [ev for ev in store.all(node=fid) if not in_future(ev.ts, now)]
+        if not reports:
+            rows.append({"node": fid, "wiek_min": None, "stan": "nigdy"})
+            continue
+        newest[fid] = max(reports, key=lambda ev: (measured_at(ev)[0], ev.seq))
+        wiek = _minutes(now, measured_at(newest[fid])[0])
+        o = registry[fid].value.get("oczekiwany_meldunek_h")
+        limit_h = o if isinstance(o, (int, float)) and not isinstance(o, bool) else STALE_AFTER_H
+        rows.append({"node": fid, "wiek_min": wiek, "stan": "stare" if wiek > limit_h * 60 else "ok"})
+    return rows, newest
+
+
+def _facility(fid: str, reg: Event | None, deadline: dict | None, blocked: bool, fresh: dict | None, now) -> dict:
+    v = reg.value if reg else {}
+    if blocked:
+        stan = "zablokowana"
+    elif (fresh or {}).get("stan") == "nigdy" or (fresh is None and deadline is None):
+        stan = "?"
+    elif deadline and deadline["termin_min"] <= now:
+        stan = "nie_dziala"
+    else:
+        stan = "dziala"
+    zrodla = ([_ev(reg.id)] if reg else []) + [_ev(e) for e in (deadline or {}).get("zrodla", [])]
+    return {
+        "id": fid, "nazwa": v.get("nazwa") or fid, "typ": v.get("typ"), "x": v.get("x"), "y": v.get("y"),
+        "klasa": v.get("klasa"), "ludzie": v.get("ludzie"), "ludzie_lezacy": v.get("ludzie_lezacy"), "stan": stan,
+        "najwczesniej_min": _iso(deadline and deadline["termin_min"]),
+        "najwczesniej_max": _iso(deadline and deadline["termin_max"]),
+        "przyczyna": [deadline["zasob"]] if deadline else [],
+        "wiek_min": fresh["wiek_min"] if fresh else None, "zrodla": zrodla,
+    }
+
+
+def _item(node, poziom, czynnosc, termin, skutek, place, zrodla, wiek_min, akcja, odblokowuje=None, cause=False):
+    return {
+        "node": node, "poziom": poziom, "czynnosc": czynnosc,
+        "termin_min": termin[0], "termin_max": termin[1], "skutek": skutek,
+        "klasa": place.get("klasa"), "ludzie": place.get("ludzie") or 0, "odblokowuje": odblokowuje or [],
+        "zrodla": zrodla, "wiek_min": wiek_min, "akcja": akcja, "przyczyna": cause,
+    }
+
+
+def _clock(iso: str | None) -> str:
+    return f"{datetime.fromisoformat(iso).astimezone():%H:%M}" if iso else "?"
+
+
+def _effect_item(place: dict, deadline: dict, now: datetime) -> dict:
+    poziom, _ = _level(deadline["termin_min"], now)
+    termin = (_iso(deadline["termin_min"]), _iso(deadline["termin_max"]))
+    skutek = (
+        f"{place['nazwa']}: {deadline['zasob']} skończy się między {_clock(termin[0])} a {_clock(termin[1])}, "
+        f"dotyczy {place.get('ludzie') or 0} osób"
+    )
+    return _item(place["id"], poziom, f"Zabezpiecz {deadline['zasob']} dla {place['nazwa']}", termin, skutek,
+                 place, place["zrodla"], place["wiek_min"] or 0, "dopasuj_zasob")
+
+
+def _unknown_item(place: dict, spots: list[dict]) -> dict:
+    spot = max(spots, key=lambda s: s["wiek_h"] or 0)
+    akcja = "zapytaj_radio" if spot["akcja_typ"] == "radio" else "wyslij_patrol"
+    skutek = "; ".join(s["opis"] for s in spots) + f" → {spot['akcja']}"
+    termin = (place["najwczesniej_min"], place["najwczesniej_max"])
+    wiek = int(spot["wiek_h"] * 60) if spot["wiek_h"] is not None else 0
+    zrodla = list(dict.fromkeys(z for s in spots for z in s["zrodla"]))
+    return _item(place["id"], "BRAK_DANYCH", f"Zdobądź aktualne dane z {place['nazwa']}", termin, skutek,
+                 place, zrodla, wiek, akcja)
+
+
+def _cause_item(b: BlockedResource, place: dict, targets: list[str], effects: list[dict], fresh, now) -> dict:
+    """Stacja z paliwem bez prądu: odblokowuje odbiorców z zależności i dziedziczy ich najwcześniejszy termin."""
+    known = [e for e in effects if e["poziom"] != "BRAK_DANYCH" and e["termin_min"]]
+    first = min(known, key=lambda e: datetime.fromisoformat(e["termin_min"]), default=None)
+    termin = (first["termin_min"], first["termin_max"]) if first else (None, None)
+    poziom, _ = _level(datetime.fromisoformat(termin[0]) if termin[0] else None, now)
+    if b.przylacze_agregatu:
+        czynnosc, akcja = f"Uruchom dystrybutor na stacji {place['nazwa']} (agregat → stacja)", "otworz_plan"
+    else:
+        czynnosc, akcja = f"Sprowadź elektryka lub agregat z rozdzielnią na stację {place['nazwa']}", "zglos_potrzebe"
+    skutek = f"{b.reason}; bez tego nie zatankujesz: {', '.join(targets) or 'brak znanych odbiorców'}"
+    klasy = [e["klasa"] for e in effects if e["klasa"] in KLASA_ORDER] + [place.get("klasa")]
+    item = _item(b.node, poziom, czynnosc, termin, skutek, place, [_ev(e) for e in b.event_ids],
+                 fresh["wiek_min"] if fresh and fresh["wiek_min"] is not None else 0, akcja, targets, cause=True)
+    item["klasa"] = min((k for k in klasy if k in KLASA_ORDER), key=KLASA_ORDER.get, default=place.get("klasa"))
+    item["ludzie"] = sum(e["ludzie"] for e in effects) or item["ludzie"]
+    return item
+
+
+def _sort_key(it: dict) -> tuple:
+    return (POZIOM_ORDER[it["poziom"]], KLASA_ORDER.get(it["klasa"], 3), -it["ludzie"], not it["przyczyna"], it["node"])
+
+
+def _queue(now, registry, deadlines, blocked, fresh, spots, deps, gen_node) -> tuple[list[dict], dict]:
+    places = {fid: _facility(fid, registry.get(fid), deadlines.get(fid), fid in blocked, fresh.get(fid), now)
+              for fid in set(registry) | set(deadlines) | set(blocked)}
+    by_node: dict[str, list[dict]] = {}
+    for s in spots:
+        if s["rodzaj"] in UNKNOWN_KINDS:
+            by_node.setdefault(s["node"], []).append(s)
+    items: dict[str, dict] = {}
+    for fid, place in places.items():
+        if fid in by_node:
+            items[fid] = _unknown_item(place, by_node[fid])
+        elif fid in deadlines and fid not in blocked:
+            items[fid] = _effect_item(place, deadlines[fid], now)
+    for fid, b in blocked.items():
+        targets = [d.value["do"] for d in deps if d.value.get("od") == fid and d.value.get("rodzaj") == "paliwo"]
+        # Bez krawędzi paliwowych zachowanie MVP: stacja tankuje wszystkie agregaty krytyczne.
+        targets = targets or sorted(gen_node)
+        nodes = list(dict.fromkeys(gen_node.get(t, t) for t in targets))
+        effects = [items[n] for n in nodes if n in items]
+        items[fid] = _cause_item(b, places[fid], targets, effects, fresh.get(fid), now)
+    return sorted(items.values(), key=_sort_key), places
+
+
+def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
+    warnings: list[str] = []
+    registry = _own_rows(store, "placowka_rejestr", lambda e: e.value.get("id") or None, warnings)
+    deps = list(_own_rows(store, "zaleznosc", lambda e: (e.value.get("od"), e.value.get("do")), warnings).values())
+    roads = _own_rows(store, "droga", lambda e: e.value.get("odcinek") or None, warnings)
+    swiezosc_rows, _ = _freshness(store, registry, now)
+    fresh = {w["node"]: w for w in swiezosc_rows}
+    deadlines = stock_deadlines(store, now)
+    gen_node = {r["zasob"].removeprefix("paliwo "): r["node"] for r in stock_rows(store, now)[0] if r["rodzaj"] == "agregat"}
+    blocked = {b.node: b for b in find_blocked_resources(store, warnings)}
+    spots = find_blind_spots(store, now)
+    kolejka, places = _queue(now, registry, deadlines, blocked, fresh, spots.data["niewiedza"], deps, gen_node)
+    zaleznosci = []
+    for d in deps:
+        src = places.get(d.value.get("od"))
+        zaleznosci.append({
+            "od": d.value.get("od"), "do": d.value.get("do"), "rodzaj": d.value.get("rodzaj"),
+            "bufor_h": d.value.get("bufor_h"), "stan": src["stan"] if src else "?",
+            "termin_min": src["najwczesniej_min"] if src else None, "zrodla": [_ev(d.id)],
+        })
+    snapshot = {
+        "teraz": now.isoformat(),
+        "swiezosc": swiezosc_rows,
+        "kolejka": kolejka,
+        "placowki": sorted(places.values(), key=lambda p: p["id"]),
+        "zaleznosci": zaleznosci,
+        "drogi": [
+            {k: r.value.get(k) for k in ("od", "do", "odcinek", "czas_min", "stan")} | {"zrodla": [_ev(r.id)]}
+            for r in sorted(roads.values(), key=lambda r: r.value["odcinek"])
+        ],
+        "niewiedza": [
+            {k: s[k] for k in ("node", "ostatni", "wiek_h", "akcja", "opis", "rodzaj")} for s in spots.data["niewiedza"]
+        ],
+        "plan": None,  # #102–#104
+        "trasy": [],  # #103
+    }
+    warnings += spots.data["ostrzezenia"]
+    cited = [r.id for r in registry.values()] + [d.id for d in deps] + [r.id for r in roads.values()] + spots.event_ids
+    cited += [eid for b in blocked.values() for eid in b.event_ids] + [e for d in deadlines.values() for e in d["zrodla"]]
+    return snapshot, list(dict.fromkeys(warnings)), list(dict.fromkeys(cited))
+
+
+def situation_snapshot(store, now: datetime | None = None) -> dict:
+    """Cały obraz gminy jako JSON wg kontraktu §10.2 (panel P2/P3, `golab status`)."""
+    return _snapshot(store, now or datetime.now(UTC))[0]
+
+
+def situation_overview(store, now: datetime | None = None) -> ToolResult:
+    """Narzędzie: kolejka priorytetów (przyczyny przed skutkami) z terminem, skutkiem zaniechania i źródłem."""
+    now = now or datetime.now(UTC)
+    snap, warnings, cited = _snapshot(store, now)
+    lines = []
+    for n, it in enumerate(snap["kolejka"], 1):
+        termin = f"termin {_clock(it['termin_min'])}–{_clock(it['termin_max'])}" if it["termin_min"] else "termin ?"
+        cites = " ".join(f"[{z}]" for z in it["zrodla"])
+        lines.append(f"{n}. {SYMBOL[it['poziom']]} {it['czynnosc']} — {termin}; {it['skutek']} {cites} "
+                     f"(dane sprzed {it['wiek_min']} min)")
+    summary = ("Kolejka: " + "; ".join(lines) + ".") if lines else "Kolejka pusta: brak terminów i blokad w danych."
+    summary += f" Czas wykonania przyjęty {CZAS_WYKONANIA_H:g} h (założenie, dopóki nie ma tras)."
+    if warnings:
+        summary += " Ostrzeżenia: " + "; ".join(warnings) + "."
+    data = {"teraz": snap["teraz"], "kolejka": snap["kolejka"], "warnings": warnings,
+            "czas_wykonania_h": CZAS_WYKONANIA_H}
+    return ToolResult(summary=summary, data=data, event_ids=cited)
+

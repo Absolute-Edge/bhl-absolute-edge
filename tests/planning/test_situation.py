@@ -1,0 +1,231 @@
+"""#96 situation_overview (kolejka priorytetów) i situation_snapshot (kontrakt §10.2)."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from golab.planning.situation import situation_overview, situation_snapshot
+from golab.schemas import Source, make_event
+from golab.sync.status import render_status
+
+# „Teraz” z prawdziwego zegara: czas pomiaru z przyszłości jest odrzucany (#76).
+NOW = datetime.now(UTC).replace(microsecond=0)
+SRC = Source(file="karta.xlsx", locator="A2")
+CONTRACT_KEYS = {"teraz", "swiezosc", "kolejka", "placowki", "zaleznosci", "drogi", "niewiedza", "plan", "trasy"}
+
+
+def add(store, node, subject, value, type="status", measured=NOW - timedelta(hours=1)):
+    value = {**value, "czas_pomiaru": measured.isoformat()} if measured else value
+    ev = make_event(node, len(store.all(node=node)) + 1, type, subject, value, SRC, "ingest_source")
+    store.append(ev)
+    return ev
+
+
+def registry(store, fid, klasa, ludzie, typ="inna", oczekiwany_h=4, nazwa=None):
+    value = {"id": fid, "nazwa": nazwa or fid, "typ": typ, "x": 1, "y": 2, "klasa": klasa, "ludzie": ludzie,
+             "ludzie_lezacy": 0, "oczekiwany_meldunek_h": oczekiwany_h, "kanal_kontaktu": "patrol"}
+    return add(store, "gmina", "placowka_rejestr", value, measured=None)
+
+
+def zapas(store, node, zasob, measured=NOW - timedelta(hours=1), **value):
+    return add(store, node, "zapas", {"zasob": zasob, "krytyczny": True, **value}, measured=measured)
+
+
+def station(store, node, connector, measured=NOW - timedelta(minutes=45)):
+    value = {"paliwo_on_litry": 8000.0, "dystrybutor_dziala": False, "przylacze_agregatu": connector}
+    if connector:
+        value["moc_przylacza_kw"] = 15.0
+    return add(store, node, "stan_stacji", value, measured=measured)
+
+
+def depends(store, od, do, rodzaj="paliwo", bufor_h=None):
+    return add(store, "gmina", "zaleznosc", {"od": od, "do": do, "rodzaj": rodzaj, "bufor_h": bufor_h}, measured=None)
+
+
+@pytest.fixture
+def lesna(empty_store):
+    """Mała gmina Leśna z §2.4: Orlik zablokowany, Z1 się kończy, szpital na paliwie, apteka, DPS milczy, Bór bez przyłącza."""
+    s = empty_store
+    for fid, klasa, ludzie in [("wodociag", "A", 800), ("szpital-pow", "A", 300), ("p3", "B", 600),
+                               ("apteka-lipowa", "B", 300), ("dps-lesna", "A", 60),
+                               ("stacja-orlik", "B", 0), ("stacja-bor", "C", 0)]:
+        registry(s, fid, klasa, ludzie, typ="stacja_paliw" if fid.startswith("stacja") else "inna")
+    zapas(s, "p3", "paliwo", ilosc=120.0, zuzycie_na_h=40.0, jm="l")  # 2.5 h od pomiaru → teraz + 1.5 h
+    zapas(s, "wodociag", "Z1", ilosc=440.0, zuzycie_na_h=100.0, jm="m3")  # 3.6 h → teraz + 2.6 h
+    zapas(s, "szpital-pow", "ON", ilosc=300.0, zuzycie_na_h=60.0, jm="l")  # 4.1 h → teraz + 3.1 h
+    zapas(s, "apteka-lipowa", "chłód", autonomia_h=8.0)  # teraz + 7 h
+    zapas(s, "dps-lesna", "paliwo", measured=NOW - timedelta(hours=7), autonomia_h=4.0)  # stare dane
+    station(s, "stacja-orlik", connector=True)
+    station(s, "stacja-bor", connector=False)
+    for target in ("p3", "szpital-pow", "dps-lesna"):
+        depends(s, "stacja-orlik", target)
+    return s
+
+
+def queue(store):
+    return situation_snapshot(store, NOW)["kolejka"]
+
+
+def ids(items):
+    return [it["node"] for it in items]
+
+
+def test_queue_follows_golden_order_cause_first(lesna):
+    order = ids(queue(lesna))
+
+    assert order == ["stacja-orlik", "wodociag", "szpital-pow", "p3", "apteka-lipowa", "dps-lesna", "stacja-bor"]
+    assert [it["poziom"] for it in queue(lesna)] == ["PILNE"] * 4 + ["UWAGA", "BRAK_DANYCH", "NORMALNE"]
+
+
+def test_cause_inherits_earliest_deadline_of_its_effects(lesna):
+    orlik = queue(lesna)[0]
+
+    assert orlik["czynnosc"].startswith("Uruchom dystrybutor")
+    assert sorted(orlik["odblokowuje"]) == ["dps-lesna", "p3", "szpital-pow"]
+    assert orlik["termin_min"] == (NOW + timedelta(hours=1.5)).isoformat()  # p3, najwcześniejszy skutek
+    assert orlik["ludzie"] == 960 and orlik["klasa"] == "A"
+    assert orlik["akcja"] == "otworz_plan"
+
+
+def test_cause_sorts_before_effect_even_on_full_tie(empty_store):
+    s = empty_store
+    registry(s, "a-skutek", "A", 100)
+    registry(s, "z-stacja", "C", 0, typ="stacja_paliw")
+    zapas(s, "a-skutek", "paliwo", ilosc=100.0, zuzycie_na_h=50.0)
+    station(s, "z-stacja", connector=True)
+    depends(s, "z-stacja", "a-skutek")
+
+    assert ids(queue(s)) == ["z-stacja", "a-skutek"]
+
+
+def test_every_item_has_verb_deadline_effect_source_age_and_action(lesna):
+    for it in queue(lesna):
+        assert it["czynnosc"] and it["skutek"] and it["akcja"]
+        assert it["zrodla"] and all(z.startswith("ev:") for z in it["zrodla"])
+        assert isinstance(it["wiek_min"], int)
+    szpital = next(it for it in queue(lesna) if it["node"] == "szpital-pow")
+    assert szpital["termin_min"] == (NOW + timedelta(hours=3.1)).isoformat()
+    assert "300 osób" in szpital["skutek"]
+
+
+def test_levels_by_slack_after_execution_time(empty_store):
+    s = empty_store
+    for fid, hours in [("pilne", 3.5), ("uwaga", 8.5), ("spokojnie", 12.0)]:
+        registry(s, fid, "B", 10)
+        zapas(s, fid, "x", measured=NOW, autonomia_h=hours)
+
+    levels = {it["node"]: it["poziom"] for it in queue(s)}
+
+    # zapas = termin − teraz − 1 h na wykonanie: 2.5 h → PILNE, 7.5 h → UWAGA, 11 h → NORMALNE
+    assert levels == {"pilne": "PILNE", "uwaga": "UWAGA", "spokojnie": "NORMALNE"}
+
+
+def test_ties_broken_by_class_then_people_then_id(empty_store):
+    s = empty_store
+    for fid, klasa, ludzie in [("b", "B", 900), ("a2", "A", 50), ("a1", "A", 50), ("a3", "A", 70)]:
+        registry(s, fid, klasa, ludzie)
+        zapas(s, fid, "x", measured=NOW, autonomia_h=2.0)
+
+    assert ids(queue(s)) == ["a3", "a1", "a2", "b"]
+
+
+def test_stale_facility_is_unknown_with_patrol_action(lesna):
+    dps = next(it for it in queue(lesna) if it["node"] == "dps-lesna")
+
+    assert dps["poziom"] == "BRAK_DANYCH" and dps["akcja"] == "wyslij_patrol"
+    assert "7" in dps["skutek"]
+
+
+def test_snapshot_has_contract_keys_and_empty_plan(lesna):
+    snap = situation_snapshot(lesna, NOW)
+
+    assert set(snap) == CONTRACT_KEYS
+    assert snap["teraz"] == NOW.isoformat()
+    assert snap["plan"] is None and snap["trasy"] == []
+    json.dumps(snap)  # panel dostaje JSON
+
+
+def test_empty_store_gives_empty_snapshot(empty_store):
+    snap = situation_snapshot(empty_store, NOW)
+
+    assert snap["kolejka"] == [] and snap["placowki"] == [] and snap["swiezosc"] == []
+    assert "(pusta)" in render_status(snap)
+
+
+def test_freshness_ok_stale_never(lesna):
+    registry(lesna, "kpp", "B", 0)
+    swiezosc = {w["node"]: w for w in situation_snapshot(lesna, NOW)["swiezosc"]}
+
+    assert swiezosc["stacja-orlik"] == {"node": "stacja-orlik", "wiek_min": 45, "stan": "ok"}
+    assert swiezosc["dps-lesna"]["stan"] == "stare" and swiezosc["dps-lesna"]["wiek_min"] == 420
+    assert swiezosc["kpp"] == {"node": "kpp", "wiek_min": None, "stan": "nigdy"}
+
+
+def test_facilities_carry_registry_fields_and_earliest_loss(lesna):
+    placowki = {p["id"]: p for p in situation_snapshot(lesna, NOW)["placowki"]}
+
+    w = placowki["wodociag"]
+    assert (w["klasa"], w["ludzie"], w["x"], w["y"], w["typ"]) == ("A", 800, 1, 2, "inna")
+    assert w["najwczesniej_min"] == (NOW + timedelta(hours=2.6)).isoformat()
+    assert w["przyczyna"] == ["Z1"] and w["stan"] == "dziala"
+    assert placowki["stacja-orlik"]["stan"] == "zablokowana"
+
+
+def test_dependencies_and_roads_only_from_gmina(lesna):
+    add(lesna, "gmina", "droga", {"od": "W3", "do": "W7", "odcinek": "D-12", "czas_min": 12, "stan": "zablokowana"})
+    add(lesna, "p3", "droga", {"od": "W1", "do": "W2", "odcinek": "D-1", "czas_min": 5, "stan": "przejezdna"})
+    depends(lesna, "SUW-1", "Z1", rodzaj="woda", bufor_h=6)
+
+    snap = situation_snapshot(lesna, NOW)
+
+    assert [d["odcinek"] for d in snap["drogi"]] == ["D-12"]
+    zal = {(z["od"], z["do"]): z for z in snap["zaleznosci"]}
+    assert zal[("SUW-1", "Z1")]["bufor_h"] == 6 and zal[("SUW-1", "Z1")]["stan"] == "?"
+    orlik_p3 = zal[("stacja-orlik", "p3")]
+    assert orlik_p3["stan"] == "zablokowana"
+
+
+def test_unknowns_come_from_blind_spot_map(lesna):
+    niewiedza = situation_snapshot(lesna, NOW)["niewiedza"]
+
+    dps = next(n for n in niewiedza if n["node"] == "dps-lesna")
+    assert dps["wiek_h"] == 7.0 and dps["akcja"]
+
+
+def test_overview_summary_speaks_queue_with_citations(lesna):
+    result = situation_overview(lesna, NOW)
+
+    assert result.summary.startswith("Kolejka: 1. ▲ Uruchom dystrybutor")
+    assert "[ev:" in result.summary
+    assert result.data["kolejka"] == queue(lesna)
+    assert result.event_ids
+
+
+def test_mvp_station_without_edges_unlocks_all_critical_generators(store):
+    from golab.planning.stock import stock_rows
+
+    generators = [r for r in stock_rows(store, NOW)[0] if r["rodzaj"] == "agregat"]
+    kolejka = queue(store)
+
+    orlik = kolejka[0]
+    assert orlik["node"] == "stacja-orlik" and orlik["przyczyna"] is True
+    assert sorted(orlik["odblokowuje"]) == ["AGR-DPS", "AGR-P3", "AGR-SZTAB"]
+    assert orlik["termin_min"] == min(generators, key=lambda r: r["termin_min"])["termin_min"]
+    assert "gmina" in ids(kolejka)  # agregat sztabu to też placówka
+
+
+def test_edge_to_generator_id_resolves_to_its_facility(store):
+    depends(store, "stacja-orlik", "AGR-DPS")
+
+    kolejka = queue(store)
+    orlik = next(it for it in kolejka if it["node"] == "stacja-orlik")
+    dps = next(it for it in kolejka if it["node"] == "dps-lesna")
+
+    assert orlik["odblokowuje"] == ["AGR-DPS"]
+    assert orlik["termin_min"] == dps["termin_min"]
+    # Przyczyna stoi przed swoim skutkiem, ale nie przed cudzymi, wcześniejszymi terminami (wodociąg, AGR-P3).
+    assert ids(kolejka).index("stacja-orlik") == ids(kolejka).index("dps-lesna") - 1
+    assert ids(kolejka)[0] == "wodociag"
