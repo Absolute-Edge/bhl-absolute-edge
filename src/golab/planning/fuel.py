@@ -6,13 +6,16 @@ import math
 import re
 from datetime import UTC, datetime
 
-from golab.schemas import BlockedResource, Event, Generator, ToolResult
+from golab.schemas import BlockedResource, Event, EventType, Generator, ToolResult
 
 STALE_AFTER_H = 6.0
 # Założenie, nie pomiar: rzeczywiste spalanie zależy od obciążenia agregatu, więc prognoza ma zakres.
 BURN_UNCERTAINTY = 0.2
 NO_BURN_RATE = "brak danych o spalaniu"
 READING_SUBJECT = "odczyt_zeszytu"
+# Ewidencja tankowań (events/ledger.py): agregaty w MVP tankują olej napędowy ze stacji z planu.
+DELIVERY_SUBJECT = "tankowanie"
+DELIVERY_FUEL = "on"
 
 _FUEL_KEY = re.compile(r"^paliwo_(?P<kind>[a-z0-9]+)_litry$")
 _GENERATOR_FIELDS = ("id", "obiekt", "moc_kw", "paliwo_litry", "pojemnosc_zbiornika_l", "spalanie_l_h", "krytyczny", "mobilny")
@@ -56,6 +59,10 @@ def _reason(fuel: dict[str, float], connector: bool, power_kw: float | None) -> 
     return f"{stock}, dystrybutor bez zasilania, {tail}"
 
 
+def _deliveries(store) -> list[Event]:
+    return [e for e in store.all(type=EventType.delivery, subject=DELIVERY_SUBJECT) if _is_number(e.value.get("liters"))]
+
+
 def _latest_stations(store) -> list[Event]:
     return list(_latest(store.all(subject="stan_stacji"), key=lambda e: e.node).values())
 
@@ -66,9 +73,14 @@ def find_blocked_resources(store) -> list[BlockedResource]:
     Brak informacji o dystrybutorze to nie blokada: nie twierdzimy niczego bez źródła.
     """
     blocked = []
+    deliveries = _deliveries(store)
     for ev in _latest_stations(store):
         v = ev.value
         fuel = _station_fuel(v)
+        # Tankowania po tym stanie stacji już wyjechały z jej zbiornika (nowszy stan stacji je zawiera).
+        given = [d for d in deliveries if d.value.get("stacja") == ev.node and d.ts > ev.ts]
+        if given and DELIVERY_FUEL in fuel:
+            fuel[DELIVERY_FUEL] = round(max(0.0, fuel[DELIVERY_FUEL] - sum(d.value["liters"] for d in given)), 2)
         if v.get("dystrybutor_dziala") is not False or not any(liters > 0 for liters in fuel.values()):
             continue
         connector = v.get("przylacze_agregatu") is True
@@ -80,7 +92,7 @@ def find_blocked_resources(store) -> list[BlockedResource]:
                 przylacze_agregatu=connector,
                 moc_przylacza_kw=power,
                 reason=_reason(fuel, connector, power),
-                event_ids=[ev.id],
+                event_ids=[ev.id, *(d.id for d in given)],
             )
         )
     return blocked
@@ -179,14 +191,31 @@ def _reading_time(ev: Event) -> datetime | None:
         return None
 
 
+def _add_deliveries(g: Generator, after: list[Event], ids: list[str], warnings: list[str]) -> Generator:
+    """Dolicza tankowania zapisane po ostatnim pomiarze; nowszy pomiar już je zawiera, więc nie liczy się ich dwa razy."""
+    if not after:
+        return g
+    total = g.paliwo_litry + sum(d.value["liters"] for d in after)
+    ids.extend(d.id for d in after)
+    if total > g.pojemnosc_zbiornika_l:
+        warnings.append(
+            f"{g.id}: po tankowaniach wychodzi {fmt(total)} l, a pojemność zbiornika to {fmt(g.pojemnosc_zbiornika_l)} l "
+            f"{' '.join(cite(d.id) for d in after)} – przyjęto pełny zbiornik, sprawdź ewidencję"
+        )
+        total = g.pojemnosc_zbiornika_l
+    return g.model_copy(update={"paliwo_litry": round(total, 2)})
+
+
 def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], dict[str, list[str]]]:
     """Agregaty krytyczne z czasem do wyczerpania, rosnąco; ostrzeżenia o brakach danych i źródła wierszy.
 
     Potwierdzony odczyt zeszytu zastępuje stan z arkusza, tylko jeśli jest nowszy od zdarzenia agregatu.
-    `sources` mapuje id agregatu na cytowane zdarzenia: zdarzenie agregatu i ewentualny odczyt.
+    Tankowania z ewidencji zapisane po ostatnim pomiarze są doliczane (najwyżej do pojemności zbiornika).
+    `sources` mapuje id agregatu na cytowane zdarzenia: zdarzenie agregatu, ewentualny odczyt i tankowania.
     """
     generators, warnings = _load_generators(store)
     readings = confirmed_readings(store)
+    deliveries = _deliveries(store)
     rows, sources = [], {}
     for g in generators:
         if not g.krytyczny:
@@ -195,6 +224,7 @@ def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], 
             warnings.append(f"{g.id}: {NO_BURN_RATE} {cite(g.event_id)}, pominięty w obliczeniach")
             continue
         ids = [g.event_id]
+        measured = store.get(g.event_id).ts
         reading = readings.get(g.id)
         if reading is not None:
             # Liczy się data wpisu w zeszycie, nie chwila potwierdzenia: stara kartka potwierdzona dziś nie może
@@ -204,9 +234,11 @@ def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], 
             if written is not None and written > store.get(g.event_id).ts:
                 g = g.model_copy(update={"paliwo_litry": float(reading.value["paliwo_litry"])})
                 ids.append(reading.id)
+                measured = written
             else:
                 when = f"{reading.value.get('data')} {reading.value.get('godzina')}"
                 warnings.append(f"{g.id}: odczyt zeszytu z {when} {cite(reading.id)} jest starszy niż dane arkusza, pominięty")
+        g = _add_deliveries(g, [d for d in deliveries if d.value.get("generator_id") == g.id and d.ts > measured], ids, warnings)
         sources[g.id] = ids
         rows.append((g, hours_to_empty(g)))
     rows.sort(key=lambda r: (r[1], r[0].id))
