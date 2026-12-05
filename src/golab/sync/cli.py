@@ -30,7 +30,7 @@ from golab.sync.crypto import KEYS_DIR, NodeKeys, generate_keys, load_keys, load
 __all__ = ["COMMANDS", "add_commands", "run"]
 
 FUEL_COMMANDS = ("ingest", "blocked", "forecast", "plan", "approve", "deliver")
-COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", "status", *FUEL_COMMANDS)
+COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", "status", "serve", *FUEL_COMMANDS)
 
 
 def add_commands(sub: argparse._SubParsersAction) -> None:
@@ -104,6 +104,11 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     st = sub.add_parser("status", help="Ekran TERAZ: kolejka, czasy, plan i wydania w terenie (bez LLM)")
     _node_db(st)
     st.add_argument("--json", action="store_true", help="Wypisz snapshot jako JSON")
+
+    sv = sub.add_parser("serve", help="Lokalne API dla dashboardu na 127.0.0.1 (snapshot, import, pytanie do AI)")
+    _node_db(sv)
+    sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--keys-dir", default=KEYS_DIR)
 
 
 def _node_db(p: argparse.ArgumentParser) -> None:
@@ -267,6 +272,11 @@ def run(args: argparse.Namespace) -> int:
             return _export(args)
         if args.command == "import":
             return _import(args)
+        if args.command == "serve":
+            # W funkcji: api importuje ten moduł (cykl importów), a serwer nie potrzebuje store na poziomie run.
+            from golab.sync.api import serve
+
+            return serve(args)
         if args.command == "restore":
             saved = restore(args.source, args.db, args.node, force=args.force)
             if saved:
