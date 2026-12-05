@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from golab.events.store import EventStore
-from golab.schemas import Source
+from golab.schemas import Source, make_event
 
 STATION_VALUE = {
     "paliwo_on_litry": 8000.0,
@@ -28,8 +28,15 @@ GENERATORS = [
 STATION_SRC = Source(file="data/stacja_orlik/stany.xlsx", locator="Stany!A2:C9")
 
 
-def add_station(store: EventStore, value: dict | None = None, locator: str = "Stany!A2:C9"):
-    return store.new_event("status", "stan_stacji", value or STATION_VALUE, Source(file=STATION_SRC.file, locator=locator), "test")
+STATION_NODE = "stacja-orlik"
+
+
+def add_station(store: EventStore, value: dict | None = None, locator: str = "Stany!A2:C9", node: str = STATION_NODE):
+    """Stan stacji tak, jak przychodzi w pakiecie: zdarzenie węzła stacji, nie gminy."""
+    seq = len(store.all(node=node)) + 1
+    ev = make_event(node, seq, "status", "stan_stacji", value or STATION_VALUE, Source(file=STATION_SRC.file, locator=locator), "kierownik stacji")
+    store.append(ev)
+    return ev
 
 
 def add_generator(store: EventStore, value: dict, row: int):
