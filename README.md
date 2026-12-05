@@ -92,7 +92,7 @@ Szczegóły (model zdarzeń, bramki prywatności przy eksporcie i imporcie, form
 | **P0 (MVP)** | Agent ACP w Air z lokalnym modelem i narzędziami, import Excela, dziennik zdarzeń, biała lista i zgoda na eksport, pakiet plikowy, wykrywanie zablokowanego paliwa, prognoza agregatów, plan liczony kodem, zatwierdzenie planu, ewidencja tankowań, walidator cytatów, czarna skrzynka | działa, test scenariusza przechodzi wszystkie etapy |
 | **P1** | Podpis i szyfrowanie pakietów (też w agencie w Air, #41), komendy bez LLM, zakres niepewności prognozy (spalanie ±20%) | działa |
 | **P1 (v2)** | Gmina Leśna po nawałnicy: 9 placówek i 3 służby, profile nowych typów placówek, oferty z rezerwą właściciela, prognoza dowolnego zasobu, graf zależności i analiza skutków, kolejka priorytetów, mapa niewiedzy, dopasowanie potrzeb do ofert, trasy z objazdem zablokowanej drogi, meldunki służb, ewidencja wydań ([`docs/wersja_v2.md`](docs/wersja_v2.md)) | działa w kodzie i w `golab status`, testy ze złotą prawdą; plan operacyjny i narzędzia v2 w agencie w Air w toku (#104), test całego scenariusza v2 (plan → zatwierdzenie → wydania) w toku (#108) |
-| **P1** | Panel decydenta w przeglądarce z mapą (#106, #107), meldunki mieszkańców z wykrywaniem duplikatów | odłożone; projekt interfejsu sztabu w #67 |
+| **P1** | Panel decydenta w przeglądarce z mapą (#106, #107), meldunki mieszkańców z wykrywaniem duplikatów | dashboard sztabu w `ui/` na `golab serve` (mapa, kolejka, pytania, wczytanie pakietu), bez internetu; meldunki mieszkańców odłożone |
 | **P2** | Automatyczne kopie dziennika przed importem, zatwierdzeniem planu i tankowaniem | działa (#45) |
 | **P2** | Odczyt zdjęć zeszytu agregatu lokalnym modelem wizyjnym (#53) | działa: odczyt modelem, walidacja kodem, potwierdzenie operatora w Air i filtr pakietu (#48–#52) |
 | **P2** | QR, głos, dynamiczny dobór modeli | docelowe, niezrobione |
@@ -138,6 +138,7 @@ config/        acp.json (wzór dla Air), profile węzłów
 data/          dane syntetyczne: MVP, zeszyt agregatu DPS, gmina Leśna v2
 scripts/       generatory danych, reset demo, benchmark modeli na CPU
 tests/         testy modułów i testy scenariuszy (tests/scenarios)
+ui/            dashboard sztabu (HTML/JS bez internetu) na lokalnym API golab serve
 docs/          architektura, demo, uruchomienie, dane, modele, wersja v2, koncepcja, treść zadania
 tools/board    tablica zespołu (issue #1)
 ```
