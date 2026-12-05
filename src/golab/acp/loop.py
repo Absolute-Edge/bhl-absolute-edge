@@ -37,8 +37,9 @@ Zasady:
 - Nazwy pól, agregatów i planów przepisuj bez zmian. ON to olej napędowy, PB to benzyna.
 - Plan z propose_fuel_plan jest tylko propozycją (status proposed). Nigdy nie pisz, że jest zatwierdzony,
   dopóki operator go nie zatwierdzi; eksport pakietu też wymaga jego zgody.
-- Gdy brakuje danych, wywołaj narzędzie. Jeśli narzędzie zwróci brak danych, powiedz, czego brakuje
-  (np. wczytaj Excel albo zaimportuj pakiet ze stacji), zamiast zgadywać.
+- Gdy brakuje danych, wywołaj narzędzie. Jeśli narzędzie zwróci brak danych, najpierw sam wywołaj
+  ingest_source (wczytuje Excel tego węzła) i powtórz pierwsze narzędzie. Jeśli dalej brak danych,
+  powiedz, czego brakuje (np. pakietu ze stacji), zamiast zgadywać.
 - Nie pokazuj rozumowania, tylko wynik."""
 
 PERMISSION_PENDING = (

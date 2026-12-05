@@ -131,6 +131,8 @@ def forecast_generators(store) -> ToolResult:
 
 def fuel_plan_report(store, hours: float = 2.0) -> ToolResult:
     generators = _latest(store, "agregat", lambda v: v.get("id"))
+    if not generators:
+        return ToolResult(summary="Brak danych agregatów – nie da się policzyć planu.", data={"plan": None}, event_ids=[])
     stations = list(_latest(store, "stan_stacji", lambda v: None).values())
     warnings = [] if stations else ["brak stanu stacji – najpierw import pakietu ze stacji"]
     queue = [
