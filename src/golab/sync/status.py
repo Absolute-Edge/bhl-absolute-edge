@@ -13,11 +13,9 @@ ZNAK_SWIEZOSCI = {"ok": "✓", "stare": "⚠", "nigdy": "?"}
 
 
 def load_snapshot(store, now) -> dict:
-    # shortcut: moduł #96 jeszcze nie istnieje; popraw import, gdy #96 trafi do main
-    try:
-        from golab.planning.situation import situation_snapshot
-    except ImportError as exc:
-        raise ValueError("situation_snapshot jeszcze niedostępny (#96)") from exc
+    # Import leniwy: render_status i jego testy nie ładują planowania.
+    from golab.planning.situation import situation_snapshot
+
     return situation_snapshot(store, now)
 
 
