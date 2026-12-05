@@ -41,7 +41,7 @@ def test_apteka_may_send_its_allowed_pairs(tmp_path):
     apteka = EventStore(tmp_path / "apteka.db", APTEKA.node)
     gmina = _gmina(tmp_path)
     apteka.new_event("status", "zapas", {"lek": "paracetamol", "ilosc": 40}, SRC, "import")
-    apteka.new_event("offer", "oferta", {"lek": "paracetamol", "ilosc": 10}, SRC, "import")
+    apteka.new_event("offer", "oferta", {"lek": "paracetamol", "stan": 10}, SRC, "import")  # oferta bez stan nie wychodzi
     apteka.new_event("need", "potrzeba", {"towar": "insulina", "ilosc": 2}, SRC, "import")
     apteka.new_event("status", "stan_placowki", {"otwarta": True}, SRC, "import")
     apteka.new_event("resource", "pojazd", {"typ": "bus", "miejsca": 8}, SRC, "import")
