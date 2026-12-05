@@ -21,7 +21,7 @@ Arkusz **`Stany`**, kolumny `pole | wartosc | jednostka`, wiersze 2–9 (`Stany!
 | paliwo_on_litry | 8000 | l | tak |
 | paliwo_pb_litry | 5000 | l | tak |
 | dystrybutor_dziala | NIE | | tak |
-| terminal_platniczy_dziala | NIE | | wg profilu (#8) |
+| terminal_platniczy_dziala | NIE | | tak |
 | przylacze_agregatu | TAK | | tak |
 | moc_przylacza_kw | 20 | kW | tak |
 | cena_on | 6.89 | zł/l | **nigdy** |
