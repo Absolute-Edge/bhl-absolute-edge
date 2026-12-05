@@ -50,7 +50,7 @@ def test_mvp_flow_from_terminal(tmp_path, monkeypatch, capsys):
     assert "zatwierdzony" in capsys.readouterr().out
 
     assert main(["deliver", "--db", gmina_db, "--node", "gmina", "--generator", "AGR-P3", "--liters", "90",
-                 "--operator", "wojt", "--kierowca", "Jan"]) == 0
+                 "--operator", "wojt", "--kierowca", "Jan", "--yes"]) == 0
     assert "AGR-P3" in capsys.readouterr().out
 
     assert main(["ledger", "--db", gmina_db, "--node", "gmina"]) == 0
@@ -78,3 +78,19 @@ def test_approve_refusal_then_deliver_fails(tmp_path, monkeypatch, capsys):
     assert main(["deliver", "--db", gmina_db, "--node", "gmina", "--generator", "AGR-P3", "--liters", "90",
                  "--operator", "wojt"]) == 1
     assert "zatwierdzonego" in capsys.readouterr().err
+
+
+def test_deliver_asks_and_refusal_writes_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _, gmina_db = _run_to_plan(tmp_path, capsys)
+    assert main(["approve", "--db", gmina_db, "--node", "gmina", "--operator", "wojt", "--yes"]) == 0
+    capsys.readouterr()
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("n\n"))
+    assert main(["deliver", "--db", gmina_db, "--node", "gmina", "--generator", "AGR-P3", "--liters", "90",
+                 "--operator", "wojt"]) == 1
+    out = capsys.readouterr().out
+    assert "Zapisać tankowanie AGR-P3: 90 l?" in out and "Brak zgody" in out
+
+    assert main(["ledger", "--db", gmina_db, "--node", "gmina"]) == 0
+    assert "Brak tankowań" in capsys.readouterr().out

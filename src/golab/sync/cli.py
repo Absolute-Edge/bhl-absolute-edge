@@ -96,6 +96,7 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     dl.add_argument("--operator", required=True, help="Na czyje polecenie")
     dl.add_argument("--kierowca", help="Kto fizycznie tankował")
     dl.add_argument("--plan-id", dest="plan_id", help="Id zatwierdzonego planu; domyślnie ostatni zatwierdzony")
+    dl.add_argument("--yes", action="store_true", help="Bez pytania o zgodę (tylko skrypty i testy)")
 
 
 def _node_db(p: argparse.ArgumentParser) -> None:
@@ -203,23 +204,27 @@ def _fuel(args: argparse.Namespace, store: EventStore) -> int:
     elif args.command == "plan":
         print(fuel_plan_report(store, args.hours).summary)
     elif args.command == "approve":
-        approval = _gmina_tool(args, store, "approve_plan", {"plan_id": args.plan_id})
-        print(approval.title)
-        print(approval.text)
-        if not args.yes:
-            try:
-                answer = input("Zatwierdzić? [t/N] ")
-            except EOFError:
-                answer = ""
-            if answer.strip().lower() not in ("t", "tak", "y", "yes"):
-                print(approval.on_reject().summary)
-                return 1
-        print(approval.on_allow().summary)
+        return _confirm(_gmina_tool(args, store, "approve_plan", {"plan_id": args.plan_id}), args.yes, "Zatwierdzić?")
     else:
-        result = _gmina_tool(args, store, "record_delivery", {
+        approval = _gmina_tool(args, store, "record_delivery", {
             "plan_id": args.plan_id, "generator_id": args.generator, "liters": args.liters, "kierowca": args.kierowca,
         })
-        print(result.summary)
+        return _confirm(approval, args.yes, "Zapisać tankowanie?")
+    return 0
+
+
+def _confirm(approval, yes: bool, question: str) -> int:
+    print(approval.title)
+    print(approval.text)
+    if not yes:
+        try:
+            answer = input(f"{question} [t/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("t", "tak", "y", "yes"):
+            print(approval.on_reject().summary)
+            return 1
+    print(approval.on_allow().summary)
     return 0
 
 
