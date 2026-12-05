@@ -27,7 +27,7 @@ git clone https://github.com/Absolute-Edge/bhl-absolute-edge.git
 cd bhl-absolute-edge
 uv sync
 ollama pull qwen3.5:4b          # domyślny model obu węzłów, zapas: qwen3:4b-instruct-2507
-scripts/reset_demo.sh           # czysty var/, dane z data/, puste bazy obu węzłów
+scripts/reset_demo.sh --keys    # czysty var/, dane z data/, puste bazy i klucze obu węzłów
 uv run pytest                   # cały scenariusz na funkcjach, bez modelu
 ```
 
@@ -38,7 +38,7 @@ mkdir -p ~/.jetbrains
 sed "s#/PATH/TO/bhl-absolute-edge#$PWD#g" config/acp.json > ~/.jetbrains/acp.json
 ```
 
-Potem zrestartuj Air i wybierz w czacie agenta „GołąbAI – Stacja Orlik” albo „GołąbAI – Gmina”. Prompty do wpisania są w [`docs/demo.md`](docs/demo.md), np. dla gminy: `Czy gdzieś jest paliwo, którego nie da się wydać?`
+Potem zrestartuj Air, otwórz w nim katalog repo (agent szuka kluczy w `var/keys/` względem katalogu sesji) i wybierz w czacie agenta „GołąbAI – Stacja Orlik” albo „GołąbAI – Gmina”. Prompty do wpisania są w [`docs/demo.md`](docs/demo.md), np. dla gminy: `Czy gdzieś jest paliwo, którego nie da się wydać?`
 
 Na Windowsie skrypty uruchamiaj w Git Bash, a w `~/.jetbrains/acp.json` zamień `.venv/bin/golab` na `.venv/Scripts/golab.exe`. Gdy `uv` nie jest w `PATH`: `UV="python -m uv" scripts/reset_demo.sh`.
 
@@ -85,10 +85,9 @@ Zmienne środowiskowe: `GOLAB_MODEL` (model Ollamy), `GOLAB_OPERATOR` (kto zatwi
 | | Zakres | Stan |
 |---|---|---|
 | **P0 (MVP)** | Agent ACP w Air z lokalnym modelem i narzędziami, import Excela, dziennik zdarzeń, biała lista i zgoda na eksport, pakiet plikowy, wykrywanie zablokowanego paliwa, prognoza agregatów, plan liczony kodem, zatwierdzenie planu, ewidencja tankowań, walidator cytatów, czarna skrzynka | działa, test scenariusza przechodzi wszystkie etapy |
-| **P1** | Podpis i szyfrowanie pakietów, komendy bez LLM, zakres niepewności prognozy (spalanie ±20%) | działa |
-| **P1** | Klucze w agencie ACP (#41) | w toku, do tego czasu demo w Air idzie bez `--keys` |
+| **P1** | Podpis i szyfrowanie pakietów (też w agencie w Air, #41), komendy bez LLM, zakres niepewności prognozy (spalanie ±20%) | działa |
 | **P1** | Przepływ zapytanie–oferta między firmami, analiza efektu domina, mapa niewiedzy, dashboard z mapą, więcej placówek i meldunki mieszkańców | docelowe, niezrobione |
-| **P2** | Automatyczne kopie dziennika | działa (#45) |
+| **P2** | Automatyczne kopie dziennika przed importem, zatwierdzeniem planu i tankowaniem | działa (#45) |
 | **P2** | Odczyt zdjęć zeszytu lokalnym modelem wizyjnym (#53), QR, głos, dynamiczny dobór modeli, trasy patroli | docelowe, niezrobione |
 
 Demo pokazuje dwa węzły: stację i gminę. Docelowo w gminie jest wiele placówek, a koncepcja ([`docs/Golab_better.md`](docs/Golab_better.md) §15) opisuje cały zakres. Podpisy i szyfrowanie są gotowe w kodzie, ale MVP działa wyłącznie na danych syntetycznych i nie deklarujemy bezpiecznego wdrożenia na prawdziwych danych.
