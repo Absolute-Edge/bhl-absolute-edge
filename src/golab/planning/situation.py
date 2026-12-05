@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from golab.events.blind_spots import find_blind_spots
+from golab.events.blind_spots import expects_reports, find_blind_spots
 from golab.planning.fuel import STALE_AFTER_H, _latest, _trusted, find_blocked_resources, in_future, measured_at
 from golab.planning.impact import impact_analysis
 from golab.planning.stock import stock_deadlines, stock_rows
@@ -47,12 +47,6 @@ def _zasob(z: str) -> str:
     return " ".join(ZASOB_NAZWA.get(w, w) for w in z.split(" "))
 
 
-def _expects_reports(reg: Event) -> bool:
-    """Pusta komórka `oczekiwany_meldunek_h` (osiedle, szkoła) = nie oczekujemy meldunków (jak w mapie niewiedzy)."""
-    o = reg.value.get("oczekiwany_meldunek_h")
-    return o is not None and not (isinstance(o, str) and not o.strip())
-
-
 def _minutes(now: datetime, t: datetime) -> int:
     return int((now - t).total_seconds() // 60)
 
@@ -78,7 +72,7 @@ def _freshness(store, registry: dict[str, Event], now: datetime) -> tuple[list[d
     for fid in sorted(registry):
         reports = [ev for ev in store.all(node=fid) if not in_future(ev.ts, now)]
         if not reports:
-            if not _expects_reports(registry[fid]):
+            if not expects_reports(registry[fid]):  # osiedla, szkoła (#142)
                 continue
             rows.append({"node": fid, "wiek_min": None, "stan": "nigdy"})
             continue
