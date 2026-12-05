@@ -14,11 +14,15 @@ from golab.acp.loop import (
     REJECT,
     run_turn,
 )
-from golab.acp.tools import ToolContext, tools_for
+from golab.acp.tools import BundleInput, NoInput, ToolContext, ToolError, tools_for
 from golab.audit.blackbox import BlackBox
+from golab.cli import main
 from golab.events.store import EventStore
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.llm.smoke import _seed
+from golab.sync.bundle import MAGIC
+from golab.sync.cli import KEYS_DIR
+from golab.sync.crypto import generate_keys, trust
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -296,3 +300,109 @@ def test_numbers_typed_by_operator_are_not_flagged(ctx):
     result, _ = _turn(ScriptedLLM([Reply("Przyjąłem: 120 l dla AGR-P3.")]), ctx, text="zatankowali 120 l do AGR-P3")
 
     assert "niezweryfikowane" not in result.text
+
+
+@pytest.fixture
+def gmina_node(tmp_path):
+    root = tmp_path / "gmina"
+    (root / "var/inbox").mkdir(parents=True)
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    yield ToolContext(store=store, node="gmina", root=root, operator="wojt")
+    store.close()
+
+
+def _keys(ctx, *, trusts=()):
+    keys = generate_keys(ctx.node, ctx.root / KEYS_DIR)
+    for other in trusts:
+        trust(ctx.node, keys.public, other.root / KEYS_DIR / "trusted.json")
+    return keys
+
+
+def _ingest_station(station):
+    tool = tools_for(station.node)["ingest_source"]
+    tool.run(station, tool.input())
+
+
+def _acp_export(station):
+    _ingest_station(station)
+    approval = tools_for(station.node)["export_bundle"].run(station, NoInput())
+    approval.on_allow()
+    (path,) = (station.root / "var/outbox").glob("*.golab")
+    return approval, path
+
+
+@pytest.mark.parametrize("with_keys", [True, False])
+def test_acp_export_is_read_by_cli_import(station, gmina_node, tmp_path, capsys, with_keys):
+    if with_keys:
+        _keys(station, trusts=[gmina_node])
+        _keys(gmina_node, trusts=[station])
+    approval, path = _acp_export(station)
+
+    assert approval.details["signed"] is approval.details["encrypted"] is with_keys
+    assert ("Podpisany kluczem stacja-orlik i zaszyfrowany dla gmina" in approval.text) is with_keys
+    assert ("Bez podpisu i szyfrowania" in approval.text) is not with_keys
+    assert path.read_bytes().startswith(MAGIC) is with_keys
+    argv = ["import", "--db", str(tmp_path / "cli.db"), "--node", "gmina", str(path), "--keys-dir", str(gmina_node.root / KEYS_DIR)]
+    assert main(argv) == 0
+    assert "duplikaty 0" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("with_keys", [True, False])
+def test_cli_export_is_read_by_acp_import(station, gmina_node, tmp_path, with_keys):
+    if with_keys:
+        _keys(station, trusts=[gmina_node])
+        _keys(gmina_node, trusts=[station])
+    _ingest_station(station)
+    argv = [
+        "export", "--db", str(tmp_path / "stacja.db"), "--profile", str(station.root / "config/profiles/stacja_paliw.yaml"),
+        "--to", "gmina", "--out", str(gmina_node.root / "var/inbox"), "--keys-dir", str(station.root / KEYS_DIR), "--yes",
+    ]
+    assert main(argv) == 0
+
+    result = tools_for("gmina")["import_bundle"].run(gmina_node, BundleInput())
+    assert result.data["signed"] is with_keys
+    assert ("podpis sprawdzony" in result.summary) is with_keys
+    assert result.data["added"] > 0 and gmina_node.store.all(node="stacja-orlik")
+
+
+def test_export_with_keys_needs_trusted_recipient(station):
+    _keys(station)
+    llm = ScriptedLLM([_call("export_bundle"), Reply("Nie wysłano.")])
+    _, rec = _turn(llm, station)
+
+    assert rec.asked == []
+    assert "golab trust --node gmina" in rec.finished[1][1]
+    assert not (station.root / "var/outbox").exists()
+
+
+def _unsigned(station, gmina):
+    _keys(gmina)
+
+
+def _unknown_sender(station, gmina):
+    _keys(gmina, trusts=[station])
+    _keys(station)
+
+
+def _gmina_without_keys(station, gmina):
+    trust("gmina", generate_keys("gmina", station.root / "elsewhere").public, station.root / KEYS_DIR / "trusted.json")
+    _keys(station)
+
+
+@pytest.mark.parametrize(
+    "setup, fragment",
+    [
+        (_unsigned, "nie jest podpisany"),
+        (_unknown_sender, "nieznanego węzła 'stacja-orlik'"),
+        (_gmina_without_keys, "jest zaszyfrowany, a węzeł nie ma kluczy"),
+    ],
+)
+def test_rejected_bundle_explains_and_imports_nothing(station, gmina_node, setup, fragment):
+    setup(station, gmina_node)
+    _, path = _acp_export(station)
+    shutil.copy(path, gmina_node.root / "var/inbox")
+
+    with pytest.raises(ToolError, match=fragment) as err:
+        tools_for("gmina")["import_bundle"].run(gmina_node, BundleInput())
+    assert "nic nie zostało zaimportowane" in str(err.value)
+    assert gmina_node.store.all(node="stacja-orlik") == []
