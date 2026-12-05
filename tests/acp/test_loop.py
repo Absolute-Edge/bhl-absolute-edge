@@ -11,6 +11,7 @@ from golab.acp.loop import (
     MAX_STEPS,
     NO_DECISION,
     NO_TOOL,
+    OLD_RESULT,
     REJECT,
     run_turn,
 )
@@ -22,8 +23,7 @@ from golab.events.store import EventStore
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.llm.smoke import _seed
 from golab.sync.bundle import MAGIC
-from golab.sync.cli import KEYS_DIR
-from golab.sync.crypto import generate_keys, trust
+from golab.sync.crypto import KEYS_DIR, generate_keys, trust
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -157,9 +157,9 @@ def test_model_sources_are_replaced_by_system_section(ctx, own):
 def test_node_decides_tool_set():
     assert set(tools_for("gmina")) == {
         "ingest_source", "import_bundle", "find_blocked_resources", "forecast_generators",
-        "propose_fuel_plan", "approve_plan", "record_delivery", "fuel_ledger",
+        "propose_fuel_plan", "approve_plan", "record_delivery", "fuel_ledger", "audit_log", "show_source",
     }
-    assert set(tools_for("stacja-orlik")) == {"ingest_source", "preview_export", "export_bundle"}
+    assert set(tools_for("stacja-orlik")) == {"ingest_source", "preview_export", "export_bundle", "audit_log", "show_source"}
 
 
 def test_step_limit_forces_answer_without_tools(ctx):
@@ -430,3 +430,23 @@ def test_rejected_bundle_explains_and_imports_nothing(station, gmina_node, setup
         tools_for("gmina")["import_bundle"].run(gmina_node, BundleInput())
     assert "nic nie zostało zaimportowane" in str(err.value)
     assert gmina_node.store.all(node="stacja-orlik") == []
+
+
+def test_history_keeps_tool_trace_without_stale_results(ctx):
+    result, _ = _turn(ScriptedLLM([_call("forecast_generators"), Reply("AGR-P3: 3.75 h.")]), ctx, text="Co pierwsze?")
+
+    assert [m["role"] for m in result.history] == ["user", "assistant", "tool", "assistant"]
+    assert result.history[1]["tool_calls"][0]["function"]["name"] == "forecast_generators"
+    assert result.history[2]["content"] == OLD_RESULT
+    assert result.history[-1]["content"] == "AGR-P3: 3.75 h."
+
+
+def test_answer_from_history_without_tool_is_nudged(ctx, box):
+    ctx.box = box
+    history = [{"role": "user", "content": "?"}, {"role": "assistant", "content": "AGR-P3 pierwszy."}]
+    llm = ScriptedLLM([Reply("Nic się nie działo."), _call("audit_log"), Reply("Pytano o prognozę.")])
+    rec = Recorder()
+    run_turn(llm, tools_for("gmina"), ctx, box, "s1", history, "Co się działo?", rec)
+
+    assert llm.requests[1][-1]["content"] == NO_TOOL
+    assert rec.started == ["audit_log"]
