@@ -69,7 +69,8 @@ PLACOWKI = [
     ("sklep-rynek", "Sklep i hurtownia przy rynku", "sklep", 98, 108, "C", 0, 0, 8, "patrol"),
     ("budowlana-polna", "Firma budowlana Polna", "firma_sprzet", 70, 84, "C", 0, 0, 8, "telefon"),
     ("gosp-brzozowa", "Gospodarstwo Brzozowa", "rolnik", 30, 170, "C", 0, 0, 12, "patrol"),
-    ("szpital-pow", "Szpital powiatowy (poza gminą)", "szpital", 220, 40, "A", 120, 6, 2, "radio"),
+    # Szpital nie wysyła pakietów: jego stan przychodzi meldunkami radiowymi (meldunki.xlsx), więc bez progu.
+    ("szpital-pow", "Szpital powiatowy (poza gminą)", "szpital", 220, 40, "A", 120, 6, None, "radio"),
     # Odbiorcy bez własnego węzła: nie meldują (puste oczekiwany_meldunek_h), ale niosą ludzi do analizy skutków.
     ("os-lesne", "Osiedle Leśne", "osiedle", 160, 60, "B", 1200, 0, None, None),
     ("os-rynek", "Osiedle Rynek", "osiedle", 95, 112, "B", 800, 0, None, None),
@@ -221,7 +222,7 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
                   ("sklep_otwarty", "TAK", None, "07:30")],
         "Zapasy": [("woda_butelkowana", 2400, "l", None, None, "NIE", "07:30")],
         # Oferta = stan − rezerwa − zobowiązania = 2400 − 900 − 0 = 1500 l (liczy kod, nie placówka).
-        "Oferta": [("woda_butelkowana", 2400, 900, 0, "l", None, "08:00", None, "odbiór własny, cena_zakupu 1,10 zł/l")],
+        "Oferta": [("woda_butelkowana", 2400, 900, 0, "l", None, "08:00", None, "odbiór własny")],
     },
     "budowlana-polna": {
         "Stany": [("prad_z_sieci", "NIE", None, "07:30")],
