@@ -120,3 +120,16 @@ def test_pseudo_citation_is_reported_in_unverified_note(store, results):
     answer = finalize_answer(lambda f: "Brak agregatów [ev:brak danych].", results, store, now=NOW)
     assert not answer.verified
     assert "⚠ niezweryfikowane: ev:brak danych" in answer.text
+
+
+@pytest.mark.parametrize("sep", [", ev:", ",ev:", "; ev:", ", "])
+def test_several_citations_in_one_bracket_are_accepted(store, results, sep):
+    station_id, p3_id = _ids(store)
+    v = validate_answer(f"8000 l i 3,75 h [ev:{station_id[:8]}{sep}{p3_id[:8]}].", results, store)
+    assert v.ok and v.cited_ids == [station_id, p3_id]
+
+
+def test_one_bad_citation_in_a_list_is_flagged_alone(store, results):
+    station_id, _ = _ids(store)
+    v = validate_answer(f"8000 l [ev:{station_id[:8]}, ev:wynik].", results, store)
+    assert not v.ok and v.unknown_refs == ["wynik"] and v.cited_ids == [station_id]

@@ -20,6 +20,8 @@ from golab.schemas import Event, ToolResult
 # Pseudo-cytaty modelu („[ev:brak danych]”, „[ev:wynik]”) trafiają do unknown_refs.
 _REF = re.compile(r"\[ev:([^\]\n]*)\]")
 _HEX_ID = re.compile(r"[0-9a-fA-F]{4,64}")
+# Kilka cytatów w jednym nawiasie: [ev:e8691c1c, ev:d615e8bc] albo [ev:e8691c1c; d615e8bc].
+_REF_SEP = re.compile(r"[,;]\s*(?:ev:)?")
 # Liczba nie może być doklejona do litery ani myślnika (AGR-P3, PLAN-e447cd86). Tysiące mogą mieć spację: „8 000”.
 _NUM = re.compile(r"(?<![\w.,\-])-?(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d+)?(?![\w])|(?<=\s)-\d+(?:[.,]\d+)?(?![\w])")
 # Numeracja listy („1. ”, „2) ”) na początku linii to nie fakt.
@@ -83,7 +85,8 @@ class Validation:
 def _resolve_refs(text: str, store) -> tuple[list[str], list[str]]:
     all_ids = [e.id for e in store.all()]
     cited, unknown = [], []
-    for raw in (m.group(1).strip() for m in _REF.finditer(text)):
+    refs = (part.strip() for m in _REF.finditer(text) for part in _REF_SEP.split(m.group(1)))
+    for raw in refs:
         prefix = raw.lower()
         match = next((eid for eid in all_ids if eid.startswith(prefix)), None) if _HEX_ID.fullmatch(raw) else None
         if match is None:
