@@ -11,7 +11,15 @@ from golab.events.backup import backup_dir
 from golab.events.store import EventStore
 from golab.profiles import load_profile
 from golab.schemas import Source, make_event
-from golab.sync.bundle import MAX_BUNDLE_BYTES, BundleError, import_bundle, preview_export, write_bundle
+from golab.sync.bundle import (
+    MAX_BUNDLE_BYTES,
+    BundleError,
+    apply_bundle,
+    import_bundle,
+    open_bundle,
+    preview_export,
+    write_bundle,
+)
 
 PROFILE = load_profile(Path(__file__).parents[2] / "config/profiles/stacja_paliw.yaml")
 FILE = "data/stacja_orlik/stany.xlsx"
@@ -370,3 +378,47 @@ def test_event_within_clock_skew_tolerance_imported(tmp_path):
 
     report = import_bundle(gmina, path)
     assert report.added == 2
+
+
+def test_open_bundle_rejects_bad_without_writing(tmp_path, monkeypatch):
+    monkeypatch.delenv("GOLAB_BACKUP_DIR", raising=False)
+    _, gmina, _ = _setup(tmp_path)
+    path = tmp_path / "zly.golab"
+    path.write_bytes(_zstd(b"not json"))
+    before = len(gmina.all())
+
+    with pytest.raises(BundleError):
+        open_bundle(path, gmina.node)
+    assert len(gmina.all()) == before
+    assert not backup_dir(gmina).exists()
+
+
+def test_open_bundle_reads_without_writing(tmp_path, monkeypatch):
+    monkeypatch.delenv("GOLAB_BACKUP_DIR", raising=False)
+    stacja, gmina, _ = _setup(tmp_path)
+    exported, path = _export(stacja, tmp_path)
+
+    bundle, sender = open_bundle(path, "gmina")
+    assert sender is None
+    assert [e.id for e in bundle.events] == [e.id for e in exported.events]
+    assert gmina.all() == []
+    assert not backup_dir(gmina).exists()
+
+
+def test_apply_after_open_matches_import_bundle(tmp_path, monkeypatch):
+    monkeypatch.delenv("GOLAB_BACKUP_DIR", raising=False)
+    stacja, _, _ = _setup(tmp_path)
+    _, path = _export(stacja, tmp_path)
+    g1 = EventStore(tmp_path / "g1.db", "gmina")
+    g2 = EventStore(tmp_path / "g2.db", "gmina")
+
+    r1 = import_bundle(g1, path)
+    b, s = open_bundle(path, g2.node)
+    r2 = apply_bundle(g2, b, s, path.name)
+    assert r1 == r2
+    assert r1.added == 1
+    assert apply_bundle(g2, b, s, path.name).added == 0
+
+    other = EventStore(tmp_path / "x.db", "inny")
+    with pytest.raises(BundleError):
+        apply_bundle(other, b, s, path.name)
