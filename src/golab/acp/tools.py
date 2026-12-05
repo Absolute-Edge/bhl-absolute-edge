@@ -19,12 +19,17 @@ from golab.acp.facility import facility_status, municipality_status
 from golab.audit.blackbox import audit_log
 from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
+from golab.events.wydania import PLAN_SUBJECT as OPERATIONAL_SUBJECT
 from golab.ingest.card import STATION_TYPE, profile_for
 from golab.ingest.excel import PHOTO_SUFFIXES, ingest_source
 from golab.ingest.photo import confirm_reading, ingest_photo
 from golab.llm.vision import read_image
+from golab.logistics.plan import (
+    _hm, approve_operational_plan, describe_operational_plan, load_operational_plan, propose_operational_plan, reject_operational_plan,
+)
 from golab.planning.advice import advise
 from golab.planning.fuel import blocked_resources_report, cite, fmt, forecast_generators
+from golab.planning.impact import impact_analysis
 from golab.planning.plan import (
     SUBJECT as PLAN_SUBJECT,
 )
@@ -35,6 +40,7 @@ from golab.planning.plan import (
     load_plan,
     reject_plan,
 )
+from golab.planning.situation import SYMBOL, situation_overview
 from golab.schemas import Event, EventType, Source, ToolResult
 
 log = logging.getLogger("golab.acp.tools")
@@ -45,6 +51,8 @@ NODE_SOURCES = ("data/{slug}/stany.xlsx", "data/gmina_v2/placowki/{node}.xlsx")
 LOW_CONFIDENCE = 0.8
 # Osobny temat, żeby odrzucenie zdjęcia nigdy nie wyglądało na odczyt ani nie dało się go pomylić z potwierdzeniem.
 REJECTED_READING = "odczyt_zeszytu_odrzucony"
+# Narzędzia gminy v2 (#104) włączone tylko z GOLAB_V2_TOOLS=1, po zielonym benchu na qwen3.5:4b.
+V2_TOOLS_ENV = "GOLAB_V2_TOOLS"
 
 
 @dataclass(frozen=True)
@@ -100,6 +108,14 @@ class PlanIdInput(_In):
     plan_id: str | None = Field(None, description="Id planu z wyniku propose_fuel_plan; puste = ostatni zaproponowany plan")
 
 
+class ImpactInput(_In):
+    co_jesli: list[str] = Field(default_factory=list, description='Węzły grafu, które tracą prąd albo funkcję teraz, np. ["SUW-1"]; puste = kiedy każda placówka traci funkcję')
+
+
+class AnyPlanIdInput(_In):
+    plan_id: str | None = Field(None, description="Id planu z wyniku propose_operational_plan albo propose_fuel_plan; puste = ostatni zaproponowany plan")
+
+
 class DeliveryInput(_In):
     plan_id: str | None = Field(None, description="Id zatwierdzonego planu; puste = ostatni zatwierdzony plan")
     generator_id: str = Field(description="Id agregatu z kolejki planu, np. AGR-P3")
@@ -148,6 +164,9 @@ def _latest_plan(ctx: ToolContext, status: str) -> str:
 
 def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
     plan_id = args.plan_id or _latest_plan(ctx, "proposed")
+    operational = load_operational_plan(ctx.store, plan_id)
+    if operational is not None:
+        return _approve_operational(ctx, operational)
     found = load_plan(ctx.store, plan_id)
     if found is None:
         raise ToolError(f"Nie ma planu {plan_id}. Najpierw policz plan (propose_fuel_plan).")
@@ -176,6 +195,139 @@ def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
         on_allow=allow,
         on_reject=reject,
     )
+
+
+def _approve_operational(ctx: ToolContext, plan: dict) -> Approval:
+    if plan["status"] != "proposed":
+        raise ToolError(f"Plan {plan['id']} ma już status {plan['status']}; policz nowy plan (propose_operational_plan).")
+    if not plan["przydzialy"] and not plan["trasy"]:
+        raise ToolError(f"Plan {plan['id']} jest pusty, nie ma czego zatwierdzać: {'; '.join(plan['ostrzezenia']) or 'brak danych'}.")
+
+    def allow() -> ToolResult:
+        auto_backup(ctx.store, "approve_plan")
+        ev = approve_operational_plan(ctx.store, plan["id"], ctx.operator)
+        return ToolResult(summary=f"Plan operacyjny {plan['id']} zatwierdzony przez {ctx.operator}.",
+                          data={"plan_id": plan["id"], "status": ev.value["status"], "event_id": ev.id}, event_ids=[ev.id])
+
+    def reject() -> ToolResult:
+        ev = reject_operational_plan(ctx.store, plan["id"], ctx.operator)
+        return ToolResult(
+            summary=f"Plan operacyjny {plan['id']} odrzucony przez {ctx.operator}. Nic nie zostało zlecone. Możesz policzyć nowy plan "
+            "(propose_operational_plan) albo najpierw odświeżyć dane (import_bundle, ingest_source).",
+            data={"plan_id": plan["id"], "status": ev.value["status"], "event_id": ev.id}, event_ids=[ev.id])
+
+    return Approval(
+        title=f"Zatwierdzić plan operacyjny {plan['id']}?",
+        text=describe_operational_plan(plan),
+        details={"plan_id": plan["id"]},
+        on_allow=allow,
+        on_reject=reject,
+    )
+
+
+def _latest_proposed(ctx: ToolContext) -> str:
+    for event in reversed(ctx.store.all(type=EventType.plan, node=ctx.node)):
+        plan_id = event.value.get("id")
+        if event.subject == OPERATIONAL_SUBJECT:
+            found = load_operational_plan(ctx.store, plan_id)
+            status = found and found["status"]
+        elif event.subject == PLAN_SUBJECT:
+            found = load_plan(ctx.store, plan_id)
+            status = found and found[0].status
+        else:
+            continue
+        if status == "proposed":
+            return plan_id
+    raise ToolError("Nie ma planu do zatwierdzenia. Najpierw policz plan (propose_operational_plan albo propose_fuel_plan).")
+
+
+def _approve_any(ctx: ToolContext, args: AnyPlanIdInput) -> Approval:
+    return _approve(ctx, PlanIdInput(plan_id=args.plan_id or _latest_proposed(ctx)))
+
+
+# Pełny wynik v2 nie mieścił się w num_ctx 4096 qwen3.5:4b (bench #104): model dostaje najwyżej tyle linii, po jednym cytacie.
+V2_TOP = 6
+
+
+def _cite1(zrodla) -> str:
+    return f" [{zrodla[0]}]" if zrodla else ""
+
+
+def _span(a, b) -> str:
+    a, b = _hm(a), _hm(b)
+    return a if a == b else f"{a}–{b}"
+
+
+def _more(items: list, what: str) -> list[str]:
+    return [f"…i jeszcze {len(items) - V2_TOP} {what}."] if len(items) > V2_TOP else []
+
+
+def _compact(full: ToolResult, lines: list[str], data: dict) -> ToolResult:
+    summary = "\n".join(lines)
+    return ToolResult(summary=summary, data=data, event_ids=[i for i in full.event_ids if f"ev:{i[:8]}" in summary])
+
+
+def _situation(ctx: ToolContext, _) -> ToolResult:
+    full = situation_overview(ctx.store)
+    items = full.data["kolejka"]
+    if not items:
+        return full
+    lines = ["Kolejka (najpilniejsze najpierw):"]
+    for n, it in enumerate(items[:V2_TOP], 1):
+        line = f"{n}. {SYMBOL[it['poziom']]} {it['czynnosc']} — termin {_span(it['termin_min'], it['termin_max'])}"
+        line += f", {fmt(it['ludzie'])} osób" if it.get("ludzie") else ""
+        line += f"; odblokowuje: {', '.join(it['odblokowuje'])}" if it.get("odblokowuje") else ""
+        lines.append(line + _cite1(it["zrodla"]))
+    lines += _more(items, "pozycji niżej w kolejce")
+    return _compact(full, lines, {"pozycji": len(items)})
+
+
+def _impact(ctx: ToolContext, a: ImpactInput) -> ToolResult:
+    full = impact_analysis(ctx.store, co_jesli=a.co_jesli)
+    d = full.data
+    # placówki i odbiorcy z rejestru; zasoby (AGR-*, Z1) widać w łańcuchu „przez”
+    rows = [p for p in d["placowki"] if p["termin_min"] and p["nazwa"]]
+    if not rows and not d["co_jesli"]:
+        return full
+    lines = ["Najwcześniejsza utrata funkcji:"]
+    for p in rows[:V2_TOP]:
+        line = f"- {p['nazwa']} ({p['id']}) o {_span(p['termin_min'], p['termin_max'])}"
+        line += f" przez {' → '.join(p['przyczyna'])}" if len(p["przyczyna"]) > 1 else ""
+        line += f", {fmt(p['ludzie'])} osób" if p["ludzie"] else ""
+        lines.append(line + _cite1(p["zrodla"]))
+    lines += _more(rows, "placówek później")
+    if d["co_jesli"]:
+        line = (f"Jeśli {', '.join(d['co_jesli'])} padnie teraz: dotknięte {d['liczba_dotknietych']}, "
+                f"ludzi {fmt(d['ludzie_dotknieci'])}")
+        line += (": " + "; ".join(f"{r['id']} o {_hm(r['termin_po'])}" for r in d["dotkniete"][:V2_TOP])
+                 if d["dotkniete"] else ", nie widzę dodatkowo dotkniętych węzłów")
+        lines.append(line + ".")
+    if d["ostrzezenia"]:
+        lines.append("Ostrzeżenia: " + "; ".join(d["ostrzezenia"][:3]) + ".")
+    return _compact(full, lines, {"co_jesli": d["co_jesli"], "liczba_dotknietych": d["liczba_dotknietych"],
+                                  "ludzie_dotknieci": d["ludzie_dotknieci"]})
+
+
+def _propose(ctx: ToolContext, _) -> ToolResult:
+    full = propose_operational_plan(ctx.store)
+    plan = full.data["plan"]
+    przydzialy, trasy = plan["przydzialy"], plan["trasy"]
+    lines = [f"Plan operacyjny {plan['id']} ({plan['status']})" + (", warunkowy" if plan.get("warunkowy") else "")
+             + f": przydziałów {len(przydzialy)}, tras {len(trasy)}."]
+    for n, p in enumerate(przydzialy[:V2_TOP], 1):
+        line = f"{n}. {p['zasob']}" + (f" {fmt(p['moc_kw'])} kW" if p.get("moc_kw") is not None else "")
+        line += f" {p['od']} → {p['do']}: {fmt(p['ilosc'])}" + (f" {p['jm']}" if p.get("jm") else "")
+        line += f", przyjazd {_hm(p.get('przyjazd'))}" + (f", pojazd {p['pojazd']}" if p.get("pojazd") else "")
+        lines.append(line + _cite1(p.get("zrodla")))
+    lines += _more(przydzialy, "przydziałów")
+    for u in plan["niezaspokojone"][:V2_TOP]:
+        lines.append(f"Niezaspokojone: {u['potrzeba']}: {u['powod']}" + _cite1(u.get("zrodla")))
+    if trasy:
+        lines.append("Trasy: " + ", ".join(f"{t['pojazd']} wyjazd {_hm(t.get('wyjazd'))}" for t in trasy) + ".")
+    if plan["ostrzezenia"]:
+        lines.append("Ostrzeżenia: " + "; ".join(plan["ostrzezenia"][:3]) + ".")
+    lines.append("Pełny plan z trasami i odrzuconymi kandydatami operator zobaczy w oknie zatwierdzenia (approve_plan).")
+    return _compact(full, lines, {"plan_id": plan["id"], "status": plan["status"], "plan_event_id": full.data["plan_event_id"]})
 
 
 def _delivery(ctx: ToolContext, args: DeliveryInput) -> Approval:
@@ -437,6 +589,20 @@ FACILITY_TOOLS = [
     _SHOW_SOURCE,
 ]
 
+V2_TOOLS = [
+    Tool("situation_overview", "Co jest teraz najpilniejsze w gminie: kolejka działań od przyczyn do skutków, z terminem, skutkiem i liczbą ludzi.",
+         NoInput, _situation, "read"),
+    Tool("impact_analysis", "Skutki w grafie zależności: kiedy każda placówka traci funkcję i przez co. Z co_jesli: co jeszcze padnie "
+         "i ilu ludzi to dotknie, gdy podane węzły (np. SUW-1) stracą prąd teraz.",
+         ImpactInput, _impact, "read"),
+    Tool("propose_operational_plan", "Liczy plan operacyjny dla całej gminy: kto komu wiezie agregat, paliwo albo wodę, którym pojazdem "
+         "i którą trasą, oraz kurs patrolu. To tylko propozycja; zatwierdza ją approve_plan.",
+         NoInput, _propose, "think"),
+    # Ta sama nazwa co w MVP: w słowniku tools_for zastępuje approve_plan na jego miejscu.
+    Tool("approve_plan", "Zatwierdza plan (operacyjny albo paliwowy). Wymaga zgody operatora gminy.", AnyPlanIdInput, _approve_any, "edit"),
+]
+
+
 GMINA_TOOLS = [
     _INGEST,
     Tool("read_photo", "Czyta zdjęcie zeszytu agregatu lokalnym modelem wizyjnym i pokazuje odczyt do potwierdzenia. "
@@ -464,7 +630,8 @@ GMINA_TOOLS = [
 
 def tools_for(node: str) -> dict[str, Tool]:
     if node == GMINA:
-        tools = GMINA_TOOLS
+        # V2_TOOLS na końcu: ich approve_plan zastępuje w słowniku ten z MVP na tym samym miejscu.
+        tools = GMINA_TOOLS + V2_TOOLS if os.environ.get(V2_TOOLS_ENV) == "1" else GMINA_TOOLS
     else:
         profile = profile_for(node)
         tools = FACILITY_TOOLS if profile is not None and profile.typ != STATION_TYPE else STATION_TOOLS
