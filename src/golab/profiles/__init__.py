@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,8 @@ import yaml
 from golab.schemas import Event, FacilityProfile, event_id
 
 __all__ = ["filter_for_export", "load_profile"]
+
+_EVENT_ID = re.compile(r"[0-9a-f]{64}")  # format event_id (sha256 hex)
 
 
 def load_profile(path: str | Path) -> FacilityProfile:
@@ -30,9 +33,19 @@ def filter_for_export(event: Event, profile: FacilityProfile) -> Event | None:
     # Arkusz klientów nie może opuścić węzła, a sama lokalizacja by o nim mówiła.
     if "klienci" in event.source.locator.casefold():
         return None
+    # Niepotwierdzony odczyt (każdego rodzaju, też z literówką w "zdjecie") zostaje w placówce, dopóki człowiek go nie sprawdzi.
+    if "odczyt" in event.value and event.value.get("potwierdzone") is not True:
+        return None
     value = _filter(event.value, set(profile.export), set(profile.never))
     if not value:
         return None
+    # Gmina musi wiedzieć, że liczba pochodzi ze zdjęcia. Wartości sprawdzane, nie kopiowane, żeby nie przemycić nazwiska;
+    # potwierdzil/wpisal (osoby) wychodzą tylko przez białą listę profilu.
+    if event.value.get("odczyt") == "zdjecie":
+        value.update(odczyt="zdjecie", potwierdzone=True)
+        potwierdza = event.value.get("potwierdza")
+        if isinstance(potwierdza, str) and _EVENT_ID.fullmatch(potwierdza):
+            value["potwierdza"] = potwierdza
     # Dopiero po filtrze: filtr nie usunie znacznika, a podrobiony _pochodzi_z z oryginału zostanie wycięty.
     value["_pochodzi_z"] = event.id
     return event.model_copy(

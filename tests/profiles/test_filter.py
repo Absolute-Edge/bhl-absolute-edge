@@ -141,3 +141,94 @@ def test_original_event_not_mutated():
     filter_for_export(original, _profile())
     assert "cena_on" in original.value
     assert json.dumps(original.model_dump(mode="json"), sort_keys=True) == before
+
+
+DPS_PATH = Path(__file__).parents[2] / "config/profiles/dps.yaml"
+ZESZYT = "data/dps_lesna/zeszyt_2026-12-05.jpg"
+READING = {
+    "agregat_id": "AG-DPS-1",
+    "data": "2026-12-05",
+    "godzina": "06:00",
+    "paliwo_litry": 142.0,
+    "wpisal": "Anna Nowak",
+    "pewnosc": 0.82,
+    "odczyt": "zdjecie",
+    "potwierdzone": False,
+}
+
+
+def _odczyt(value, seq=1):
+    return make_event(
+        node="dps-lesna",
+        seq=seq,
+        type="status",
+        subject="odczyt_zeszytu",
+        value=value,
+        source=Source(file=ZESZYT, locator="wiersz 3"),
+        author="ocr",
+    )
+
+
+def test_load_dps_profile():
+    profile = load_profile(DPS_PATH)
+    assert profile.node == "dps-lesna"
+    assert set(profile.export) == {"agregat_id", "data", "godzina", "paliwo_litry"}
+    assert {"wpisal", "potwierdzil"} <= set(profile.never)
+    assert not {"wpisal", "potwierdzil"} & set(profile.export)
+
+
+def test_unconfirmed_photo_reading_not_exported():
+    assert filter_for_export(_odczyt(READING), load_profile(DPS_PATH)) is None
+    for flag in [None, "tak", 1]:
+        value = {k: v for k, v in READING.items() if k != "potwierdzone"}
+        if flag is not None:
+            value["potwierdzone"] = flag
+        assert filter_for_export(_odczyt(value), load_profile(DPS_PATH)) is None
+
+
+def test_confirmed_photo_reading_exported():
+    unconfirmed = _odczyt(READING, seq=1)
+    confirmed = _odczyt(
+        {**READING, "potwierdzone": True, "potwierdzil": "Marek Zieliński", "potwierdza": unconfirmed.id},
+        seq=2,
+    )
+    result = filter_for_export(confirmed, load_profile(DPS_PATH))
+    assert result.value == {
+        "agregat_id": "AG-DPS-1",
+        "data": "2026-12-05",
+        "godzina": "06:00",
+        "paliwo_litry": 142.0,
+        "odczyt": "zdjecie",
+        "potwierdzone": True,
+        "potwierdza": unconfirmed.id,
+        "_pochodzi_z": confirmed.id,
+    }
+    js = result.model_dump_json()
+    assert "Anna Nowak" not in js
+    assert "Marek Zieliński" not in js
+    assert "pewnosc" not in result.value
+
+
+def test_odczyt_meta_only_for_photo_readings():
+    value = {"paliwo_on_litry": 1, "potwierdzone": True, "potwierdza": "x"}
+    original = _ev(value)
+    result = filter_for_export(original, _profile())
+    assert result.value == {"paliwo_on_litry": 1, "_pochodzi_z": original.id}
+
+
+def test_photo_meta_alone_yields_none():
+    value = {"odczyt": "zdjecie", "potwierdzone": True, "potwierdza": "x", "wpisal": "A"}
+    assert filter_for_export(_odczyt(value), load_profile(DPS_PATH)) is None
+
+
+def test_any_unconfirmed_reading_kind_stays_home():
+    # Literówka w rodzaju odczytu nie może otworzyć bramy.
+    assert filter_for_export(_odczyt({**READING, "odczyt": "zdjęcie"}), load_profile(DPS_PATH)) is None
+
+
+def test_potwierdza_must_be_event_id():
+    for bad in ["Marek Zieliński", {"imie": "Marek", "pesel": "123"}, "A" * 64]:
+        value = {**READING, "potwierdzone": True, "potwierdza": bad}
+        result = filter_for_export(_odczyt(value), load_profile(DPS_PATH))
+        assert "potwierdza" not in result.value
+        assert "Marek" not in result.model_dump_json()
