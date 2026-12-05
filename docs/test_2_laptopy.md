@@ -30,8 +30,8 @@ Ważne: skrypty trzymają dane w `var/laptop_a` i `var/laptop_b` (osobna baza i 
 
 Wymiana kluczy wymaga dwóch rund. Apteka szyfruje pakiet kluczem publicznym gminy, więc najpierw musi mieć `gmina.pub`. Najkrótsza kolejność to **B → A → B**:
 
-1. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt tworzy klucze gminy (tylko gdy ich brak), kopiuje `gmina.pub` na pendrive i wczytuje rejestr gminy (`data/gmina_v2/{placowki,agregaty,zaleznosci,drogi}.xlsx`). Pakietów jeszcze nie ma.
-2. **Laptop A:** `scripts/laptop_a.sh <pendrive>`. Skrypt tworzy klucze apteki, kopiuje `apteka-lipowa.pub` na pendrive, ufa `gmina.pub` (`golab trust`), wczytuje `data/gmina_v2/placowki/apteka-lipowa.xlsx` i eksportuje pakiet dla gminy. Właściciel apteki widzi, co wyjdzie, i odpowiada na pytanie „Wysłać? [t/N]”. Opcja `--yes` pomija pytanie. Używaj jej tylko w automatycznych przebiegach na sucho. W prawdziwym teście zgoda zostaje.
+1. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt tworzy klucze gminy (tylko gdy ich brak), kopiuje `gmina.pub` na pendrive generuje rejestr gminy z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko gmina` do `var/laptop_b/gmina/`) i wczytuje `{placowki,agregaty,zaleznosci,drogi}.xlsx`. Pakietów jeszcze nie ma.
+2. **Laptop A:** `scripts/laptop_a.sh <pendrive>`. Skrypt tworzy klucze apteki, kopiuje `apteka-lipowa.pub` na pendrive, ufa `gmina.pub` (`golab trust`), generuje kartę apteki z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko apteka-lipowa` do `var/laptop_a/karta/`), wczytuje ją i eksportuje pakiet dla gminy. Właściciel apteki widzi, co wyjdzie, i odpowiada na pytanie „Wysłać? [t/N]”. Opcja `--yes` pomija pytanie. Używaj jej tylko w automatycznych przebiegach na sucho. W prawdziwym teście zgoda zostaje.
 3. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt ufa `apteka-lipowa.pub`, importuje `*__gmina__*.golab` z pendrive'a i pokazuje `golab status`.
 
 Jeśli zaczniesz od A: pierwsza runda A kończy się komunikatem „Na pendrivie nie ma gmina.pub. Zanieś pendrive na laptop B, uruchom scripts/laptop_b.sh i wróć tutaj.” (kod 0). Wtedy kolejność to A → B → A → B.
@@ -46,7 +46,7 @@ powershell -ExecutionPolicy Bypass -File scripts\laptop_b.ps1 -Pendrive E:\golab
 Ponowne uruchomienie jest bezpieczne:
 
 - Klucze nie są generowane od nowa. `golab keys` przy istniejącym kluczu kończy się błędem `[Errno 17] File exists`, więc skrypt woła go tylko przy braku klucza.
-- Ingest tego samego Excela nie dubluje zdarzeń.
+- Każde uruchomienie generuje dane od nowa z bieżącą godziną, więc ingest dopisuje świeży odczyt, a w stanie liczy się najnowszy. Pliki z repo (`data/gmina_v2/`) mają godziny dnia demo i w inny dzień wyszłyby jako „nieaktualne” albo „z przyszłości”.
 - Powtórny import daje duplikaty, nie nowe zdarzenia.
 
 ## 3. Te same kroki ręcznie
@@ -58,13 +58,15 @@ Blok z komendami, które wykonują skrypty. `<pendrive>` to katalog na pendrive'
 uv run golab keys --node apteka-lipowa --keys-dir var/laptop_a/keys
 cp var/laptop_a/keys/apteka-lipowa.pub <pendrive>/
 uv run golab trust --node gmina --pub <pendrive>/gmina.pub --keys-dir var/laptop_a/keys
-uv run golab ingest --db var/laptop_a/golab.db --node apteka-lipowa data/gmina_v2/placowki/apteka-lipowa.xlsx
+uv run python scripts/gen_gmina_v2.py --teraz --tylko apteka-lipowa --out var/laptop_a/karta
+uv run golab ingest --db var/laptop_a/golab.db --node apteka-lipowa var/laptop_a/karta/apteka-lipowa.xlsx
 uv run golab export --db var/laptop_a/golab.db --profile config/profiles/apteka.yaml --to gmina --out <pendrive> --keys-dir var/laptop_a/keys
 
 # B (gmina)
 uv run golab keys --node gmina --keys-dir var/laptop_b/keys
 cp var/laptop_b/keys/gmina.pub <pendrive>/
-uv run golab ingest --db var/laptop_b/golab.db --node gmina data/gmina_v2/placowki.xlsx    # i agregaty, zaleznosci, drogi
+uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out var/laptop_b/gmina
+uv run golab ingest --db var/laptop_b/golab.db --node gmina var/laptop_b/gmina/placowki.xlsx    # i agregaty, zaleznosci, drogi
 uv run golab trust --node apteka-lipowa --pub <pendrive>/apteka-lipowa.pub --keys-dir var/laptop_b/keys
 uv run golab import --db var/laptop_b/golab.db --node gmina --keys-dir var/laptop_b/keys <pendrive>/apteka-lipowa__gmina__*.golab
 uv run golab status --db var/laptop_b/golab.db --node gmina
@@ -100,7 +102,7 @@ Uwaga dla Air: `golab acp` bierze klucze z `var/keys` i zapisuje pakiety do `var
 
 | Krok | Oczekiwany wynik |
 |---|---|
-| Ingest apteki | `Wczytano data/gmina_v2/placowki/apteka-lipowa.xlsx: 1× stan_placowki, 2× zapas, 1× potrzeba.` |
+| Ingest apteki | `Wczytano var/laptop_a/karta/apteka-lipowa.xlsx: 1× stan_placowki, 2× zapas, 1× potrzeba.` |
 | Podgląd eksportu | 4 zdarzenia. Wychodzą tylko pola z białej listy `apteka.yaml`: `prad_z_sieci=False`, `lodowka_dziala=False`, `temperatura_lodowki_c=6.0`, zapas chłodu `autonomia_h=4.5`, insulina `ilosc=60.0 op.`, potrzeba agregatu `moc_kw_min=1.0`. Nie wychodzą pacjenci, recepty, sprzedaż ani ceny (lista `never`). Linia `Podpisany i zaszyfrowany.` |
 | Eksport | `Zapisano <pendrive>/apteka-lipowa__gmina__<hash>.golab (~1 KB)` |
 | Odmowa zgody (`n`) | `Wysłać? [t/N] Anulowano, nic nie zapisano.`, kod 1. Na pendrivie nie ma pakietu. |
