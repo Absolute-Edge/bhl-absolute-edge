@@ -17,7 +17,7 @@ def test_scenario_has_one_blocked_station(store):
     (blocked,) = find_blocked_resources(store)
 
     station_ev = store.all(subject="stan_stacji")[0]
-    assert blocked.node == "gmina"  # zdarzenie dopisane lokalnie; z pakietu przyjdzie z node stacji
+    assert blocked.node == "stacja-orlik"
     assert blocked.fuel == {"on": 8000.0, "pb": 5000.0}
     assert blocked.przylacze_agregatu is True
     assert blocked.moc_przylacza_kw == 20.0
