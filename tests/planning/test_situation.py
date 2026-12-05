@@ -229,3 +229,41 @@ def test_edge_to_generator_id_resolves_to_its_facility(store):
     # Przyczyna stoi przed swoim skutkiem, ale nie przed cudzymi, wcześniejszymi terminami (wodociąg, AGR-P3).
     assert ids(kolejka).index("stacja-orlik") == ids(kolejka).index("dps-lesna") - 1
     assert ids(kolejka)[0] == "wodociag"
+
+
+def test_deadline_propagates_through_dependency_graph(empty_store):
+    """#95: odbiorca bez własnego zapasu traci funkcję po buforze od upadku źródła (termin z impact_analysis)."""
+    s = empty_store
+    registry(s, "zrodlo", "B", 10)
+    registry(s, "odbiorca", "A", 500)
+    zapas(s, "zrodlo", "woda", measured=NOW, autonomia_h=2.0)
+    zapas(s, "odbiorca", "woda", measured=NOW, autonomia_h=10.0)
+    depends(s, "zrodlo", "odbiorca", rodzaj="woda", bufor_h=1)
+
+    odbiorca = next(it for it in queue(s) if it["node"] == "odbiorca")
+    placowka = next(p for p in situation_snapshot(s, NOW)["placowki"] if p["id"] == "odbiorca")
+
+    assert odbiorca["termin_min"] == (NOW + timedelta(hours=3)).isoformat()  # 2 h źródła + 1 h bufora, nie 10 h
+    assert placowka["przyczyna"] == ["zrodlo", "odbiorca"]
+    assert "zrodlo → odbiorca" in odbiorca["skutek"]
+
+
+def test_station_without_own_edges_does_not_claim_all_generators_when_graph_exists(store):
+    depends(store, "stacja-orlik", "AGR-DPS")
+    store.append(make_event("stacja-bor", 1, "status", "stan_stacji",
+                            {"paliwo_on_litry": 3000.0, "dystrybutor_dziala": False, "przylacze_agregatu": False,
+                             "czas_pomiaru": (NOW - timedelta(hours=1)).isoformat()}, SRC, "ingest_source"))
+
+    bor = next(it for it in queue(store) if it["node"] == "stacja-bor")
+
+    assert bor["odblokowuje"] == [] and bor["poziom"] == "NORMALNE"
+    assert bor["czynnosc"].startswith("Sprowadź elektryka")
+
+
+def test_never_reported_facility_with_known_deadline_stays_in_queue(store):
+    """Placówka nie wysłała pakietu, ale gmina zna termin jej agregatu: to skutek z terminem, nie „?”."""
+    registry(store, "dps-lesna", "A", 38, oczekiwany_h=2)
+
+    dps = next(it for it in queue(store) if it["node"] == "dps-lesna")
+
+    assert dps["poziom"] != "BRAK_DANYCH" and dps["termin_min"]

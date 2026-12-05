@@ -1,7 +1,7 @@
 """Obraz sytuacji gminy (v2, #96): kolejka priorytetów i jeden JSON dla panelu i `golab status` (§4.3, §10.2).
 
-Rachunki robi kod. Termin placówki to najwcześniejsze wyczerpanie jej zasobu krytycznego (`stock_deadlines`, #94).
-Z grafem zależności (#95) zastąpi go `impact_analysis`. Działanie odblokowujące (stacja bez prądu) dziedziczy
+Rachunki robi kod. Termin placówki to najwcześniejsze wyczerpanie jej zasobu krytycznego (`stock_deadlines`, #94),
+a jeśli graf zależności (#95, `impact_analysis`) daje wcześniejszy, to ten, ze ścieżką przyczyny. Działanie odblokowujące (stacja bez prądu) dziedziczy
 najwcześniejszy termin swoich skutków i stoi w kolejce przed nimi. Brak danych to „?”, nigdy „w porządku”.
 """
 
@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 from golab.events.blind_spots import find_blind_spots
 from golab.planning.fuel import STALE_AFTER_H, _latest, _trusted, find_blocked_resources, in_future, measured_at
+from golab.planning.impact import impact_analysis
 from golab.planning.stock import stock_deadlines, stock_rows
 from golab.schemas import BlockedResource, Event, EventType, ToolResult
 
@@ -20,7 +21,6 @@ PILNE_H, UWAGA_H = 3.0, 8.0
 POZIOM_ORDER = {"PILNE": 0, "UWAGA": 1, "BRAK_DANYCH": 2, "NORMALNE": 3}
 KLASA_ORDER = {"A": 0, "B": 1, "C": 2}
 SYMBOL = {"PILNE": "▲", "UWAGA": "◆", "BRAK_DANYCH": "?", "NORMALNE": "●"}
-UNKNOWN_KINDS = ("nigdy", "stare")  # brak pola przy znanym terminie nie spycha placówki do „?”
 NOT_OWN = "rejestr gminy prowadzi gmina"
 
 
@@ -77,13 +77,13 @@ def _facility(fid: str, reg: Event | None, deadline: dict | None, blocked: bool,
         stan = "nie_dziala"
     else:
         stan = "dziala"
-    zrodla = ([_ev(reg.id)] if reg else []) + [_ev(e) for e in (deadline or {}).get("zrodla", [])]
+    zrodla = list(dict.fromkeys(([_ev(reg.id)] if reg else []) + (deadline or {}).get("cites", [])))
     return {
         "id": fid, "nazwa": v.get("nazwa") or fid, "typ": v.get("typ"), "x": v.get("x"), "y": v.get("y"),
         "klasa": v.get("klasa"), "ludzie": v.get("ludzie"), "ludzie_lezacy": v.get("ludzie_lezacy"), "stan": stan,
         "najwczesniej_min": _iso(deadline and deadline["termin_min"]),
         "najwczesniej_max": _iso(deadline and deadline["termin_max"]),
-        "przyczyna": [deadline["zasob"]] if deadline else [],
+        "przyczyna": (deadline.get("przyczyna") or [deadline["zasob"]]) if deadline else [],
         "wiek_min": fresh["wiek_min"] if fresh else None, "zrodla": zrodla,
     }
 
@@ -104,11 +104,18 @@ def _clock(iso: str | None) -> str:
 def _effect_item(place: dict, deadline: dict, now: datetime) -> dict:
     poziom, _ = _level(deadline["termin_min"], now)
     termin = (_iso(deadline["termin_min"]), _iso(deadline["termin_max"]))
-    skutek = (
-        f"{place['nazwa']}: {deadline['zasob']} skończy się między {_clock(termin[0])} a {_clock(termin[1])}, "
-        f"dotyczy {place.get('ludzie') or 0} osób"
-    )
-    return _item(place["id"], poziom, f"Zabezpiecz {deadline['zasob']} dla {place['nazwa']}", termin, skutek,
+    path = deadline.get("przyczyna") or []
+    if len(path) > 1:  # termin z grafu: placówka traci funkcję, bo padnie źródło
+        what, skutek = path[0], (
+            f"{place['nazwa']} traci funkcję między {_clock(termin[0])} a {_clock(termin[1])} przez "
+            f"{' → '.join(path)}, dotyczy {place.get('ludzie') or 0} osób"
+        )
+    else:
+        what, skutek = deadline["zasob"], (
+            f"{place['nazwa']}: {deadline['zasob']} skończy się między {_clock(termin[0])} a {_clock(termin[1])}, "
+            f"dotyczy {place.get('ludzie') or 0} osób"
+        )
+    return _item(place["id"], poziom, f"Zabezpiecz {what} dla {place['nazwa']}", termin, skutek,
                  place, place["zrodla"], place["wiek_min"] or 0, "dopasuj_zasob")
 
 
@@ -151,7 +158,8 @@ def _queue(now, registry, deadlines, blocked, fresh, spots, deps, gen_node) -> t
               for fid in set(registry) | set(deadlines) | set(blocked)}
     by_node: dict[str, list[dict]] = {}
     for s in spots:
-        if s["rodzaj"] in UNKNOWN_KINDS:
+        # „Nigdy nie meldował” przy terminie znanym z danych gminy (agregat w rejestrze) to nie „?”.
+        if s["rodzaj"] == "stare" or (s["rodzaj"] == "nigdy" and s["node"] not in deadlines):
             by_node.setdefault(s["node"], []).append(s)
     items: dict[str, dict] = {}
     for fid, place in places.items():
@@ -161,12 +169,30 @@ def _queue(now, registry, deadlines, blocked, fresh, spots, deps, gen_node) -> t
             items[fid] = _effect_item(place, deadlines[fid], now)
     for fid, b in blocked.items():
         targets = [d.value["do"] for d in deps if d.value.get("od") == fid and d.value.get("rodzaj") == "paliwo"]
-        # Bez krawędzi paliwowych zachowanie MVP: stacja tankuje wszystkie agregaty krytyczne.
-        targets = targets or sorted(gen_node)
+        # Bez grafu zależności (dane MVP) stacja tankuje wszystkie agregaty krytyczne; z grafem tylko swoich odbiorców.
+        targets = targets or ([] if deps else sorted(gen_node))
         nodes = list(dict.fromkeys(gen_node.get(t, t) for t in targets))
         effects = [items[n] for n in nodes if n in items]
         items[fid] = _cause_item(b, places[fid], targets, effects, fresh.get(fid), now)
     return sorted(items.values(), key=_sort_key), places
+
+
+def _deadlines(store, now: datetime, registry: dict, warnings: list[str]) -> tuple[dict[str, dict], list[str]]:
+    """Termin każdej placówki: własny (`stock_deadlines`) albo wcześniejszy z grafu zależności (`impact_analysis`)."""
+    own = stock_deadlines(store, now)
+    out = {fid: {**d, "cites": [_ev(e) for e in d["zrodla"]]} for fid, d in own.items()}
+    impact = impact_analysis(store, now, own=own)
+    warnings += impact.data.get("ostrzezenia", [])
+    for p in impact.data["placowki"]:
+        fid, path = p["id"], p["przyczyna"]
+        # Węzły infrastruktury grafu (SUW-1, Z1) nie są placówkami: tylko rejestr albo własny termin.
+        if not p["termin_min"] or len(path) < 2 or (fid not in registry and fid not in own):
+            continue
+        t_min, t_max = datetime.fromisoformat(p["termin_min"]), datetime.fromisoformat(p["termin_max"])
+        if fid not in out or t_min < out[fid]["termin_min"]:
+            out[fid] = {"termin_min": t_min, "termin_max": t_max, "zasob": path[0], "zrodla": [],
+                        "przyczyna": path, "cites": p["zrodla"]}
+    return out, impact.event_ids
 
 
 def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
@@ -176,7 +202,7 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
     roads = _own_rows(store, "droga", lambda e: e.value.get("odcinek") or None, warnings)
     swiezosc_rows, _ = _freshness(store, registry, now)
     fresh = {w["node"]: w for w in swiezosc_rows}
-    deadlines = stock_deadlines(store, now)
+    deadlines, impact_ids = _deadlines(store, now, registry, warnings)
     gen_node = {r["zasob"].removeprefix("paliwo "): r["node"] for r in stock_rows(store, now)[0] if r["rodzaj"] == "agregat"}
     blocked = {b.node: b for b in find_blocked_resources(store, warnings)}
     spots = find_blind_spots(store, now)
@@ -208,6 +234,7 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
     warnings += spots.data["ostrzezenia"]
     cited = [r.id for r in registry.values()] + [d.id for d in deps] + [r.id for r in roads.values()] + spots.event_ids
     cited += [eid for b in blocked.values() for eid in b.event_ids] + [e for d in deadlines.values() for e in d["zrodla"]]
+    cited += impact_ids
     return snapshot, list(dict.fromkeys(warnings)), list(dict.fromkeys(cited))
 
 
