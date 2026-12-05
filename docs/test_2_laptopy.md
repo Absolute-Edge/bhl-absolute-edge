@@ -75,7 +75,9 @@ Blok grupuje komendy według laptopa. Uruchamiaj je w kolejności z sekcji 2: na
 ## 4. Gmina: dashboard i pytania do AI
 
 - Serwer: `uv run golab serve --db var/laptop_b/golab.db --node gmina --port 8765 --keys-dir var/laptop_b/keys`. Słucha tylko na 127.0.0.1.
-- Dziś w `main` jest samo API. `GET /` zwraca 404. Strona dashboardu czyta `GET /api/snapshot`. Kontrakt jest w docstringu `src/golab/sync/api.py`.
+- Dashboard: otwórz `ui/index.html` w przeglądarce (działa z dysku, bez internetu) albo podaj go przez `python -m http.server 8080 --bind 127.0.0.1 --directory ui` i wejdź na http://localhost:8080. Strona co 5 s czyta `GET /api/snapshot`. Inny adres API: `?api=http://127.0.0.1:PORT`. Kontrakt jest w docstringu `src/golab/sync/api.py`.
+- Na dashboardzie: przycisk „Wczytaj pakiet z pendrive'a” (albo przeciągnij plik `.golab` na mapę) robi to samo co curl niżej. Po imporcie apteka zmienia się z „brak danych” na stan z pakietu, a świeże dane rosną do 9 z 9.
+- Pola, których snapshot jeszcze nie ma (ostatni pakiet, kopia zapasowa, dyżur), dashboard pokazuje jako `?`.
 - Import przez API zamiast `golab import`:
 
 ```bash

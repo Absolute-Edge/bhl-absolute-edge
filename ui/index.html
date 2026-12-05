@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gołąb.ai · Sztab kryzysowy</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+<header class="top">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 100 100" role="img" aria-label="Logo gołąb.ai"><path d="M50 4C29 4 14 20 14 40C14 63 50 96 50 96C50 96 86 63 86 40C86 20 71 4 50 4Z" fill="#fff"/><path d="M84 29L98 36L84 42Z" fill="#fff"/><circle cx="64" cy="29" r="5" fill="#141618"/><path d="M26 46C36 58 54 61 72 52" fill="none" stroke="#141618" stroke-width="7" stroke-linecap="round"/></svg>
+    <div class="brand-txt"><b>gołąb.ai</b><span>Sztab kryzysowy</span></div>
+  </div>
+  <div class="spacer"></div>
+  <button id="urgent" class="urgent" hidden>
+    <span class="tri tri-red small">!</span>
+    <span class="stack"><span class="lbl">Najpilniejsze</span><span id="urgent-txt" class="val"></span></span>
+  </button>
+  <div class="cell"><span class="lbl">Świeże dane</span><span id="fresh" class="val">?</span></div>
+  <div class="cell"><span class="lbl">Ostatni pakiet</span><span id="last-pkg" class="val">?</span></div>
+  <div class="cell clock"><span id="clock" class="big">--:--</span><span id="date" class="lbl"></span></div>
+  <button id="night" class="icon-btn" aria-label="Tryb nocny" aria-pressed="false">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+  </button>
+</header>
+
+<main class="main">
+  <section class="panel map-panel" aria-label="Mapa gminy">
+    <div class="panel-bar">
+      <h2>Mapa gminy</h2>
+      <span id="map-summary" class="muted"></span>
+      <span class="spacer"></span>
+      <label class="btn" for="pkg-file">Wczytaj pakiet z pendrive'a</label>
+      <input id="pkg-file" type="file" accept=".golab" hidden>
+    </div>
+    <div class="map-area" id="map-area">
+      <div class="map" id="map">
+        <svg id="links" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div id="pins"></div>
+        <div id="popup" class="popup" hidden></div>
+        <span class="map-note">Mapa poglądowa: układ uproszczony, odległości nie w skali</span>
+      </div>
+      <div id="map-empty" class="map-empty" hidden></div>
+    </div>
+    <div class="legend">
+      <b>Legenda</b>
+      <span><span class="tri tri-red small">!</span>Pilne</span>
+      <span><span class="tri tri-amber small">!</span>Uwaga</span>
+      <span><span class="tri tri-green small">✓</span>Działa</span>
+      <span><span class="tri tri-grey small">×</span>Zablokowana</span>
+      <span><span class="ring ring-hit"></span>Dotknięta skutkiem</span>
+      <span><span class="ring ring-unk"></span>Brak danych</span>
+      <span class="sep"></span>
+      <span><span class="ln ln-paliwo"></span>paliwo</span>
+      <span><span class="ln ln-woda"></span>woda</span>
+      <span><span class="ln ln-prad"></span>prąd</span>
+      <span><span class="ln ln-chlod"></span>chłód</span>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="panel ask" aria-label="Zapytanie">
+      <h2>Zapytaj asystenta</h2>
+      <div id="chat" class="chat" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form id="ask-form" class="ask-row">
+        <label for="ask" class="sr-only">Pytanie</label>
+        <input id="ask" autocomplete="off" maxlength="2000" placeholder="Np. co zależy od stacji Orlik?">
+        <button type="submit" class="btn dark">Wyślij</button>
+      </form>
+    </section>
+
+    <section class="panel queue" aria-label="Kolejka działań">
+      <div class="panel-bar">
+        <h2>Co robić teraz</h2>
+        <span id="queue-summary" class="muted"></span>
+      </div>
+      <div id="queue" class="queue-list"></div>
+    </section>
+  </aside>
+</main>
+
+<footer class="foot">
+  <span id="api-state">API: łączę…</span>
+  <span id="data-state"></span>
+  <span class="spacer"></span>
+  <span>Kopia zapasowa: <b id="backup">?</b></span>
+  <span>Dyżur: <b id="operator">?</b></span>
+</footer>
+
+<div id="toast" class="toast" role="status" hidden></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

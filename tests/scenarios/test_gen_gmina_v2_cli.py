@@ -11,7 +11,7 @@ from golab.ingest.excel import ingest_source
 from golab.planning.situation import situation_snapshot
 from golab.profiles import load_profiles
 from golab.sync.bundle import apply_bundle, preview_export
-from test_gmina_v2 import GMINA_FILES, gen
+from test_gmina_v2 import GMINA_FILES, _content, gen
 
 
 def test_only_one_card_goes_flat_to_out_dir(tmp_path):
@@ -66,7 +66,7 @@ def test_blank_card_keeps_sheets_headers_and_row_names_without_values(tmp_path):
 
 def test_repo_files_still_match_default_generator(tmp_path):
     for path in gen.generate(tmp_path):
-        assert (gen.REPO / path.relative_to(tmp_path)).read_bytes() == path.read_bytes()
+        assert _content(gen.REPO / path.relative_to(tmp_path)) == _content(path)  # treść, nie bajty zipa (Windows)
 
 
 def test_water_utility_has_a_short_name():
