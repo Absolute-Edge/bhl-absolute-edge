@@ -1,0 +1,44 @@
+"""Profil obiektu i filtr eksportu: z węzła wychodzą tylko klucze z białej listy profilu."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from golab.schemas import Event, FacilityProfile, event_id
+
+__all__ = ["filter_for_export", "load_profile"]
+
+
+def load_profile(path: str | Path) -> FacilityProfile:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    return FacilityProfile.model_validate(data)
+
+
+def _filter(obj: Any, allowed: set[str], banned: set[str]) -> Any:
+    # Ta sama biała lista na każdym poziomie zagnieżdżenia: celowo, nieznany klucz nigdy nie wycieknie.
+    if isinstance(obj, dict):
+        return {k: _filter(v, allowed, banned) for k, v in obj.items() if k in allowed and k not in banned}
+    if isinstance(obj, list):
+        return [_filter(x, allowed, banned) for x in obj]
+    return obj
+
+
+def filter_for_export(event: Event, profile: FacilityProfile) -> Event | None:
+    # Arkusz klientów nie może opuścić węzła, a sama lokalizacja by o nim mówiła.
+    if "klienci" in event.source.locator.casefold():
+        return None
+    value = _filter(event.value, set(profile.export), set(profile.never))
+    if not value:
+        return None
+    # Dopiero po filtrze: filtr nie usunie znacznika, a podrobiony _pochodzi_z z oryginału zostanie wycięty.
+    value["_pochodzi_z"] = event.id
+    return event.model_copy(
+        update={
+            "id": event_id(event.node, event.type, event.subject, value, event.source),
+            "value": value,
+            "sig": None,  # podpis oryginału nie obejmuje nowej treści
+        }
+    )
