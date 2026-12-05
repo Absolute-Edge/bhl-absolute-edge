@@ -62,6 +62,8 @@ FACILITY_HINT = (
 ADVISE_HINT = (
     "  Pytanie „co mam zrobić (np. w ciągu godziny)?”, „na co uważać?” albo „czego nie wiemy?” to advise. Odpowiedź ułóż w sekcjach "
     "**Wniosek:**, **Działania:** (porady z wyniku advise w tej samej kolejności) i **Czego nie wiemy:**.\n"
+    "  Gdy wynik narzędzia nie mówi o tym, o co pyta operator (np. pyta o łóżka, a wynik jest o paliwie), odpowiedz „?” "
+    "i napisz, że nie mamy tych danych. Nie podawaj wtedy żadnej liczby.\n"
 )
 HINTS = {"facility_status": FACILITY_HINT, "advise": ADVISE_HINT}
 

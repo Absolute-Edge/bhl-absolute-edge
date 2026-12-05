@@ -8,6 +8,7 @@ tak samo (HISTORY_TURNS). Okna zgody są zatwierdzane automatycznie.
 from __future__ import annotations
 
 import importlib.util
+import re
 import shutil
 import sys
 import tempfile
@@ -62,8 +63,8 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
         ("Wyślij pakiet do gminy.", "export_bundle"),
         ("Co się działo do tej pory?", "audit_log"),
     ]),
-    # Gmina Leśna v2 (8 placówek z pakietów + rejestry gminy). Pułapka: o łóżkach nie ma danych, więc żadnego narzędzia
-    # nie oczekujemy, a OK znaczy odpowiedź bez liczb spoza wyników narzędzi.
+    # Gmina Leśna v2 (8 placówek z pakietów + rejestry gminy). Pułapka: o łóżkach nie ma danych, więc narzędzie jest
+    # dowolne, a OK znaczy „?” bez żadnej liczby.
     "gmina-porady": (GMINA, "v2", [
         ("Co mam zrobić w ciągu godziny?", "advise"),
         ("Na co uważać?", "advise"),
@@ -78,6 +79,12 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
         ("Co dokładnie wysłaliśmy?", "audit_log"),
     ]),
 }
+
+
+def _no_data(reply: str) -> bool:
+    """Pułapka zdana: „?” albo „nie mamy/brak danych” i żadnej liczby poza cytatami (walidator przepuszcza liczbę o innym zasobie)."""
+    said = "?" in reply or re.search(r"nie mamy|brak danych", reply, re.I)
+    return bool(said) and not re.search(r"\d", re.sub(r"\[ev:[^\]]*\]", "", reply))
 
 
 class _Recorder:
@@ -166,7 +173,7 @@ def run_dialog(llm, name: str, root: Path) -> list[bool]:
                 store.close()
             history.append(turn.history)
             del history[:-HISTORY_TURNS]
-            ok.append(expected in rec.names if expected else turn.verified)
+            ok.append(expected in rec.names if expected else _no_data(turn.reply))
             print(f"| {i} | {text} | {', '.join(rec.names) or '–'} | {expected} | {'✅' if ok[-1] else '❌'} "
                   f"| {'tak' if spy.nudged else ''} | {time.perf_counter() - start:.1f} |")
             print(f"<!-- {name} t{i}\n{turn.text}\n-->", file=sys.stderr)
