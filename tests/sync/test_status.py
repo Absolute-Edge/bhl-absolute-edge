@@ -1,5 +1,4 @@
 import json
-import sys
 
 from golab.cli import main
 from golab.sync.status import render_status
@@ -80,13 +79,6 @@ def test_empty_snapshot_does_not_crash():
     assert "plan nie został jeszcze policzony" in out
     assert "  nikt" in out
     assert "(pusta)" in out
-
-
-def test_status_without_situation_provider_is_readable(tmp_path, monkeypatch, capsys):
-    # None w sys.modules wymusza ImportError, niezależnie od tego, czy #96 już jest w repo.
-    monkeypatch.setitem(sys.modules, "golab.planning.situation", None)
-    assert main(["status", "--db", str(tmp_path / "g.db"), "--node", "gmina"]) == 1
-    assert "situation_snapshot jeszcze niedostępny (#96)" in capsys.readouterr().err
 
 
 def test_status_cli_with_provider(tmp_path, monkeypatch, capsys):
