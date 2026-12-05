@@ -113,3 +113,21 @@ def test_facility_without_people_does_not_say_zero_people(empty_store):
     zapas(empty_store, "magazyn", "ON", ilosc=30.0, zuzycie_na_h=10.0, jm="l")
 
     assert "osób" not in item(empty_store, "magazyn")["skutek"]
+
+
+def test_freshness_counts_from_measurement_not_from_import_of_needs(empty_store):
+    registry(empty_store, "dps", "A", 38)
+    zapas(empty_store, "dps", "paliwo", measured=NOW - timedelta(hours=7), autonomia_h=4.0)
+    add(empty_store, "dps", "potrzeba", {"kategoria": "ON", "ilosc": 40.0, "jm": "l"}, type="need", measured=None)
+
+    swiezosc = {w["node"]: w for w in snap(empty_store)["swiezosc"]}
+
+    assert swiezosc["dps"]["stan"] == "stare" and swiezosc["dps"]["wiek_min"] == 420
+
+
+def test_freshness_falls_back_to_import_time_without_any_measurement(empty_store):
+    registry(empty_store, "sklep", "C", 0)
+    add(empty_store, "sklep", "oferta", {"zasob": "woda", "ilosc_oferowana": 100.0, "jm": "l"}, type="offer",
+        measured=None)
+
+    assert {w["node"]: w["stan"] for w in snap(empty_store)["swiezosc"]} == {"sklep": "ok"}
