@@ -25,7 +25,7 @@ Wynik: 5/5 poprawnych wywołań, 5/5 odpowiedzi bez liczb spoza wyników narzęd
 
 Co poprawiło prompt systemowy (pierwszy przebieg, przed poprawkami): model pisał „plan zatwierdzony” o planie `proposed`, nazywał PB „propanem”, przerabiał 8000 l na „8 tys.” i sam wybierał 4 h zasilania. Po doprecyzowaniu promptu i opisu parametru `hours` te błędy zniknęły.
 
-Ryzyko, które zostaje: przy pustym wyniku (brak tankowań) model potrafi dopisać pseudo-cytat w rodzaju `[ev:brak danych]`. Walidator sprawdza tylko cytaty z identyfikatorem szesnastkowym, więc go nie oznacza.
+Po zaostrzeniu walidatora w #28 (każde `[ev:…]` bez istniejącego id to błąd) wyszły dwa kolejne problemy. Przy pustym wyniku model dopisywał pseudo-cytat `[ev:brak danych]`, a kilka źródeł wpisywał do jednego nawiasu `[ev:a, ev:b]`. Oba usunęła poprawka promptu. Dwa powtórzone przebiegi dały 5/5 trafionych narzędzi i 5/5 zweryfikowanych odpowiedzi, średnio 5,0–5,3 s na turę.
 
 Nie mierzyliśmy `qwen3:4b`, `qwen3:8b` ani Bielika: wybór `qwen3.5:4b` wynika z raportu Tomka o doborze modeli.
 
