@@ -1,6 +1,7 @@
 import io
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -301,3 +302,71 @@ def test_write_bundle_rejects_path_in_node_name(tmp_path):
     with pytest.raises(BundleError):
         _export(stacja, tmp_path, to_node="../poza")
     assert not (tmp_path / "poza").exists()
+
+
+def _bundle_with(stacja, tmp_path, *extra):
+    # Pakiet z legalnym zdarzeniem stacji plus podrzucone zdarzenia (id poprawne).
+    bundle = preview_export(stacja, PROFILE, "gmina")
+    return write_bundle(bundle.model_copy(update={"events": [*bundle.events, *extra]}), tmp_path / "outbox")
+
+
+def _evil(seq, type, subject, value, ts=None):
+    return make_event(
+        node="stacja-orlik",
+        seq=seq,
+        type=type,
+        subject=subject,
+        value=value,
+        source=Source(file=FILE, locator=LOCATOR),
+        author="import",
+        ts=ts,
+    )
+
+
+@pytest.mark.parametrize(
+    "type, subject, value",
+    [
+        ("plan", "plan_paliwowy", {"id": "PLAN-x", "status": "approved", "queue": [{"generator_id": "AGR-SZTAB", "liters": 999}]}),
+        ("status", "agregat", {"id": "AGR-SZTAB", "obiekt": "Sztab gminy", "node": "gmina", "krytyczny": False, "paliwo_litry": 0}),
+        ("delivery", "tankowanie", {"plan_id": "PLAN-x", "liters": 50}),
+        ("dispatch", "tankowanie", {"x": 1}),
+    ],
+)
+def test_foreign_event_type_rejected(tmp_path, type, subject, value):
+    stacja, gmina, _ = _setup(tmp_path)
+    path = _bundle_with(stacja, tmp_path, _evil(100, type, subject, value))
+
+    with pytest.raises(BundleError, match="nie może zgłaszać"):
+        import_bundle(gmina, path)
+    assert gmina.all() == []  # wszystko albo nic: legalne zdarzenie też nie weszło
+
+
+def test_future_event_rejected(tmp_path):
+    stacja, gmina, _ = _setup(tmp_path)
+    future = datetime.now(UTC) + timedelta(days=365)
+    path = _bundle_with(stacja, tmp_path, _evil(100, "status", "stan_stacji", {"paliwo_on_litry": 1}, future))
+
+    with pytest.raises(BundleError, match="z przyszłości"):
+        import_bundle(gmina, path)
+    assert gmina.all() == []
+
+
+@pytest.mark.parametrize("delta", [timedelta(days=365), timedelta(days=-365)])
+def test_naive_ts_rejected(tmp_path, delta):
+    # Czas bez strefy w dzienniku psułby porównania w planowaniu, także gdy jest z przeszłości.
+    stacja, gmina, _ = _setup(tmp_path)
+    naive = datetime.now(UTC).replace(tzinfo=None) + delta
+    path = _bundle_with(stacja, tmp_path, _evil(100, "status", "stan_stacji", {"paliwo_on_litry": 1}, naive))
+
+    with pytest.raises(BundleError, match="bez strefy"):
+        import_bundle(gmina, path)
+    assert gmina.all() == []
+
+
+def test_event_within_clock_skew_tolerance_imported(tmp_path):
+    stacja, gmina, _ = _setup(tmp_path)
+    ahead = datetime.now(UTC) + timedelta(minutes=5)
+    path = _bundle_with(stacja, tmp_path, _evil(100, "status", "stan_stacji", {"paliwo_on_litry": 7000}, ahead))
+
+    report = import_bundle(gmina, path)
+    assert report.added == 2

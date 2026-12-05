@@ -1,10 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from golab.events.ledger import fuel_ledger, record_delivery
 from golab.events.store import EventStore
-from golab.schemas import EventType, Source
+from golab.schemas import EventType, Source, make_event
 
 PLAN_ID = "PLAN-abc123def456"
 QUEUE = [("AGR-P3", "Pompownia P3", 3.75, 90.0), ("AGR-SZTAB", "Sztab gminy", 5.0, 60.0), ("AGR-DPS", "DPS Leśna", 6.0, 42.0)]  # razem 192 l
@@ -139,3 +139,21 @@ def test_empty_ledger(tmp_path):
     result = fuel_ledger(store)
     assert result.summary == "Brak tankowań w ewidencji."
     assert result.event_ids == []
+
+
+def test_delivery_ignores_foreign_plan(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    # Obcy węzeł wstawiony wprost do magazynu: nie może zatwierdzić planu.
+    store.append(make_event("stacja-orlik", 1, EventType.plan, "plan_paliwowy", plan_value("approved"), Source(file="x", locator="y"), "obcy"))
+    with pytest.raises(ValueError, match="Nieznany plan"):
+        record_delivery(store, PLAN_ID, "AGR-P3", 90.0, "wojt")
+    assert store.all(type=EventType.delivery) == []
+
+
+def test_own_approved_plan_wins_over_later_foreign_rejection(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    approved_plan(store)
+    future = datetime.now(UTC) + timedelta(days=365)
+    store.append(make_event("stacja-orlik", 1, EventType.plan, "plan_paliwowy", plan_value("rejected"), Source(file="x", locator="y"), "obcy", ts=future))
+    delivery = record_delivery(store, PLAN_ID, "AGR-P3", 90.0, "wojt")
+    assert delivery.type == EventType.delivery
