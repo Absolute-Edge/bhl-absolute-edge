@@ -76,7 +76,9 @@ def _freshness(store, registry: dict[str, Event], now: datetime) -> tuple[list[d
                 continue
             rows.append({"node": fid, "wiek_min": None, "stan": "nigdy"})
             continue
-        newest[fid] = max(reports, key=lambda ev: (measured_at(ev)[0], ev.seq))
+        # Potrzeba i oferta z pakietu nie mają czasu pomiaru: liczyłyby wiek od importu, a 7 h stare dane by „odmłodniały”.
+        measured = [ev for ev in reports if measured_at(ev)[1]] or reports
+        newest[fid] = max(measured, key=lambda ev: (measured_at(ev)[0], ev.seq))
         wiek = _minutes(now, measured_at(newest[fid])[0])
         o = registry[fid].value.get("oczekiwany_meldunek_h")
         limit_h = o if isinstance(o, (int, float)) and not isinstance(o, bool) else STALE_AFTER_H

@@ -67,3 +67,11 @@ def test_only_pharmacy_still_gives_honest_advice(apteka_only):  # noqa: F811
     assert "agregat AGR-ZK (30 kW)" in by(result, "skutek", "apteka-lipowa")["co"]  # bez stacji ZK jest wolny
     assert "wariant zapasowy" in move["dlaczego"] and any("nigdy nie meldował" in r for r in move["ryzyko"])
     assert "nigdy nie meldował" in by(result, "brak_danych", "dps-lesna")["dlaczego"]
+
+
+def test_dps_with_fresh_need_but_old_reading_is_stale_in_snapshot(lesna):  # noqa: F811
+    from golab.planning.situation import situation_snapshot
+
+    dps = next(w for w in situation_snapshot(lesna["gmina"])["swiezosc"] if w["node"] == "dps-lesna")
+
+    assert dps["stan"] == "stare" and dps["wiek_min"] >= 420  # #162: potrzeba z pakietu nie odmładza danych
