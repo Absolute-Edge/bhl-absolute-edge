@@ -60,3 +60,22 @@ def test_station_measurement_time_row(store, tmp_path):
     (station,) = store.all(subject="stan_stacji")
     assert station.value["czas_pomiaru"] == SIX_AM.astimezone().isoformat()
     assert station.value["paliwo_on_litry"] == 8000.0
+
+
+def test_generator_owner_is_optional_text_column(store, tmp_path):
+    """v2 (§3.2): `wlasciciel` agregatu jest opcjonalny; arkusz MVP bez tej kolumny nie dostaje ostrzeżeń."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Agregaty"
+    ws.append([*GENERATOR_HEADER, "wlasciciel"])
+    ws.append([*GENERATOR_ROWS[0], "  OSP Leśna "])
+    ws.append([*GENERATOR_ROWS[1], None])
+    wb.save(tmp_path / "a.xlsx")
+
+    result = ingest_source(store, tmp_path / "a.xlsx")
+
+    by_id = values(store, "agregat")
+    first, second = GENERATOR_ROWS[0][0], GENERATOR_ROWS[1][0]
+    assert by_id[first]["wlasciciel"] == "OSP Leśna"
+    assert "wlasciciel" not in by_id[second]
+    assert not any("wlasciciel" in w for w in result.data["warnings"])
