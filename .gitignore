@@ -1,0 +1,22 @@
+# Ruflo local secrets and runtime data
+.env
+.env.local
+.env.*.local
+.claude-flow/data/
+.claude-flow/logs/
+.claude-flow/sessions/
+
+# Codex local configuration
+.codex/
+# Claude Flow runtime data
+# Environment variables
+
+.DS_Store
+.board/
+
+# Override ~/.gitignore_global: share team rules and board hooks only
+!CLAUDE.md
+!.claude/
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
