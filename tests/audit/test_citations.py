@@ -108,3 +108,15 @@ def test_sources_fall_back_to_tool_events_when_answer_cites_nothing(store, resul
     sources = answer.text.split("Źródła:")[1]
     assert f"ev:{p3_id[:8]} → data/gmina/agregaty.xlsx, Agregaty!A2:I2, gmina, 20 min temu" in sources
     assert station_id[:8] in sources
+
+
+@pytest.mark.parametrize("ref", ["brak danych", "wynik", "", "12", "xyz-123", "abc"])
+def test_pseudo_citation_without_valid_hex_id_is_flagged(store, results, ref):
+    v = validate_answer(f"8000 l [ev:{ref}].", results, store)
+    assert not v.ok and v.unknown_refs == [ref]
+
+
+def test_pseudo_citation_is_reported_in_unverified_note(store, results):
+    answer = finalize_answer(lambda f: "Brak agregatów [ev:brak danych].", results, store, now=NOW)
+    assert not answer.verified
+    assert "⚠ niezweryfikowane: ev:brak danych" in answer.text
