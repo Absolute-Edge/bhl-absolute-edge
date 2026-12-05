@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-DEFAULT_MODEL = "qwen3:4b"
+DEFAULT_MODEL = "qwen3.5:4b"
 DEFAULT_HOST = "http://localhost:11434"
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)

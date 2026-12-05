@@ -94,7 +94,9 @@ class ExportInput(_In):
 
 
 class PlanInput(_In):
-    hours: float = Field(2.0, gt=0, le=24, description="Na ile godzin zasilić dystrybutor stacji")
+    hours: float = Field(
+        2.0, gt=0, le=24, description="Na ile godzin zasilić dystrybutor stacji. Pomiń, chyba że operator podał liczbę godzin."
+    )
 
 
 class PlanIdInput(_In):
