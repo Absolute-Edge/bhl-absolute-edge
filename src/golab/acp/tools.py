@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
 from golab.events.store import EventStore
 from golab.ingest.excel import ingest_source
@@ -273,6 +274,7 @@ def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
         raise ToolError(f"Plan {plan.id} jest pusty, nie ma czego zatwierdzać: {'; '.join(plan.warnings) or 'brak danych'}.")
 
     def allow() -> ToolResult:
+        auto_backup(ctx.store, "approve_plan")
         return _event_result(f"Plan {plan.id} zatwierdzony przez {ctx.operator}.", approve_plan(ctx.store, plan.id, ctx.operator))
 
     def reject() -> ToolResult:

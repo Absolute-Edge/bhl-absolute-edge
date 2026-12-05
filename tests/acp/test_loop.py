@@ -16,6 +16,7 @@ from golab.acp.loop import (
 )
 from golab.acp.tools import BundleInput, NoInput, ToolContext, ToolError, tools_for
 from golab.audit.blackbox import BlackBox
+from golab.events.backup import backup_dir, list_backups
 from golab.cli import main
 from golab.events.store import EventStore
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
@@ -176,6 +177,10 @@ def test_approve_plan_asks_operator_and_records_approval(ctx, box):
     assert decision == {"decision": ALLOW, "operator": "wojt"}
     approved = ctx.store.all(subject="plan_paliwowy")[-1].id
     assert box.recent()[3]["payload"]["event_ids"] == [approved]
+    (copy,) = [b for b in list_backups("gmina", backup_dir(ctx.store)) if b.name.endswith("__approve_plan.db")]
+    before = EventStore(copy, "gmina")
+    assert [e.value["status"] for e in before.all(subject="plan_paliwowy")] == ["proposed"]
+    before.close()
 
 
 def test_rejected_plan_is_recorded_and_turn_goes_on(ctx):
