@@ -12,6 +12,7 @@ STALE_AFTER_H = 6.0
 # Założenie, nie pomiar: rzeczywiste spalanie zależy od obciążenia agregatu, więc prognoza ma zakres.
 BURN_UNCERTAINTY = 0.2
 NO_BURN_RATE = "brak danych o spalaniu"
+READING_SUBJECT = "odczyt_zeszytu"
 
 _FUEL_KEY = re.compile(r"^paliwo_(?P<kind>[a-z0-9]+)_litry$")
 _GENERATOR_FIELDS = ("id", "obiekt", "moc_kw", "paliwo_litry", "pojemnosc_zbiornika_l", "spalanie_l_h", "krytyczny", "mobilny")
@@ -154,27 +155,54 @@ def hours_range(g: Generator) -> tuple[float, float]:
     return math.floor(round(lo * 10, 6)) / 10, math.ceil(round(hi * 10, 6)) / 10
 
 
-def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str]]:
-    """Agregaty krytyczne z czasem do wyczerpania, rosnąco; plus ostrzeżenia o brakach danych."""
+def confirmed_readings(store) -> dict[str, Event]:
+    """Najnowszy potwierdzony odczyt zeszytu każdego agregatu (po dacie i godzinie wpisu, potem seq).
+
+    Niepotwierdzone odczyty i odczyty bez stanu paliwa nie wchodzą do rachunków.
+    """
+    readings = [
+        e
+        for e in store.all(subject=READING_SUBJECT)
+        if e.value.get("potwierdzone") is True and _is_number(e.value.get("paliwo_litry"))
+    ]
+    latest: dict[str, Event] = {}
+    for ev in sorted(readings, key=lambda e: (e.value.get("data") or "", e.value.get("godzina") or "", e.seq)):
+        latest[ev.value.get("agregat_id")] = ev
+    return latest
+
+
+def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], dict[str, list[str]]]:
+    """Agregaty krytyczne z czasem do wyczerpania, rosnąco; ostrzeżenia o brakach danych i źródła wierszy.
+
+    Potwierdzony odczyt zeszytu zastępuje stan z arkusza, tylko jeśli jest nowszy od zdarzenia agregatu.
+    `sources` mapuje id agregatu na cytowane zdarzenia: zdarzenie agregatu i ewentualny odczyt.
+    """
     generators, warnings = _load_generators(store)
-    rows = []
+    readings = confirmed_readings(store)
+    rows, sources = [], {}
     for g in generators:
         if not g.krytyczny:
             continue
         if g.spalanie_l_h <= 0:
             warnings.append(f"{g.id}: {NO_BURN_RATE} {cite(g.event_id)}, pominięty w obliczeniach")
             continue
+        ids = [g.event_id]
+        reading = readings.get(g.id)
+        if reading is not None and reading.ts > store.get(g.event_id).ts:
+            g = g.model_copy(update={"paliwo_litry": float(reading.value["paliwo_litry"])})
+            ids.append(reading.id)
+        sources[g.id] = ids
         rows.append((g, hours_to_empty(g)))
     rows.sort(key=lambda r: (r[1], r[0].id))
-    return rows, warnings
+    return rows, warnings, sources
 
 
 def forecast_generators(store) -> ToolResult:
     """Narzędzie agenta: agregaty krytyczne według czasu do wyczerpania paliwa."""
-    rows, warnings = critical_forecast(store)
+    rows, warnings, sources = critical_forecast(store)
     ranges = [hours_range(g) for g, _ in rows]
     items = [
-        f"{i}. {g.id} ({g.obiekt}): {fmt(h)} h, zakres {fmt(lo)}–{fmt(hi)} h ({fmt(g.paliwo_litry)} l / {fmt(g.spalanie_l_h)} l/h) {cite(g.event_id)}"
+        f"{i}. {g.id} ({g.obiekt}): {fmt(h)} h, zakres {fmt(lo)}–{fmt(hi)} h ({fmt(g.paliwo_litry)} l / {fmt(g.spalanie_l_h)} l/h) {' '.join(cite(e) for e in sources[g.id])}"
         for i, ((g, h), (lo, hi)) in enumerate(zip(rows, ranges), start=1)
     ]
     pct = fmt(BURN_UNCERTAINTY * 100)
@@ -199,11 +227,12 @@ def forecast_generators(store) -> ToolResult:
                     "paliwo_litry": g.paliwo_litry,
                     "spalanie_l_h": g.spalanie_l_h,
                     "event_id": g.event_id,
+                    "event_ids": sources[g.id],
                 }
                 for (g, h), (lo, hi) in zip(rows, ranges)
             ],
             "burn_uncertainty": BURN_UNCERTAINTY,
             "warnings": warnings,
         },
-        event_ids=[g.event_id for g, _ in rows],
+        event_ids=[eid for g, _ in rows for eid in sources[g.id]],
     )

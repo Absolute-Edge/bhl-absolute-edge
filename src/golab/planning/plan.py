@@ -65,7 +65,7 @@ def _pick_power(station: BlockedResource, generators: list[Generator], hours: fl
 
 
 def _build_queue(store, station: BlockedResource, warnings: list[str]) -> list[FuelingSlot]:
-    rows, forecast_warnings = critical_forecast(store)
+    rows, forecast_warnings, sources = critical_forecast(store)
     warnings.extend(forecast_warnings)
     available = station.fuel.get(QUEUE_FUEL, 0.0)
     remaining = available
@@ -83,7 +83,7 @@ def _build_queue(store, station: BlockedResource, warnings: list[str]) -> list[F
             cut.append(f"{g.id} (tylko {fmt(liters)} z {fmt(wanted)} l)")
         remaining = round(remaining - liters, 2)
         queue.append(
-            FuelingSlot(order=len(queue) + 1, generator_id=g.id, obiekt=g.obiekt, hours_left=hours_left, liters=liters, event_ids=[g.event_id])
+            FuelingSlot(order=len(queue) + 1, generator_id=g.id, obiekt=g.obiekt, hours_left=hours_left, liters=liters, event_ids=sources[g.id])
         )
     if cut:
         warnings.append(f"na stacji {station.node} jest tylko {fmt(available)} l {QUEUE_FUEL.upper()} – obcięto koniec kolejki: {', '.join(cut)}")
