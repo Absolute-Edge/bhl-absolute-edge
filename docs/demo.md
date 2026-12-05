@@ -6,7 +6,7 @@ Demo to środek 5-minutowej prezentacji (#18): problem 30 s → **demo 3 min** �
 
 ## Przed wejściem (5 min wcześniej)
 
-- [ ] `scripts/reset_demo.sh` (na Windowsie w Git Bash; bez `uv` w PATH: `UV="python -m uv" scripts/reset_demo.sh`). **Bez `--keys`**, dopóki #41 nie podepnie kluczy w agencie ACP: pakiet z kluczami nie przejdzie przez import w Air.
+- [ ] `scripts/reset_demo.sh --keys` (na Windowsie w Git Bash; bez `uv` w PATH: `UV="python -m uv" scripts/reset_demo.sh --keys`). Klucze i wzajemne zaufanie obu węzłów w `var/keys/`; agent w Air (#41) bierze je względem katalogu sesji, więc projekt w Air otwieramy w katalogu repo.
 - [ ] `uv run pytest tests/scenarios -q`: wszystko zielone (to też dowód dla jury, gdyby LLM się zaciął)
 - [ ] `ollama list`: jest `qwen3.5:4b` (domyślny `GOLAB_MODEL`, #6; zapas `qwen3:4b-instruct-2507`). Jedno zapytanie na rozgrzewkę, żeby model był w RAM.
 - [ ] `ollama --version` zgodna z wersją przypiętą przez zespół (Qwen3.5 miał błędy parsera narzędzi w części wersji)
@@ -22,9 +22,9 @@ Demo to środek 5-minutowej prezentacji (#18): problem 30 s → **demo 3 min** �
 |---|---|---|---|---|
 | 0:00–0:20 | narrator | „Blackout. Stacja Orlik ma 13 tysięcy litrów paliwa, ale bez prądu dystrybutor nie działa. Agregaty w pompowni, sztabie i DPS za kilka godzin staną. Internetu nie ma.” Pokazujemy wyłączone Wi-Fi. | — | — |
 | 0:20–0:40 | Air: **Stacja Orlik** | `Co dokładnie wyślemy do gminy w pakiecie?` | `preview_export` (agent sam wczytuje Excel stacji) | 6 pól: ON 8000 l, PB 5000 l, dystrybutor i terminal nie działają, przyłącze 20 kW. Źródło `Stany!A2:C9`. Ceny, obroty i klienci zostają. |
-| 0:40–1:00 | Air: **Stacja Orlik** | `Wyślij pakiet do gminy.` | `export_bundle` (okno zgody) | Okno: pola, które wychodzą, i te, które zostają (`cena_on`, `obroty_dzien`). Klikamy **Wyślij pakiet**. Plik `stacja-orlik__gmina__xxxxxxxx.golab` w `var/outbox/`. |
+| 0:40–1:00 | Air: **Stacja Orlik** | `Wyślij pakiet do gminy.` | `export_bundle` (okno zgody) | Okno: pola, które wychodzą, i te, które zostają (`cena_on`, `obroty_dzien`). Okno mówi też „Podpisany kluczem stacja-orlik i zaszyfrowany dla gmina”. Klikamy **Wyślij pakiet**. Plik `stacja-orlik__gmina__xxxxxxxx.golab` w `var/outbox/`. |
 | 1:00–1:10 | narrator + eksplorator | „Patrol policji zabiera pendrive.” Przenosimy plik z `var/outbox/` do `var/inbox/`. | — | Plik ma poniżej 2 KB. |
-| 1:10–1:25 | Air: **Gmina** | `Patrol przyniósł pakiet ze stacji. Zaimportuj go.` | `import_bundle` | 1 zdarzenie ze stacji, ze źródłem. |
+| 1:10–1:25 | Air: **Gmina** | `Patrol przyniósł pakiet ze stacji. Zaimportuj go.` | `import_bundle` | „Podpis sprawdzony”, 1 zdarzenie ze stacji, ze źródłem. |
 | 1:25–1:45 | Air: **Gmina** | `Czy gdzieś jest paliwo, którego nie da się wydać?` | `find_blocked_resources` (agent sam wczytuje agregaty gminy) | Stacja Orlik: 8000 l ON i 5000 l PB, dystrybutor nie działa, przyłącze 20 kW. |
 | 1:45–2:00 | Air: **Gmina** | `Które agregaty skończą się najszybciej?` | `forecast_generators` | P3 3,75 h → SZTAB 5,0 h → DPS 6,0 h, z zakresem przy spalaniu ±20% (np. P3 3,1–4,7 h). |
 | 2:00–2:15 | Air: **Gmina** | `Zaproponuj plan tankowania agregatów.` | `propose_fuel_plan` | **AGR-ZK → stacja-orlik na 2 h (14 l)**, kolejka **P3 90 l → SZTAB 60 l → DPS 42 l, razem 192 l**. |

@@ -5,8 +5,8 @@
 #   scripts/reset_demo.sh --preload  # plan B: dodatkowo wczytuje Excele do obu węzłów bez LLM
 #   scripts/reset_demo.sh --keys     # klucze obu węzłów w var/keys/ i wzajemne zaufanie (podpis + szyfrowanie)
 #
-# Uwaga do --keys: węzeł z kluczami odrzuca niepodpisane pakiety. Dopóki export/import w agencie ACP
-# nie używa kluczy (#41), --keys jest tylko do planu B z komendami golab export/import.
+# Uwaga do --keys: węzeł z kluczami odrzuca niepodpisane pakiety. Agent ACP (#41) i komendy
+# golab export/import używają tych samych kluczy z var/keys/.
 #
 # Bazy węzłów są te same co w config/acp.json (#5): var/stacja-orlik.db i var/gmina.db.
 # Pakiety: stacja zapisuje do var/outbox/, „patrol” przenosi plik do var/inbox/.
