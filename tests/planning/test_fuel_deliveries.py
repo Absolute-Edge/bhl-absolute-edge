@@ -77,6 +77,7 @@ def test_station_stock_drops_by_delivered_liters(store):
     assert blocked["fuel"]["pb"] == 5000.0
     assert delivery.id in blocked["event_ids"]
     assert "7910 l ON" in report.summary
+    assert cite(delivery.id) in report.summary
 
 
 def test_plan_after_all_deliveries_has_nothing_to_refuel(store):

@@ -17,6 +17,7 @@ from golab.planning.fuel import (
     fmt,
     freshness_warnings,
     load_generators,
+    measurement_ids,
 )
 from golab.schemas import BlockedResource, Event, EventType, FuelingSlot, Generator, Plan, PowerAssignment, Source, ToolResult
 
@@ -217,7 +218,12 @@ def fuel_plan_report(store, hours: float = 2.0, now: datetime | None = None) -> 
     """Narzędzie agenta: proponuje plan, zapisuje go i zwraca opis z ostrzeżeniem o świeżości danych."""
     # Status i zdarzenie z dziennika, nie ze świeżo policzonego planu: po zatwierdzeniu raport ma mówić „approved”.
     plan, plan_event = load_plan(store, propose_fuel_plan(store, hours).id)
-    stale = freshness_warnings(store, [eid for eid in plan.source_event_ids if (e := store.get(eid)) and e.subject == "stan_stacji"], now)
+    # Świeżość stanu stacji, agregatu zasilającego i każdego agregatu z kolejki (z ostatniego pomiaru, nie z tankowania).
+    in_queue = {eid for slot in plan.queue for eid in slot.event_ids}
+    measured = measurement_ids(store, [eid for eid in plan.source_event_ids if eid not in in_queue])
+    for slot in plan.queue:
+        measured += measurement_ids(store, slot.event_ids)
+    stale = freshness_warnings(store, measured, now)
     summary = describe_plan(plan)
     if stale:
         summary += "\nŚwieżość danych:\n" + "\n".join(f"  ⚠ {w}" for w in stale)

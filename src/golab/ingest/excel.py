@@ -8,8 +8,10 @@ Filtr białej listy robi `golab.profiles` przy eksporcie, nie ingest.
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +35,8 @@ GENERATOR_BOOLS = ("krytyczny", "mobilny")
 GENERATOR_HEADER = GENERATOR_TEXT + GENERATOR_NUMBERS + GENERATOR_BOOLS
 # Po tych kolumnach rozpoznajemy arkusz agregatów; brak pozostałych to ostrzeżenie, nie odrzucenie pliku.
 GENERATOR_REQUIRED = ("id", "paliwo_litry", "spalanie_l_h")
+# Opcjonalny czas pomiaru (kolumna agregatów albo pole stanu stacji). Bez niego świeżość liczy się od wczytania pliku.
+MEASURED_AT = "czas_pomiaru"
 
 _TRUE = {"tak", "t", "true", "prawda", "yes"}
 _FALSE = {"nie", "n", "false", "falsz", "no"}
@@ -51,8 +55,8 @@ class _Parsed:
 
 
 def _norm(text: Any) -> str:
-    """Nagłówek bez wielkości liter, spacji i polskich znaków („Wartość” → „wartosc”)."""
-    s = str(text or "").strip().lower().replace("ł", "l")
+    """Nagłówek bez wielkości liter i polskich znaków, spacje jako „_” („Czas pomiaru” → „czas_pomiaru”)."""
+    s = re.sub(r"\s+", "_", str(text or "").strip().lower().replace("ł", "l"))
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
 
@@ -101,6 +105,20 @@ def to_scalar(raw: Any) -> bool | float:
         raise Unreadable(f"oczekiwano liczby albo TAK/NIE, jest {raw!r}") from None
 
 
+def to_time(raw: Any) -> str:
+    """Komórka z datą albo tekst ISO („2026-12-05 06:00”) → ISO ze strefą; czas bez strefy to czas lokalny placówki."""
+    if isinstance(raw, datetime):
+        value = raw
+    elif isinstance(raw, str):
+        try:
+            value = datetime.fromisoformat(raw.strip())
+        except ValueError:
+            raise Unreadable(f"oczekiwano daty i godziny (RRRR-MM-DD GG:MM), jest {raw!r}") from None
+    else:
+        raise Unreadable(f"oczekiwano daty i godziny, jest {raw!r}")
+    return value.astimezone().isoformat() if value.tzinfo is None else value.isoformat()
+
+
 def source_file(path: Path) -> str:
     """Ścieżka względna do bieżącego katalogu (repo), a jeśli plik leży poza nim – bezwzględna."""
     resolved = path.resolve()
@@ -138,7 +156,7 @@ def _last_col(header: list[str]) -> str:
 
 
 def _parse_station(store, ws: Worksheet, file: str, header_row: int, header: list[str], out: _Parsed) -> None:
-    value: dict[str, bool | float] = {}
+    value: dict[str, bool | float | str] = {}
     rows: list[int] = []
     for row_no, row in _data_rows(ws, header_row):
         key = str(_cell(row, header, "pole") or "").strip()
@@ -151,7 +169,7 @@ def _parse_station(store, ws: Worksheet, file: str, header_row: int, header: lis
             out.warnings.append(f"{ws.title}!B{row_no} ({key}): brak wartości, pole pominięte")
             continue
         try:
-            value[key] = to_scalar(raw)
+            value[key] = to_time(raw) if key == MEASURED_AT else to_scalar(raw)
         except Unreadable as e:
             out.warnings.append(f"{ws.title}!B{row_no} ({key}): {e}, pole pominięte")
     if not value:
@@ -184,6 +202,11 @@ def _parse_generators(store, ws: Worksheet, file: str, header_row: int, header: 
                     value[name] = str(raw).strip()
             except Unreadable as e:
                 out.warnings.append(f"{locator} ({gen_id}.{name}): {e}, pole pominięte")
+        if not _is_empty(raw := _cell(row, header, MEASURED_AT)):
+            try:
+                value[MEASURED_AT] = to_time(raw)
+            except Unreadable as e:
+                out.warnings.append(f"{locator} ({gen_id}.{MEASURED_AT}): {e}, pole pominięte")
         out.events.append(store.new_event(EventType.status, "agregat", value, Source(file=file, locator=locator), AUTHOR))
 
 
