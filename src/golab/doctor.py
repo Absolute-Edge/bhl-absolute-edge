@@ -42,7 +42,7 @@ def run_doctor(root: Path | None = None) -> int:
     from golab.acp.tools import own_source
     from golab.llm.client import DEFAULT_HOST, DEFAULT_MODEL
     from golab.profiles import load_profile
-    from golab.sync.cli import KEYS_DIR
+    from golab.sync.crypto import KEYS_DIR
     from golab.sync.crypto import load_trusted
 
     var = root / "var"
