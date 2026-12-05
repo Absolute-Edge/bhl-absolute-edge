@@ -12,13 +12,9 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from golab.acp.tools import Approval, Tool, ToolContext, ToolError
+from golab.audit.citations import finalize_answer, numbers_in
 from golab.llm.client import LLM
 from golab.schemas import ToolResult
-
-try:
-    from golab.audit.citations import finalize_answer, numbers_in
-except ImportError:
-    from golab.acp.stubs import finalize_answer, numbers_in
 
 log = logging.getLogger("golab.acp.loop")
 
@@ -45,6 +41,7 @@ Zasady:
 
 ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
+NO_SOURCES = "brak – nie dopisuj żadnego cytatu [ev:...]"
 STEP_LIMIT = "Osiągnięto limit kroków. Odpowiedz teraz na podstawie dotychczasowych wyników narzędzi."
 
 
@@ -86,7 +83,8 @@ def _tool_message(name: str, result: ToolResult | None, error: str | None) -> di
         payload = {
             "wynik": result.summary,
             "dane": data if len(data) <= _MAX_DATA_CHARS else data[:_MAX_DATA_CHARS] + "…",
-            "zrodla": [f"ev:{eid[:8]}" for eid in result.event_ids],
+            # Pusta lista skłaniała model do zmyślania cytatów w rodzaju [ev:wynik].
+            "zrodla": [f"ev:{eid[:8]}" for eid in result.event_ids] or NO_SOURCES,
         }
     return {"role": "tool", "tool_name": name, "content": json.dumps(payload, ensure_ascii=False)}
 
