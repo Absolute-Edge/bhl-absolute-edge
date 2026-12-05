@@ -166,7 +166,7 @@ def test_foreign_and_future_edges_are_skipped_with_warning(tmp_path):
     assert len(res.event_ids) == len(set(res.event_ids))
 
 
-def test_own_none_uses_stock_deadlines(tmp_path):
+def test_own_none_uses_stock_forecast(tmp_path):
     store = EventStore(tmp_path / "g.db", "gmina")
     reg(store, "os-lesne", klasa="B", ludzie=1200)
     edge(store, "wodociag", "os-lesne", 2, "woda")
@@ -212,3 +212,43 @@ def test_what_if_unknown_node_and_bad_own_only_warn(tmp_path):
     assert "deadbeef" * 8 not in res.event_ids
     assert "(własny termin, bez źródła)" in res.summary
     assert len(res.data["ostrzezenia"]) == 3
+
+
+def test_v2_golden_truth_graph_nodes_get_stock_terms(tmp_path):
+    # Liczby gminy v2 (#105): pomiar 07:30, „teraz” 08:15. Terminy dolne przy ±20% zużycia.
+    store = EventStore(tmp_path / "g.db", "gmina")
+    m = NOW - timedelta(minutes=45)
+    for od, do, bufor, rodzaj in [
+        ("AGR-ZK", "stacja-orlik", 0, "prad"), ("stacja-orlik", "AGR-P3", 0, "paliwo"), ("stacja-orlik", "AGR-DPS", 0, "paliwo"),
+        ("AGR-P3", "P3", 0, "prad"), ("P3", "Z2", 5, "woda"), ("Z2", "os-lesne", 0, "woda"), ("Z2", "dps-lesna", 0, "woda"),
+        ("AGR-DPS", "dps-lesna", 0, "prad"), ("SUW-1", "Z1", 6, "woda"), ("Z1", "os-rynek", 0, "woda"),
+        ("Z1", "apteka-lipowa", 0, "woda"), ("Z1", "szkola-2", 0, "woda"), ("SIEC", "apteka-lipowa", 4, "chlod"),
+    ]:
+        edge(store, od, do, bufor, rodzaj)
+    for gid, node, litry, zbiornik, spalanie in [("AGR-P3", "wodociag", 30, 120, 8), ("AGR-DPS", "dps-lesna", 18, 60, 3)]:
+        store.new_event(EventType.status, "agregat", {
+            "id": gid, "obiekt": gid, "node": node, "moc_kw": 10, "paliwo_litry": litry, "pojemnosc_zbiornika_l": zbiornik,
+            "spalanie_l_h": spalanie, "krytyczny": True, "mobilny": False, "czas_pomiaru": m.isoformat()}, SRC, "ingest_source")
+    for seq, (zasob, ilosc) in enumerate([("Z1", 620), ("Z2", None)], 1):
+        store.append(make_event("wodociag", seq, EventType.status, "zapas", {
+            "zasob": zasob, "ilosc": ilosc, "jm": "m3", "zuzycie_na_h": {"Z1": 100, "Z2": 60}[zasob], "krytyczny": True,
+            "czas_pomiaru": m.isoformat()}, SRC, "ingest_source"))
+    rows = rows_by_id(impact_analysis(store, NOW).data["placowki"])
+    # AGR-DPS 18 l / 3 l/h, dolna granica 5 h → 12:30; woda przez AGR-P3 (3.1 h → 10:36) → P3 → Z2 (+5 h) dopiero 15:36.
+    assert rows["dps-lesna"]["termin_min"] == (m + timedelta(hours=5)).isoformat()
+    assert rows["dps-lesna"]["przyczyna"] == ["AGR-DPS", "dps-lesna"]
+    assert rows["Z2"]["termin_min"] == (m + timedelta(hours=3.1) + timedelta(hours=5)).isoformat()
+    assert rows["Z2"]["przyczyna"] == ["AGR-P3", "P3", "Z2"]
+    assert rows["os-lesne"]["termin_min"] == rows["Z2"]["termin_min"]
+    assert rows["os-lesne"]["przyczyna"] == ["AGR-P3", "P3", "Z2", "os-lesne"]
+    # Z1: 620 m3 / 100 m3/h, dolna granica 5.1 h → 12:36 dla osiedla Rynek, szkoły i apteki.
+    for f in ("os-rynek", "szkola-2", "apteka-lipowa"):
+        assert rows[f]["termin_min"] == (m + timedelta(hours=5.1)).isoformat(), f
+        assert rows[f]["przyczyna"] == ["Z1", f]
+    # Własny termin placówki też się liczy: chłód apteki (zgłoszone 4.5 h) → 12:00, wcześniej niż woda z Z1.
+    store.append(make_event("apteka-lipowa", 1, EventType.status, "zapas", {
+        "zasob": "chlod", "autonomia_h": 4.5, "krytyczny": True, "czas_pomiaru": m.isoformat()}, SRC, "ingest_source"))
+    rows = rows_by_id(impact_analysis(store, NOW).data["placowki"])
+    assert rows["apteka-lipowa"]["termin_min"] == (m + timedelta(hours=4.5)).isoformat()
+    assert rows["apteka-lipowa"]["przyczyna"] == ["apteka-lipowa"]
+    assert rows["os-rynek"]["termin_min"] == (m + timedelta(hours=5.1)).isoformat()
