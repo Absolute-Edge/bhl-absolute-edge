@@ -131,10 +131,15 @@ scripts/reset_demo.sh --preload --keys
 uv run golab export --db var/stacja-orlik.db --profile config/profiles/stacja_paliw.yaml --to gmina
 mv var/outbox/*.golab var/inbox/
 uv run golab import --db var/gmina.db --node gmina var/inbox/*.golab
-uv run golab ledger --db var/gmina.db --node gmina
+uv run golab blocked  --db var/gmina.db --node gmina
+uv run golab forecast --db var/gmina.db --node gmina
+uv run golab plan     --db var/gmina.db --node gmina
+uv run golab approve  --db var/gmina.db --node gmina --operator wójt
+uv run golab deliver  --db var/gmina.db --node gmina --generator AGR-P3 --liters 90 --operator wójt --kierowca Kowalski
+uv run golab ledger   --db var/gmina.db --node gmina
 ```
 
-`export` pokazuje pola z białej listy i pyta „Wysłać? [t/N]”. Rachunki (prognoza, plan) bez modelu pokazuje `uv run pytest tests/scenarios -v`. Pełne komendy planu B (plan, zatwierdzenie, tankowanie bez LLM) dojdą w #63.
+`export` pokazuje pola z białej listy i pyta „Wysłać? [t/N]”, a `approve` pokazuje plan i pyta „Zatwierdzić? [t/N]”. Każda liczba ma cytat `[ev:…]`, tak jak w Air. Te same rachunki sprawdza też `uv run pytest tests/scenarios -v`.
 
 ## 9. Gdy coś nie działa
 
