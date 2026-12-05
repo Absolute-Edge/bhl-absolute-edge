@@ -2,7 +2,9 @@
 
 Host musi być 127.0.0.1 albo localhost, Origin (jeśli jest) http://localhost|127.0.0.1 albo „null”; inaczej 403.
 
-GET /api/snapshot → 200 jak `golab status --json`, plus "wersja" (liczba zdarzeń w dzienniku).
+GET /api/snapshot → 200 jak `golab status --json`, plus "wersja" (liczba zdarzeń w dzienniku),
+  "zasoby" [{"id": "AGR-P3", "node": "wodociag"}] (węzeł-zasób grafu → placówka) i
+  "meta" {"operator", "ostatni_import": {"czas", "nadawca", "plik"} | null, "ostatnia_kopia": {"czas", "gdzie"} | null}.
 POST /api/import, octet-stream (surowy .golab, opcjonalnie ?plik=nazwa.golab) albo json {"path": "var/outbox/x.golab"}
   → 200 {"plik": "x.golab", "dodane": 3, "duplikaty": 0, "podpisany": true, "od": "stacja-orlik"}
   → 400 {"blad": "...", "odrzucony": true} (baza nietknięta)
@@ -23,17 +25,19 @@ import logging
 import re
 import tempfile
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from golab.acp.loop import CANCELLED, run_turn
-from golab.acp.tools import ToolContext, tools_for
+from golab.acp.tools import ToolContext, operator_name, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.audit.citations import numbers_in, validate_answer
+from golab.events.backup import backup_dir, list_backups
 from golab.events.store import EventStore
 from golab.llm.client import LLMUnavailable, llm_from_env
+from golab.planning.stock import stock_rows
 from golab.sync.bundle import MAX_BUNDLE_BYTES, BundleError, apply_bundle, open_bundle
 from golab.sync.crypto import KEYS_DIR, load_trusted
 from golab.sync.status import load_snapshot
@@ -62,6 +66,36 @@ class _ApiEmitter:
 
     def request_permission(self, *_) -> str:
         return CANCELLED
+
+
+def _zasoby(store, snap: dict, now: datetime) -> list[dict]:
+    """Węzeł-zasób grafu → placówka. Agregaty i zapasy wprost z danych, resztę (P3, SUW-1) od sąsiada-zasobu w grafie."""
+    placowki = {p["id"] for p in snap["placowki"]}
+    krawedzie = [(d["od"], d["do"]) for d in snap["zaleznosci"]]
+    graf = {x for k in krawedzie for x in k} - placowki
+    znane = {r["zasob"]: r["node"] for r in stock_rows(store, now)[0] if r["rodzaj"] != "agregat"}
+    znane |= {e.value["id"]: e.value["node"] for e in store.all(subject="agregat") if e.value.get("id") and e.value.get("node")}
+    out = {z: znane[z] for z in graf if znane.get(z) in placowki}
+    zmiana = True
+    while zmiana:  # sąsiad placówki (SIEC → apteka) nie dziedziczy: tylko sąsiad-zasób przekazuje właściciela
+        zmiana = False
+        for a, b in krawedzie + [(b, a) for a, b in krawedzie]:  # najpierw od zasilającego, potem od zasilanego
+            if b in graf and b not in out and a in out:
+                out[b], zmiana = out[a], True
+    return [{"id": z, "node": out[z]} for z in sorted(out)]
+
+
+def _meta(store) -> dict:
+    importy = [e.value for e in store.all(subject="import_pakietu")]
+    imp = max(importy, key=lambda v: v.get("zaimportowano") or "", default=None)
+    gdzie = backup_dir(store)
+    kopie = list_backups(store.node, gdzie)
+    return {
+        "operator": operator_name(),
+        "ostatni_import": imp and {"czas": imp.get("zaimportowano"), "nadawca": imp.get("od"), "plik": imp.get("plik")},
+        "ostatnia_kopia": {"czas": datetime.fromtimestamp(kopie[-1].stat().st_mtime, UTC).isoformat(), "gdzie": str(gdzie)}
+        if kopie else None,
+    }
 
 
 def _origin_dozwolony(origin: str | None) -> bool:
@@ -145,9 +179,10 @@ class _Handler(BaseHTTPRequestHandler):
         srv = self.server
         store = EventStore(srv.db, srv.node)  # sqlite wiąże połączenie z wątkiem, więc osobno na każde żądanie
         try:
-            snap = load_snapshot(store, datetime.now().astimezone())
+            now = datetime.now().astimezone()
+            snap = load_snapshot(store, now)
             # Dziennik jest tylko dopisywany, więc ta liczba rośnie przy każdej zmianie stanu.
-            self._send(200, {**snap, "wersja": len(store.all())})
+            self._send(200, {**snap, "wersja": len(store.all()), "zasoby": _zasoby(store, snap, now), "meta": _meta(store)})
         finally:
             store.close()
 
