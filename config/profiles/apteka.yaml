@@ -1,0 +1,6 @@
+typ: apteka
+node: apteka-lipowa
+export: [prad_z_sieci, czas_pomiaru, zasob, ilosc, jm, zuzycie_na_h, autonomia_h, krytyczny, ilosc_oferowana, moc_kw, dostepne_od, dostepne_do, warunki, kategoria, moc_kw_min, termin, id, rodzaj, ladownosc, dostepny_od, dostepny_do, baza, lodowka_dziala, temperatura_lodowki_c]
+never: [pacjenci, recepty, sprzedaz, wpisal, potwierdzil, pesel, nazwisko, imie, imie_nazwisko, telefon, email, adres, nip, cena, ceny, obroty, klienci, rabat, marza, utarg, rezerwa_wlasna, zobowiazania, stan, uzasadnienie, uwagi]
+resources: [chlod, leki]
+risks: [utrata_chlodu_lekow]

@@ -179,7 +179,7 @@ def _odczyt(value, seq=1):
 def test_load_dps_profile():
     profile = load_profile(DPS_PATH)
     assert profile.node == "dps-lesna"
-    assert set(profile.export) == {"agregat_id", "data", "godzina", "paliwo_litry"}
+    assert {"agregat_id", "data", "godzina", "paliwo_litry"} <= set(profile.export)  # v2 (#98) dokłada pola placówki
     assert {"wpisal", "potwierdzil"} <= set(profile.never)
     assert not {"wpisal", "potwierdzil"} & set(profile.export)
 
