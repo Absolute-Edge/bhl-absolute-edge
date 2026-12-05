@@ -7,6 +7,11 @@
     "GołąbAI – Stacja Orlik": {
       "command": "/PATH/TO/bhl-absolute-edge/.venv/bin/golab",
       "args": ["acp", "--node", "stacja-orlik", "--db", "/PATH/TO/bhl-absolute-edge/var/stacja-orlik.db", "--operator", "właściciel stacji"]
+    },
+    "GołąbAI – Apteka Lipowa": {
+      "command": "/PATH/TO/bhl-absolute-edge/.venv/bin/golab",
+      "args": ["acp", "--node", "apteka-lipowa", "--db", "/PATH/TO/bhl-absolute-edge/var/laptop_a/golab.db", "--operator", "kierowniczka apteki",
+               "--keys-dir", "var/laptop_a/keys", "--source", "var/laptop_a/karta/apteka-lipowa.xlsx"]
     }
   }
 }

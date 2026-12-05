@@ -12,8 +12,9 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from golab.acp.tools import Approval, Tool, ToolContext, ToolError, own_source
+from golab.acp.tools import Approval, Tool, ToolContext, ToolError, node_source
 from golab.audit.citations import finalize_answer, numbers_in
+from golab.ingest.excel import source_file
 from golab.llm.client import LLM, LLMBadOutput, LLMTimeout, LLMUnavailable, Reply
 from golab.schemas import ToolResult
 
@@ -51,6 +52,13 @@ Zasady:
 Układ odpowiedzi: zacznij od „**Wniosek:**” i 1–2 zdań z odpowiedzią (a jeśli trzeba działać, co zrobić). Potem krótka lista
 z liczbami z wyniku narzędzia. Czas do wyczerpania paliwa przepisuj razem z zakresem, tak jak jest w wyniku.
 Nie pisz sekcji „Źródła”: system dopisze ją sam."""
+# Tylko dla placówek: ta sama linia we wspólnym prompcie sprawiała, że model stacji przestawał wołać preview_export.
+# Miejsce w liście zasad wybrane pomiarem na qwen3.5:4b (#156); na końcu promptu model częściej odpowiadał bez narzędzia.
+_PREVIEW_RULE = "  Pytanie, co wyjdzie albo czy jakieś pole (np. ceny) wyjdzie do gminy, to preview_export.\n"
+FACILITY_HINT = (
+    "  Pytanie o stan tej placówki (czy jest prąd, lodówka, temperatura, do kiedy wystarczy chłód, czego potrzebujemy) "
+    "to facility_status.\n"
+)
 
 ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
@@ -156,10 +164,11 @@ def _execute(
 
 
 def _own_source_loaded(ctx: ToolContext) -> bool:
-    source = own_source(ctx.node)
-    if not (ctx.root / source).is_file():
+    path = ctx.root / node_source(ctx)
+    if not path.is_file():
         return True
-    return any(e.source.file.endswith(source) for e in ctx.store.all(node=ctx.node))
+    source = source_file(path, ctx.root)
+    return any(e.source.file == source for e in ctx.store.all(node=ctx.node))
 
 
 def _without_sources(reply: str) -> str:
@@ -208,6 +217,11 @@ def _template(results: list[ToolResult], reason: str) -> str:
     return f"**Wniosek:** {reason}, więc {TEMPLATE_NOTE}.\n\n{body}"
 
 
+def _system_prompt(ctx: ToolContext, tools: dict[str, Tool]) -> str:
+    prompt = SYSTEM_PROMPT.format(node=ctx.node)
+    return prompt.replace(_PREVIEW_RULE, _PREVIEW_RULE + FACILITY_HINT) if "facility_status" in tools else prompt
+
+
 def _claims_data(reply: str, allowed: list[float]) -> bool:
     return "[ev:" in reply or any(n not in allowed for n in numbers_in(reply))
 
@@ -225,7 +239,7 @@ def run_turn(
 ) -> TurnResult:
     cancelled = cancelled or threading.Event()
     schemas = [t.schema() for t in tools.values()]
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT.format(node=ctx.node)}, *history]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": _system_prompt(ctx, tools)}, *history]
     results: list[ToolResult] = []
     box.prompt(session, text)
 
