@@ -114,3 +114,55 @@ def test_over_delivery_gives_warning(tmp_path):
     assert len(result.data["ostrzezenia"]) == 1
     assert "ON → szpital-pow" in result.data["ostrzezenia"][0]
     assert "Przekroczenia planu" in result.summary
+
+
+PLAN_ID_2 = "PLAN-op2000000000b"
+PRZYDZIALY_2 = [
+    {"zasob": "ON", "od": "budowlana-polna", "do": "dps-lesna", "ilosc": 40.0, "jm": "l"},
+    {"zasob": "ON", "od": "stacja-orlik", "do": "dps-lesna", "ilosc": 60.0, "jm": "l"},
+]
+
+
+def two_source_plan(store):
+    value = {"id": PLAN_ID_2, "przydzialy": PRZYDZIALY_2}
+    store.new_event(EventType.plan, "plan_operacyjny", {**value, "status": "proposed"}, Source(file="x", locator="y"), "propose_plan")
+    return store.new_event(EventType.plan, "plan_operacyjny", {**value, "status": "approved", "operator": "wojt"}, Source(file="x", locator="z"), "wojt")
+
+
+def test_same_item_from_two_sources_needs_od(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    two_source_plan(store)
+    with pytest.raises(ValueError, match="podaj od"):
+        record_dispatch(store, PLAN_ID_2, "ON", "dps-lesna", 10.0, "wojt")
+    assert store.all(subject="wydanie") == []
+
+
+def test_dispatch_and_handover_with_od_store_source(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    two_source_plan(store)
+    dispatch = record_dispatch(store, PLAN_ID_2, "ON", "dps-lesna", 10.0, "wojt", od="stacja-orlik")
+    assert dispatch.value["od"] == "stacja-orlik"
+    handover = record_handover(store, PLAN_ID_2, "ON", "dps-lesna", 10.0, "wojt", od="stacja-orlik")
+    assert handover.value["od"] == "stacja-orlik"
+
+
+def test_od_outside_plan_is_rejected(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    two_source_plan(store)
+    with pytest.raises(ValueError, match="nie ma w planie"):
+        record_dispatch(store, PLAN_ID_2, "ON", "dps-lesna", 10.0, "wojt", od="gdzies-indziej")
+    assert store.all(subject="wydanie") == []
+
+
+def test_mvp_plan_without_od_still_works(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    approved_plan(store)
+    dispatch = record_dispatch(store, PLAN_ID, "ON", "szpital-pow", 300.0, "wojt")
+    assert dispatch.value["od"] is None
+
+
+def test_ledger_row_carries_od(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    two_source_plan(store)
+    dispatch = record_dispatch(store, PLAN_ID_2, "ON", "dps-lesna", 10.0, "wojt", od="budowlana-polna")
+    assert issue_ledger(store).data["wydania"][0]["od"] == dispatch.value["od"] == "budowlana-polna"

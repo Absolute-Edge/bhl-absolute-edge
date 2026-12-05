@@ -21,7 +21,8 @@ def _u(x: float, jm: str | None) -> str:
 
 
 def _record(
-    store: EventStore, type: EventType, plan_id: str, zasob: str, do: str, ilosc: float, operator: str, pojazd: str | None
+    store: EventStore, type: EventType, plan_id: str, zasob: str, do: str, ilosc: float, operator: str, pojazd: str | None,
+    od: str | None = None,
 ) -> Event:
     if not operator or not operator.strip():
         raise ValueError("Wydanie wymaga operatora, który je zlecił")
@@ -33,16 +34,24 @@ def _record(
     status = plan_event.value["status"]
     if status != "approved":
         raise ValueError(f"Plan {plan_id} ma status {status} – wydanie wymaga zatwierdzonego planu")
-    przydzial = next(
-        (p for p in plan_event.value.get("przydzialy", []) if p.get("zasob") == zasob and p.get("do") == do), None
-    )
-    if przydzial is None:
-        raise ValueError(f"{zasob} → {do} nie ma w planie {plan_id}")
+    items = [
+        p
+        for p in plan_event.value.get("przydzialy", [])
+        if p.get("zasob") == zasob and p.get("do") == do and (od is None or p.get("od") == od)
+    ]
+    if not items:
+        where = f"{zasob} {od} → {do}" if od is not None else f"{zasob} → {do}"
+        raise ValueError(f"{where} nie ma w planie {plan_id}")
+    if od is None and len({p.get("od") for p in items}) > 1:
+        zrodla = ", ".join(sorted(str(p.get("od")) for p in items))
+        raise ValueError(f"{zasob} → {do} jedzie w planie {plan_id} z kilku miejsc ({zrodla}) – podaj od")
+    przydzial = items[0]
     name = "record_dispatch" if type == EventType.dispatch else "record_handover"
     value = {
         "plan_id": plan_id,
         "plan_event_id": plan_event.id,
         "zasob": zasob,
+        "od": od if od is not None else przydzial.get("od"),
         "do": do,
         "ilosc": float(ilosc),
         "jm": przydzial.get("jm"),
@@ -59,15 +68,17 @@ def _record(
 
 
 def record_dispatch(
-    store: EventStore, plan_id: str, zasob: str, do: str, ilosc: float, operator: str, pojazd: str | None = None
+    store: EventStore, plan_id: str, zasob: str, do: str, ilosc: float, operator: str, pojazd: str | None = None,
+    od: str | None = None,
 ) -> Event:
-    return _record(store, EventType.dispatch, plan_id, zasob, do, ilosc, operator, pojazd)
+    return _record(store, EventType.dispatch, plan_id, zasob, do, ilosc, operator, pojazd, od)
 
 
 def record_handover(
-    store: EventStore, plan_id: str, zasob: str, do: str, ilosc: float, operator: str, pojazd: str | None = None
+    store: EventStore, plan_id: str, zasob: str, do: str, ilosc: float, operator: str, pojazd: str | None = None,
+    od: str | None = None,
 ) -> Event:
-    return _record(store, EventType.delivery, plan_id, zasob, do, ilosc, operator, pojazd)
+    return _record(store, EventType.delivery, plan_id, zasob, do, ilosc, operator, pojazd, od)
 
 
 def _wydania(store: EventStore) -> list[Event]:
@@ -116,6 +127,7 @@ def issue_ledger(store: EventStore) -> ToolResult:
             "czas": e.value["czas"],
             "typ": "wyjazd" if e.type == EventType.dispatch else "dostawa",
             "zasob": e.value["zasob"],
+            "od": e.value.get("od"),
             "do": e.value["do"],
             "ilosc": e.value["ilosc"],
             "jm": e.value["jm"],
