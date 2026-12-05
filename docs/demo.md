@@ -1,6 +1,6 @@
 # Demo: „paliwo jest, prądu nie ma” (3 minuty w Air)
 
-> **Status: szkic, narzędzia agenta z `main` (#6, PR #36).** Dopóki PR-y Tomka (#22/#24/#26/#28) nie wejdą na `main`, agent odpowiada z atrap ze złotą prawdą; po merge podłączą się prawdziwe funkcje. Prompty do sprawdzenia na próbie generalnej. Liczby poniżej to złota prawda z #3/#19 i sprawdza je `tests/scenarios/test_fuel_unlock.py`.
+> **Status: szkic, gotowy do prób generalnych.** Narzędzia agenta i prawdziwe funkcje (#6, #22, #24, #26, #28) są na `main`, `tests/scenarios/test_fuel_unlock.py` przechodzi wszystkie etapy. Po #14 kroki 0:45 i 2:25 otwierają w Air okno zgody (Wyślij pakiet / Nie wysyłaj, Zatwierdź / Odrzuć). Prompty do sprawdzenia na próbie. Liczby poniżej to złota prawda z #3/#19.
 
 Demo to środek 5-minutowej prezentacji (#18): problem 30 s → **demo 3 min** → architektura i bezpieczeństwo danych firm → metryki → co dalej.
 
@@ -47,7 +47,7 @@ Zdanie na koniec demo: „Każda liczba, którą widzieliście, ma źródło: pl
    uv run golab ledger --db var/gmina.db --node gmina
    ```
 
-   Mówimy: „Agent tylko woła te funkcje. Bez modelu dane i tak przechodzą, z podpisem i bez ceny, obrotów i klientów.” Sprawdzone 5.12 na `main` + PR #22 (ingest).
+   Mówimy: „Agent tylko woła te funkcje. Bez modelu dane i tak przechodzą, z podpisem i bez ceny, obrotów i klientów.” Sprawdzone 5.12 na `main`.
 5. **Wszystko padło.** Nagranie z próby generalnej (do zrobienia na próbie 2).
 
 ## Próby generalne
