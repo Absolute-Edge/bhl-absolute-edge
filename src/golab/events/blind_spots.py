@@ -92,7 +92,8 @@ def find_blind_spots(store, now: datetime | None = None) -> ToolResult:
         if fid == store.node:
             continue
         o = reg.value.get("oczekiwany_meldunek_h")
-        if o is None:  # pusta komórka w rejestrze: od tej pozycji (np. osiedla) nie oczekujemy meldunków
+        # pusta komórka w rejestrze: od tej pozycji (np. osiedla) nie oczekujemy meldunków
+        if o is None or (isinstance(o, str) and not o.strip()):
             continue
         checked += 1
         raw = reg.value.get("kanal_kontaktu")
@@ -114,7 +115,7 @@ def find_blind_spots(store, now: datetime | None = None) -> ToolResult:
             for field in CRITICAL_FIELDS.get(ev.subject, ()):
                 if ev.subject == "zapas" and ev.value.get("krytyczny") is False:
                     continue
-                if ev.subject == "zapas" and ev.value.get("autonomia_h") is not None:
+                if ev.subject == "zapas" and _is_number(ev.value.get("autonomia_h")):
                     continue  # zapas zgłoszony jako autonomia (np. chłód apteki) nie ma ilości
                 if ev.value.get(field) is None:
                     opis = f"{fid}: {label} {field} ?"
@@ -123,6 +124,8 @@ def find_blind_spots(store, now: datetime | None = None) -> ToolResult:
     items.sort(key=_sort_key)
     if not registry:
         summary = "Brak rejestru placówek (status/placowka_rejestr): nie wiem, od kogo oczekiwać meldunków."
+    elif not checked:
+        summary = "Żadna placówka z rejestru nie ma oczekiwanego meldunku (oczekiwany_meldunek_h): nie ma kogo pytać."
     elif items:
         summary = "Czego nie wiemy: " + "; ".join(
             f"{it['opis']} {' '.join('[' + z + ']' for z in it['zrodla'])} → {it['akcja']}" for it in items

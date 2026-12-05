@@ -130,9 +130,12 @@ def test_class_a_comes_before_class_c(tmp_path):
 def test_registry_row_without_expected_interval_is_not_expected(tmp_path):
     store = EventStore(tmp_path / "gmina.db", "gmina")
     register(store, "os-rynek", 2)
-    data = find_blind_spots(store, now=NOW).data
-    assert data["niewiedza"] == []
-    assert data["oczekiwane"] == 0
+    register(store, "os-lesne", 3, oczekiwany_meldunek_h=None)
+    register(store, "szkola-2", 4, oczekiwany_meldunek_h=" ")
+    result = find_blind_spots(store, now=NOW)
+    assert result.data["niewiedza"] == []
+    assert result.data["oczekiwane"] == 0
+    assert "Wszystkie" not in result.summary
 
 
 def test_stock_reported_as_autonomy_has_no_missing_quantity(tmp_path):
@@ -140,4 +143,6 @@ def test_stock_reported_as_autonomy_has_no_missing_quantity(tmp_path):
     register(store, "apteka-lipowa", 2, oczekiwany_meldunek_h=6.0)
     report(store, "apteka-lipowa", "zapas",
            {"zasob": "chlod", "autonomia_h": 4.0, "krytyczny": True, "czas_pomiaru": ago(0.5)})
-    assert find_blind_spots(store, now=NOW).data["niewiedza"] == []
+    result = find_blind_spots(store, now=NOW)
+    assert result.data["niewiedza"] == []
+    assert result.data["ostrzezenia"] == []
