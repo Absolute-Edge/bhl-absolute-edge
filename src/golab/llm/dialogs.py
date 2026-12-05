@@ -71,6 +71,12 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
         ("Czego nie wiemy?", "advise"),
         ("Ile wolnych łóżek ma szpital?", ""),
     ]),
+    "gmina-stan": (GMINA, "v2", [
+        ("Ile paliwa ma stacja Orlik?", "facilities_status"),
+        ("Czy apteka ma prąd?", "facilities_status"),
+        ("Co mam zrobić w ciągu godziny?", "advise"),
+        ("Ile wolnych łóżek ma szpital?", ""),
+    ]),
     "stacja-dlugo": (STATION, "empty", [
         ("Co dokładnie wyślemy do gminy w pakiecie?", "preview_export"),
         ("A ceny też wyjdą do gminy?", "preview_export"),
