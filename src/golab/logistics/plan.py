@@ -60,10 +60,21 @@ def _latest_events(store, type: EventType, subject: str, key) -> list[Event]:
     return list(_latest(_trusted(store.all(type=type, subject=subject), None, lambda e: True), key).values())
 
 
+def _owners(store) -> dict[str, str]:
+    """Węzeł grafu → placówka: kolejka podaje np. „Z1” (zbiornik) albo „AGR-P3”, a potrzebę zgłasza wodociąg."""
+    owners = {e.value["zasob"]: e.node for e in store.all(subject="zapas") if isinstance(e.value.get("zasob"), str)}
+    owners.update({e.value["id"]: e.value["node"] for e in store.all(subject="agregat")
+                   if isinstance(e.value.get("id"), str) and isinstance(e.value.get("node"), str)})
+    return owners
+
+
 def _needs(store, kolejka: list[dict]) -> list[dict]:
     pos: dict[str, int] = {}
+    owners = _owners(store)
     for i, it in enumerate(kolejka):
         pos.setdefault(it["node"], i)
+        if it["node"] in owners:
+            pos.setdefault(owners[it["node"]], i)
     needs = [{"id": e.id, "node": e.node, **e.value}
              for e in _latest_events(store, EventType.need, "potrzeba", lambda e: (e.node, e.value.get("kategoria")))]
 

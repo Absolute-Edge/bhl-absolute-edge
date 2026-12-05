@@ -263,3 +263,14 @@ def test_describe_has_sections_and_cited_przydzial(store):
     assert "Odrzuceni kandydaci:" in text
     przydzial = next(line for line in text.splitlines() if "budowlana-polna → wodociag" in line)
     assert "[ev:" in przydzial
+
+
+def test_queue_item_on_graph_node_ranks_the_owning_facility(store):
+    from golab.logistics.plan import _needs
+
+    add(store, "wodociag", "status", "zapas", {"zasob": "Z1", "ilosc": 200.0, "jm": "m3", "czas_pomiaru": MEASURED.isoformat()})
+    need(store, "apteka-lipowa", 2, moc_kw_min=1)
+    need(store, "wodociag", 3, moc_kw_min=25)
+    # Kolejka v2: „Uruchom SUW-1 (zasila Z1)” ma węzeł Z1, a „Zabezpiecz paliwo AGR-P3” węzeł wodociag dalej.
+    kolejka = [{"node": "Z1"}, {"node": "apteka-lipowa"}, {"node": "wodociag"}]
+    assert [n["node"] for n in _needs(store, kolejka)] == ["wodociag", "apteka-lipowa"]
