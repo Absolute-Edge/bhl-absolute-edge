@@ -66,7 +66,7 @@ def test_stale_by_load_time_is_marked_unmeasured(tmp_path):
 
 def test_never_reported_facility_goes_by_patrol_without_channel(tmp_path):
     store = EventStore(tmp_path / "gmina.db", "gmina")
-    register(store, "kpp", 3)
+    register(store, "kpp", 3, oczekiwany_meldunek_h=24.0)
     result = find_blind_spots(store, now=NOW)
     [item] = result.data["niewiedza"]
     assert item["rodzaj"] == "nigdy"
@@ -121,7 +121,23 @@ def test_foreign_registry_row_is_ignored_with_warning(tmp_path):
 
 def test_class_a_comes_before_class_c(tmp_path):
     store = EventStore(tmp_path / "gmina.db", "gmina")
-    register(store, "kpp-c", 2, klasa="C")
-    register(store, "dps-a", 3, klasa="A")
+    register(store, "kpp-c", 2, klasa="C", oczekiwany_meldunek_h=24.0)
+    register(store, "dps-a", 3, klasa="A", oczekiwany_meldunek_h=24.0)
     nodes = [it["node"] for it in find_blind_spots(store, now=NOW).data["niewiedza"]]
     assert nodes == ["dps-a", "kpp-c"]
+
+
+def test_registry_row_without_expected_interval_is_not_expected(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    register(store, "os-rynek", 2)
+    data = find_blind_spots(store, now=NOW).data
+    assert data["niewiedza"] == []
+    assert data["oczekiwane"] == 0
+
+
+def test_stock_reported_as_autonomy_has_no_missing_quantity(tmp_path):
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    register(store, "apteka-lipowa", 2, oczekiwany_meldunek_h=6.0)
+    report(store, "apteka-lipowa", "zapas",
+           {"zasob": "chlod", "autonomia_h": 4.0, "krytyczny": True, "czas_pomiaru": ago(0.5)})
+    assert find_blind_spots(store, now=NOW).data["niewiedza"] == []

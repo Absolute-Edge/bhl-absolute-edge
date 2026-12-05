@@ -91,10 +91,12 @@ def find_blind_spots(store, now: datetime | None = None) -> ToolResult:
     for fid, reg in registry.items():
         if fid == store.node:
             continue
+        o = reg.value.get("oczekiwany_meldunek_h")
+        if o is None:  # pusta komórka w rejestrze: od tej pozycji (np. osiedla) nie oczekujemy meldunków
+            continue
         checked += 1
         raw = reg.value.get("kanal_kontaktu")
         akcja = _action(raw.strip() if isinstance(raw, str) else "")
-        o = reg.value.get("oczekiwany_meldunek_h")
         fac_h = o if _is_number(o) else STALE_AFTER_H
         reports = [ev for ev in store.all(node=fid) if not in_future(ev.ts, now)]
         if not reports:
@@ -112,6 +114,8 @@ def find_blind_spots(store, now: datetime | None = None) -> ToolResult:
             for field in CRITICAL_FIELDS.get(ev.subject, ()):
                 if ev.subject == "zapas" and ev.value.get("krytyczny") is False:
                     continue
+                if ev.subject == "zapas" and ev.value.get("autonomia_h") is not None:
+                    continue  # zapas zgłoszony jako autonomia (np. chłód apteki) nie ma ilości
                 if ev.value.get(field) is None:
                     opis = f"{fid}: {label} {field} ?"
                     items.append(_item(fid, reg, akcja, "brak_pola", opis, prog, now, ev, ev.subject, field))
