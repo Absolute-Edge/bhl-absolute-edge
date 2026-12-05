@@ -38,7 +38,9 @@ if [[ ! -f "$PEN/gmina.pub" ]]; then
 fi
 uv run golab trust --node gmina --pub "$PEN/gmina.pub" --keys-dir "$KEYS"
 
-uv run golab ingest --db "$DB" --node "$NODE" data/gmina_v2/placowki/apteka-lipowa.xlsx
+# Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
+uv run python scripts/gen_gmina_v2.py --teraz --tylko "$NODE" --out "$BASE/karta"
+uv run golab ingest --db "$DB" --node "$NODE" "$BASE/karta/$NODE.xlsx"
 
 EXPORT_ARGS=(export --db "$DB" --profile config/profiles/apteka.yaml --to gmina --out "$PEN" --keys-dir "$KEYS")
 if [[ $YES -eq 1 ]]; then

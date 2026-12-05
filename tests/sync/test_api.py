@@ -230,3 +230,35 @@ def test_cors_and_host_rules(start):
 def test_serve_default_port():
     args = build_parser().parse_args(["serve", "--db", "x.db", "--node", "gmina"])
     assert args.port == 8765
+
+
+def test_snapshot_meta_after_import(tmp_path, start, monkeypatch):
+    monkeypatch.setenv("GOLAB_OPERATOR", "wójt")
+    monkeypatch.delenv("GOLAB_BACKUP_DIR", raising=False)
+    port = _port(start())
+    data = _req(port, "GET", "/api/snapshot")[2]
+    assert data["zasoby"] == []
+    assert data["meta"] == {"operator": "wójt", "ostatni_import": None, "ostatnia_kopia": None}
+
+    _req(port, "POST", "/api/import?plik=stacja.golab", _bundle(tmp_path).read_bytes(), OCTET)
+    meta = _req(port, "GET", "/api/snapshot")[2]["meta"]
+    assert meta["ostatni_import"]["nadawca"] == "stacja-orlik" and meta["ostatni_import"]["plik"] == "stacja.golab"
+    assert meta["ostatni_import"]["czas"] and meta["ostatnia_kopia"]["czas"]  # import robi kopię przed zapisem
+    assert meta["ostatnia_kopia"]["gdzie"] == str(tmp_path / "backup")
+
+
+def test_zasoby_map_graph_nodes_to_facilities(tmp_path):
+    from datetime import datetime
+
+    from golab.sync.api import _zasoby
+
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    for gid, node in (("AGR-P3", "wodociag"), ("AGR-ZK", "gmina")):
+        store.new_event("status", "agregat", {"id": gid, "node": node}, Source(file="agregaty.xlsx", locator="A2"), "test")
+    edges = [("AGR-ZK", "stacja-orlik"), ("AGR-P3", "P3"), ("P3", "Z2"), ("Z2", "os-lesne"), ("SIEC", "apteka")]
+    snap = {"placowki": [{"id": p} for p in ("wodociag", "gmina", "stacja-orlik", "os-lesne", "apteka")],
+            "zaleznosci": [{"od": a, "do": b} for a, b in edges]}
+    got = {r["id"]: r["node"] for r in _zasoby(store, snap, datetime.now().astimezone())}
+    store.close()
+    # P3 i Z2 dziedziczą po AGR-P3; SIEC sąsiaduje tylko z placówką, więc zostaje bez właściciela.
+    assert got == {"AGR-P3": "wodociag", "AGR-ZK": "gmina", "P3": "wodociag", "Z2": "wodociag"}
