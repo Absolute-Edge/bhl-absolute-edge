@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from golab.schemas import BlockedResource, Event, EventType, Generator, ToolResult
 
@@ -19,6 +19,12 @@ DELIVERY_FUEL = "on"
 # Opcjonalny czas pomiaru z arkusza (ingest/excel.py). Bez niego zdarzenie ma tylko czas wczytania pliku.
 MEASURED_AT = "czas_pomiaru"
 UNMEASURED = "czas wczytania, nie pomiaru"
+# #76 K1: podpis pakietu mówi, kto go nadał, a nie co wolno mu zgłosić. Rejestr agregatów, plany i ewidencję
+# tankowań prowadzi gmina; od innych węzłów bierzemy tylko stan ich stacji i odczyty zeszytu ich agregatów.
+# Czas z przyszłości (zły zegar albo fałszywka) nie może wygrać „najnowszego” ani wyciszyć ostrzeżenia o świeżości.
+FUTURE_TOLERANCE = timedelta(minutes=10)
+OWN_REGISTRY = "rejestr agregatów prowadzi gmina"
+OWN_LEDGER = "ewidencję tankowań prowadzi gmina"
 
 _FUEL_KEY = re.compile(r"^paliwo_(?P<kind>[a-z0-9]+)_litry$")
 _GENERATOR_FIELDS = ("id", "obiekt", "moc_kw", "paliwo_litry", "pojemnosc_zbiornika_l", "spalanie_l_h", "krytyczny", "mobilny")
@@ -45,6 +51,31 @@ def _latest(events: list[Event], key) -> dict[str, Event]:
     return latest
 
 
+def in_future(t: datetime, now: datetime | None = None) -> bool:
+    return t > (now or datetime.now(UTC)) + FUTURE_TOLERANCE
+
+
+def _label(ev: Event) -> str:
+    v = ev.value
+    return str(v.get("id") or v.get("agregat_id") or v.get("generator_id") or ev.node)
+
+
+def _trusted(events: list[Event], warnings: list[str] | None, node_ok, why: str = "") -> list[Event]:
+    """Zdarzenia, które wolno brać do rachunków. O pominiętych mówi ostrzeżenie, gdy `warnings` nie jest None."""
+    out = []
+    for ev in events:
+        if not node_ok(ev):
+            problem = f"z węzła {ev.node} pominięty – {why}"
+        elif in_future(ev.ts):
+            problem = f"ma czas z przyszłości ({ev.ts:%Y-%m-%d %H:%M} UTC), pominięty – sprawdź zegar nadawcy"
+        else:
+            out.append(ev)
+            continue
+        if warnings is not None:
+            warnings.append(f"{_label(ev)}: {ev.subject} {cite(ev.id)} {problem}")
+    return out
+
+
 def _is_number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
@@ -62,22 +93,26 @@ def _reason(fuel: dict[str, float], connector: bool, power_kw: float | None) -> 
     return f"{stock}, dystrybutor bez zasilania, {tail}"
 
 
-def _deliveries(store) -> list[Event]:
-    return [e for e in store.all(type=EventType.delivery, subject=DELIVERY_SUBJECT) if _is_number(e.value.get("liters"))]
+def _deliveries(store, warnings: list[str] | None = None) -> list[Event]:
+    events = [e for e in store.all(type=EventType.delivery, subject=DELIVERY_SUBJECT) if _is_number(e.value.get("liters"))]
+    return _trusted(events, warnings, lambda e: e.node == store.node, OWN_LEDGER)
 
 
-def _latest_stations(store) -> list[Event]:
-    return list(_latest(store.all(subject="stan_stacji"), key=lambda e: e.node).values())
+def _latest_stations(store, warnings: list[str] | None = None) -> list[Event]:
+    # Stan stacji zgłasza sama stacja (klucz = węzeł zdarzenia), więc węzeł nie może mówić za inną stację.
+    events = _trusted(store.all(subject="stan_stacji"), warnings, lambda e: True)
+    return list(_latest(events, key=lambda e: e.node).values())
 
 
-def find_blocked_resources(store) -> list[BlockedResource]:
+def find_blocked_resources(store, warnings: list[str] | None = None) -> list[BlockedResource]:
     """Stacje, które mają paliwo, ale dystrybutor nie działa (wg najnowszego stanu każdej stacji).
 
     Brak informacji o dystrybutorze to nie blokada: nie twierdzimy niczego bez źródła.
+    Pominięte zdarzenia (cudza ewidencja, czas z przyszłości) trafiają do `warnings`, jeśli podano listę.
     """
     blocked = []
-    deliveries = _deliveries(store)
-    for ev in _latest_stations(store):
+    deliveries = _deliveries(store, warnings)
+    for ev in _latest_stations(store, warnings):
         v = ev.value
         fuel = _station_fuel(v)
         # Tankowania po tym stanie stacji już wyjechały z jej zbiornika (nowszy stan stacji je zawiera).
@@ -103,15 +138,18 @@ def find_blocked_resources(store) -> list[BlockedResource]:
 
 def measured_at(ev: Event) -> tuple[datetime, bool]:
     """Kiedy zmierzono stan: wpis w zeszycie, `czas_pomiaru` z arkusza, a w ostateczności czas wczytania (False)."""
-    if ev.subject == READING_SUBJECT and (written := _reading_time(ev)) is not None:
+    if ev.subject == READING_SUBJECT and (written := _reading_time(ev)) is not None and not in_future(written):
         return written, True
     raw = ev.value.get(MEASURED_AT)
     if isinstance(raw, str):
         try:
             t = datetime.fromisoformat(raw)
-            return (t if t.tzinfo else t.astimezone()), True
+            t = t if t.tzinfo else t.astimezone()
         except ValueError:
-            pass
+            t = None
+        # Czas pomiaru z przyszłości to zły zegar: liczymy wiek od wczytania, inaczej ostrzeżenie by milczało.
+        if t is not None and not in_future(t):
+            return t, True
     return ev.ts, False
 
 
@@ -131,10 +169,11 @@ def freshness_warnings(store, event_ids: list[str], now: datetime | None = None)
 
 
 def blocked_resources_report(store, now: datetime | None = None) -> ToolResult:
-    """Narzędzie agenta: zablokowane zasoby z ostrzeżeniem o świeżości danych."""
-    blocked = find_blocked_resources(store)
+    """Narzędzie agenta: zablokowane zasoby z ostrzeżeniem o świeżości danych i o pominiętych zdarzeniach."""
+    skipped: list[str] = []
+    blocked = find_blocked_resources(store, skipped)
     event_ids = [eid for b in blocked for eid in b.event_ids]
-    warnings = freshness_warnings(store, event_ids, now)
+    warnings = skipped + freshness_warnings(store, event_ids, now)
     if blocked:
         summary = "Zablokowane paliwo: " + "; ".join(f"{b.node}: {b.reason} {' '.join(cite(e) for e in b.event_ids)}" for b in blocked) + "."
     else:
@@ -149,8 +188,9 @@ def blocked_resources_report(store, now: datetime | None = None) -> ToolResult:
 
 
 def _load_generators(store) -> tuple[list[Generator], list[str]]:
-    latest = _latest(store.all(subject="agregat"), key=lambda e: e.value.get("id"))
     generators, warnings = [], []
+    events = _trusted(store.all(subject="agregat"), warnings, lambda e: e.node == store.node, OWN_REGISTRY)
+    latest = _latest(events, key=lambda e: e.value.get("id"))
     for gen_id, ev in sorted(latest.items()):
         missing = [f for f in _GENERATOR_FIELDS if f not in ev.value]
         if missing:
@@ -185,16 +225,28 @@ def hours_range(g: Generator) -> tuple[float, float]:
     return math.floor(round(lo * 10, 6)) / 10, math.ceil(round(hi * 10, 6)) / 10
 
 
-def confirmed_readings(store) -> dict[str, Event]:
+def confirmed_readings(store, owners: dict[str, str] | None = None, warnings: list[str] | None = None) -> dict[str, Event]:
     """Najnowszy potwierdzony odczyt zeszytu każdego agregatu (po dacie i godzinie wpisu, potem seq).
 
-    Niepotwierdzone odczyty i odczyty bez stanu paliwa nie wchodzą do rachunków.
+    Niepotwierdzone odczyty i odczyty bez stanu paliwa nie wchodzą do rachunków. Gdy podano `owners`
+    (id agregatu → węzeł z rejestru), odczyt przyjmujemy tylko od tego węzła albo od własnego.
+    Odczyt z datą wpisu z przyszłości jest pomijany.
     """
-    readings = [
+    def node_ok(e: Event) -> bool:
+        return owners is None or e.node in (store.node, owners.get(e.value.get("agregat_id")))
+
+    candidates = [
         e
         for e in store.all(subject=READING_SUBJECT)
         if e.value.get("potwierdzone") is True and _is_number(e.value.get("paliwo_litry"))
     ]
+    readings = []
+    for e in _trusted(candidates, warnings, node_ok, "odczyt zgłasza węzeł, któremu przypisano agregat"):
+        if (written := _reading_time(e)) is not None and in_future(written):
+            if warnings is not None:
+                warnings.append(f"{_label(e)}: odczyt zeszytu {cite(e.id)} ma datę wpisu z przyszłości ({written:%Y-%m-%d %H:%M}), pominięty")
+            continue
+        readings.append(e)
     latest: dict[str, Event] = {}
     for ev in sorted(readings, key=lambda e: (e.value.get("data") or "", e.value.get("godzina") or "", e.seq)):
         latest[ev.value.get("agregat_id")] = ev
@@ -232,8 +284,8 @@ def critical_forecast(store) -> tuple[list[tuple[Generator, float]], list[str], 
     `sources` mapuje id agregatu na cytowane zdarzenia: zdarzenie agregatu, ewentualny odczyt i tankowania.
     """
     generators, warnings = _load_generators(store)
-    readings = confirmed_readings(store)
-    deliveries = _deliveries(store)
+    readings = confirmed_readings(store, {g.id: g.node for g in generators}, warnings)
+    deliveries = _deliveries(store, warnings)
     rows, sources = [], {}
     for g in generators:
         if not g.krytyczny:

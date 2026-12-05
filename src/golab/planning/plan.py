@@ -16,6 +16,7 @@ from golab.planning.fuel import (
     find_blocked_resources,
     fmt,
     freshness_warnings,
+    in_future,
     load_generators,
     measurement_ids,
 )
@@ -107,7 +108,7 @@ def _plan_id(power: PowerAssignment | None, queue: list[FuelingSlot], warnings: 
 
 def _compute_plan(store, hours: float) -> Plan:
     warnings: list[str] = []
-    blocked = find_blocked_resources(store)
+    blocked = find_blocked_resources(store, warnings)
     if not blocked:
         warnings.append("Brak zablokowanego paliwa w znanych stanach stacji – nie ma czego planować")
         return Plan(id=_plan_id(None, [], warnings, []), status="proposed", power=None, queue=[], warnings=warnings, source_event_ids=[])
@@ -118,6 +119,8 @@ def _compute_plan(store, hours: float) -> Plan:
     if power is None and queue:
         warnings.append(QUEUE_NEEDS_POWER)
 
+    # Ta sama pominięta dostawa wychodzi i przy stacji, i przy prognozie: jedno ostrzeżenie wystarczy.
+    warnings[:] = list(dict.fromkeys(warnings))
     sources = list(station.event_ids)
     if power_gen is not None:
         sources.append(power_gen.event_id)
@@ -166,8 +169,16 @@ def propose_fuel_plan(store, hours: float = 2.0) -> Plan:
 
 
 def load_plan(store, plan_id: str) -> tuple[Plan, Event] | None:
-    """Najnowszy stan planu (proposed/approved/rejected) i zdarzenie, z którego pochodzi."""
-    events = [e for e in store.all(type=EventType.plan, subject=SUBJECT) if e.value.get("id") == plan_id]
+    """Najnowszy stan planu (proposed/approved/rejected) i zdarzenie, z którego pochodzi.
+
+    Plany i decyzje są tylko własne (#76 K1): plan „approved” z pakietu innego węzła niczego tu nie zatwierdza,
+    a zdarzenie z czasem z przyszłości nie wygrywa z prawdziwą decyzją.
+    """
+    events = [
+        e
+        for e in store.all(type=EventType.plan, subject=SUBJECT)
+        if e.value.get("id") == plan_id and e.node == store.node and not in_future(e.ts)
+    ]
     if not events:
         return None
     latest = max(events, key=lambda e: (e.ts, e.seq, e.value.get("status") != "proposed"))
