@@ -166,6 +166,7 @@ def test_step_limit_forces_answer_without_tools(ctx):
     result, rec = _turn(llm, ctx)
 
     assert len(rec.started) == MAX_STEPS
+    assert result.stop_reason == "max_turn_requests"
     assert result.text.startswith("Brak tankowań.")
     assert "limit kroków" in llm.requests[-1][-1]["content"]
 

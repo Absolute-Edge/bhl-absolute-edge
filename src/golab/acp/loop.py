@@ -250,6 +250,7 @@ def run_turn(
     allowed = numbers_in(text)
     called: list[tuple[str, dict[str, Any]]] = []
     nudged = False
+    stop_reason = "end_turn"
     failure: LLMUnavailable | None = None
     reply = Reply("")
     try:
@@ -277,6 +278,7 @@ def run_turn(
                 called.append((c.name, c.arguments))
                 call(c.name, c.arguments)
         else:
+            stop_reason = "max_turn_requests"
             reply = llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}])
     except LLMUnavailable as exc:
         # Bez wyników narzędzi nie ma z czego złożyć odpowiedzi: serwer pokaże operatorowi sam komunikat błędu.
@@ -311,4 +313,4 @@ def run_turn(
     reply_text = last[-1].strip()
     # Szablonu nie dajemy do historii: model zacząłby go naśladować zamiast wołać narzędzia.
     entry = _history_entry(text, called, "" if from_template else reply_text, answer.verified and not from_template)
-    return TurnResult(answer.text, "end_turn", results, answer.verified, reply_text, entry)
+    return TurnResult(answer.text, stop_reason, results, answer.verified, reply_text, entry)

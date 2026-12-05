@@ -15,6 +15,7 @@ from acp import (
     InitializeResponse,
     NewSessionResponse,
     PromptResponse,
+    RequestError,
     run_agent,
 )
 from acp.interfaces import Client
@@ -194,7 +195,9 @@ class GolabAgent(Agent):
             agent_info=Implementation(name="golab", title=f"GołąbAI – {self.node}", version=version("golab")),
         )
 
-    async def new_session(self, cwd: str, **kwargs: Any) -> NewSessionResponse:
+    async def new_session(self, cwd: str, mcp_servers: list[Any] | None = None, **kwargs: Any) -> NewSessionResponse:
+        if mcp_servers:
+            log.warning("session/new: pomijam %d serwer(y) MCP, agent ich nie obsługuje", len(mcp_servers))
         session_id = uuid.uuid4().hex
         self._sessions[session_id] = Path(cwd)
         self._history[session_id] = []
@@ -202,12 +205,15 @@ class GolabAgent(Agent):
         return NewSessionResponse(session_id=session_id)
 
     async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> PromptResponse:
+        root = self._sessions.get(session_id)
+        if root is None:
+            raise RequestError.invalid_params({"session_id": session_id, "reason": "nieznana sesja"})
         text = _prompt_text(prompt)
         stop = self._cancel[session_id] = asyncio.Event()
         cancelled = threading.Event()
         emitter = _AcpEmitter(self, session_id, asyncio.get_running_loop())
         await self._update(session_id, AgentThoughtChunk(session_update="agent_thought_chunk", content=TextContentBlock(type="text", text=THINKING)))
-        running = asyncio.ensure_future(asyncio.to_thread(self._turn, session_id, text, emitter, cancelled))
+        running = asyncio.ensure_future(asyncio.to_thread(self._turn, session_id, root, text, emitter, cancelled))
         stopped = asyncio.ensure_future(stop.wait())
         await asyncio.wait({running, stopped}, return_when=asyncio.FIRST_COMPLETED)
         stopped.cancel()
@@ -235,15 +241,14 @@ class GolabAgent(Agent):
         turns.append(turn.history)
         del turns[:-HISTORY_TURNS]
         await self._say(session_id, turn.text)
-        return PromptResponse(stop_reason="end_turn")
+        return PromptResponse(stop_reason=turn.stop_reason)
 
-    def _turn(self, session_id: str, text: str, emitter: _AcpEmitter, cancelled: threading.Event):
+    def _turn(self, session_id: str, root: Path, text: str, emitter: _AcpEmitter, cancelled: threading.Event):
         # sqlite3 wiąże połączenie z wątkiem, więc bazę otwieramy w wątku tury, nie w pętli asyncio.
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         store = EventStore(self.db_path, self.node)
         box = BlackBox(self.db_path, self.node)
         try:
-            root = self._sessions.get(session_id) or Path.cwd()
             ctx = ToolContext(store=store, node=self.node, root=root, operator=self.operator, box=box)
             history = [m for t in self._history.get(session_id, []) for m in t]
             return run_turn(self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled)
