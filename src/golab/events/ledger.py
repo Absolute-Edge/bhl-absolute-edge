@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from golab.events.store import EventStore
 from golab.schemas import Event, EventType, Source, ToolResult
@@ -46,8 +47,9 @@ def record_delivery(
         "operator": operator,
         "kierowca": kierowca,
         "stacja": (plan_event.value.get("power") or {}).get("to_node"),
-        # czas w value: dwa identyczne tankowania muszą dostać różne id zdarzeń (id nie zawiera ts)
         "czas": datetime.now(UTC).isoformat(),
+        # id zdarzenia nie zawiera ts, a zegar bywa za gruby (Windows ~15 ms): bez tego dwa identyczne tankowania zlałyby się w jedno
+        "tankowanie_id": uuid4().hex,
     }
     return store.new_event(
         EventType.delivery,
