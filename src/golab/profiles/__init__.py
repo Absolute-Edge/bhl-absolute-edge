@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from golab.profiles.offer import compute_offer, offer_breakdown
 from golab.schemas import Event, FacilityProfile, event_id
 
-__all__ = ["PROFILES_DIR", "filter_for_export", "load_profile", "load_profiles"]
+__all__ = [
+    "PROFILES_DIR",
+    "compute_offer",
+    "filter_for_export",
+    "load_profile",
+    "load_profiles",
+    "offer_breakdown",
+]
 
 PROFILES_DIR = Path(__file__).resolve().parents[3] / "config" / "profiles"  # katalog konfiguracji w repo
 
@@ -41,14 +50,20 @@ def _filter(obj: Any, allowed: set[str], banned: set[str]) -> Any:
     return obj
 
 
-def filter_for_export(event: Event, profile: FacilityProfile) -> Event | None:
+def filter_for_export(event: Event, profile: FacilityProfile, *, now: datetime | None = None) -> Event | None:
     # Arkusz klientów nie może opuścić węzła, a sama lokalizacja by o nim mówiła.
     if "klienci" in event.source.locator.casefold():
         return None
+    raw = event.value
+    # Surowy wiersz oferty nie wychodzi; wychodzi tylko wynik (ilość do oddania), a niepoprawny nie wychodzi wcale.
+    if (event.type, event.subject) == ("offer", "oferta"):
+        raw = compute_offer(raw, now)
+        if raw is None:
+            return None
     # Niepotwierdzony odczyt (każdego rodzaju, też z literówką w "zdjecie") zostaje w placówce, dopóki człowiek go nie sprawdzi.
     if "odczyt" in event.value and event.value.get("potwierdzone") is not True:
         return None
-    value = _filter(event.value, set(profile.export), set(profile.never))
+    value = _filter(raw, set(profile.export), set(profile.never))
     if not value:
         return None
     # Gmina musi wiedzieć, że liczba pochodzi ze zdjęcia. Wartości sprawdzane, nie kopiowane, żeby nie przemycić nazwiska;
