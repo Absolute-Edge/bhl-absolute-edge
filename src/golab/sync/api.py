@@ -213,7 +213,7 @@ class _Handler(BaseHTTPRequestHandler):
                 ctx = ToolContext(store=store, node=srv.node, root=srv.root, operator="dashboard", box=box)
                 turn = run_turn(srv.llm, tools_for(srv.node), ctx, box, "api-" + uuid.uuid4().hex[:8], [], pytanie, _ApiEmitter())
             except LLMUnavailable as exc:
-                raise _HttpError(503, f"Model językowy niedostępny: {exc}. Uruchom Ollamę (ollama serve) i sprawdź golab doctor.") from exc
+                raise _HttpError(503, f"Model językowy niedostępny: {str(exc).rstrip('.')}. Sprawdź też golab doctor.") from exc
             v = validate_answer(turn.reply, turn.results, store, numbers_in(pytanie))
             ids = v.cited_ids or list(dict.fromkeys(eid for r in turn.results for eid in r.event_ids))
             cytaty = []
