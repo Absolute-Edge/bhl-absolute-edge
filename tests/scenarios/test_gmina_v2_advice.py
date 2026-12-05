@@ -67,3 +67,32 @@ def test_only_pharmacy_still_gives_honest_advice(apteka_only):  # noqa: F811
     assert "agregat AGR-ZK (30 kW)" in by(result, "skutek", "apteka-lipowa")["co"]  # bez stacji ZK jest wolny
     assert "wariant zapasowy" in move["dlaczego"] and any("nigdy nie meldował" in r for r in move["ryzyko"])
     assert "nigdy nie meldował" in by(result, "brak_danych", "dps-lesna")["dlaczego"]
+
+
+def test_dps_with_fresh_need_but_old_reading_is_stale_in_snapshot(lesna):  # noqa: F811
+    from golab.planning.situation import situation_snapshot
+
+    dps = next(w for w in situation_snapshot(lesna["gmina"])["swiezosc"] if w["node"] == "dps-lesna")
+
+    assert dps["stan"] == "stare" and dps["wiek_min"] >= 420  # #162: potrzeba z pakietu nie odmładza danych
+
+
+@pytest.fixture
+def approved(lesna, tmp_path):  # noqa: F811
+    """Kopia gminy v2 z zatwierdzonym planem operacyjnym (#104), żeby nie zmieniać wspólnej bazy modułu."""
+    from golab.events.store import EventStore
+    from golab.logistics.plan import approve_operational_plan, propose_operational_plan
+
+    lesna["gmina"].backup_to(tmp_path / "gmina.db")
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    approve_operational_plan(store, propose_operational_plan(store).data["plan"]["id"], "test")
+    yield store
+    store.close()
+
+
+def test_approved_plan_sets_truck_arrival_and_covers_every_assignment(approved):
+    porady = advise(approved).data["porady"]
+    dps = by(advise(approved), "brak_danych", "dps-lesna")
+
+    assert "40 l ON z budowlana-polna" in dps["co"] and "(BECZ-1)" in dps["co"]  # #166: godzina z karty trasy
+    assert not [r for p in porady for r in p["ryzyko"] if "poza zatwierdzonym" in r]  # OSP i rezerwacja AGR-ZK też

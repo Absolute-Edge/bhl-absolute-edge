@@ -59,3 +59,9 @@ def test_queue_text_is_for_people(apteka_only):
     assert "chlod" not in texts and "chłód" in texts
     assert "Uruchom stacja-orlik" not in texts
     assert not re.search(r"(\d\d:\d\d)–\1", summary)  # zakres bez rozrzutu to jedna godzina
+
+
+def test_pharmacy_age_is_from_its_reading_not_from_import(apteka_only):
+    apteka = next(w for w in situation_snapshot(apteka_only)["swiezosc"] if w["node"] == "apteka-lipowa")
+
+    assert apteka["stan"] == "ok" and 44 <= apteka["wiek_min"] <= 50  # odczyty sprzed 45 min (#162)
