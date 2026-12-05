@@ -182,3 +182,17 @@ def test_offer_expiring_before_arrival_is_rejected():
 
     assert result.data["przydzialy"] == []
     assert "wygasa" in result.data["niezaspokojone"][0]["powod"]
+
+
+def test_too_weak_generator_reason_wins_over_already_allocated():
+    needs = [
+        _need("need-apt-0001", "apteka", kategoria="agregat", moc_kw_min=1),
+        _need("need-suw-0002", "wodociag", kategoria="agregat", moc_kw_min=25),
+    ]
+    offers = [_offer("off-osp-0003", "osp", moc=12), _offer("off-bud-0004", "budowlana-polna", moc=30)]
+    travel = {("osp", "apteka"): 5, ("budowlana-polna", "apteka"): 30, ("osp", "wodociag"): 5,
+              ("budowlana-polna", "wodociag"): 30}
+
+    data = match_resources(needs, offers, travel, now=NOW).data
+
+    assert any(o["powod"] == "agregat osp 12 kW < 25 kW" for o in data["odrzucone"])

@@ -72,16 +72,17 @@ def _sprawdz(need: dict[str, Any], o: dict[str, Any], pozostalo: float, wzieli: 
     koniec, czytelne = _czas_opt(o.get("dostepne_do"))
     if not czytelne:
         return f"{who}: nieczytelne dostepne_do"
-    if pozostalo <= 0:
-        if wzieli:
-            return f"{who} już przydzielony: {', '.join(wzieli)}"
-        return f"{who}: oferta 0 {o.get('jm', '')}"
+    # Za mała moc przed „już przydzielony”: operator ma zobaczyć powód stały, a nie wynik kolejności.
     if need.get("moc_kw_min") is not None:
         moc = o["moc_kw"]
         if not _liczba(moc):
             return f"{who} nieczytelna moc: {moc!r}"
         if moc < need["moc_kw_min"]:
             return f"{who} {fmt(moc)} kW < {fmt(need['moc_kw_min'])} kW"
+    if pozostalo <= 0:
+        if wzieli:
+            return f"{who} już przydzielony: {', '.join(wzieli)}"
+        return f"{who}: oferta 0 {o.get('jm', '')}"
     if koniec is not None and koniec <= now:
         return f"{who}: oferta wygasła {_hm(koniec)}"
     if przyjazd is None:
