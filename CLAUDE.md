@@ -39,9 +39,9 @@ Michał: obszar 1 i kontrakty. Stasiek: obszar 2. Tomek: obszar 3. Piotrek: obsz
 
 | Obszar | Właściciel (login GitHub) | Foldery |
 |---|---|---|
-| 1. Agent ACP i LLM: serwer stdio, pętla narzędzi, Ollama, `request_permission`, czarna skrzynka | @M1chalS | `src/golab/acp/`, `src/golab/llm/`, `src/golab/audit/`, `config/acp.json` |
+| 1. Agent ACP i LLM: serwer stdio, pętla narzędzi, Ollama, `request_permission` | @M1chalS | `src/golab/acp/`, `src/golab/llm/`, `config/acp.json` |
 | 2. Zdarzenia i synchronizacja: SQLite, profile i biała lista, pakiety `.golab`, ewidencja wydań | @Ludek0303 | `src/golab/events/`, `src/golab/profiles/`, `src/golab/sync/`, `config/profiles/` |
-| 3. Logika gminy: import Excela, wykrywanie zablokowanych zasobów, czas do wyczerpania, plan tankowania | @TomAsh97e | `src/golab/ingest/`, `src/golab/planning/` |
+| 3. Logika gminy: import Excela, wykrywanie zablokowanych zasobów, czas do wyczerpania, plan tankowania, czarna skrzynka i walidator cytatów | @TomAsh97e | `src/golab/ingest/`, `src/golab/planning/`, `src/golab/audit/` |
 | 4. Dane, jakość, prezentacja: gmina syntetyczna, scenariusz demo, testy scenariusza, `docs/`, slajdy | @PiotrekPWP25 | `data/`, `scripts/`, `tests/scenarios/`, `docs/` |
 | Wspólne kontrakty (`src/golab/schemas/`), `pyproject.toml`, `uv.lock` | lider @M1chalS | `src/golab/schemas/`, `pyproject.toml`, `uv.lock` |
 
