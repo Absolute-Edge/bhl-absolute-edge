@@ -6,7 +6,7 @@
 #   scripts/reset_demo.sh --keys     # klucze obu węzłów w var/keys/ i wzajemne zaufanie (podpis + szyfrowanie)
 #
 # Uwaga do --keys: węzeł z kluczami odrzuca niepodpisane pakiety. Dopóki export/import w agencie ACP
-# nie używa kluczy, --keys jest tylko do planu B z komendami golab export/import.
+# nie używa kluczy (#41), --keys jest tylko do planu B z komendami golab export/import.
 #
 # Bazy węzłów są te same co w config/acp.json (#5): var/stacja-orlik.db i var/gmina.db.
 # Pakiety: stacja zapisuje do var/outbox/, „patrol” przenosi plik do var/inbox/.

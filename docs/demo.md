@@ -6,7 +6,7 @@ Demo to środek 5-minutowej prezentacji (#18): problem 30 s → **demo 3 min** �
 
 ## Przed wejściem (5 min wcześniej)
 
-- [ ] `scripts/reset_demo.sh` (na Windowsie w Git Bash; bez `uv` w PATH: `UV="python -m uv" scripts/reset_demo.sh`)
+- [ ] `scripts/reset_demo.sh` (na Windowsie w Git Bash; bez `uv` w PATH: `UV="python -m uv" scripts/reset_demo.sh`). **Bez `--keys`**, dopóki #41 nie podepnie kluczy w agencie ACP: pakiet z kluczami nie przejdzie przez import w Air.
 - [ ] `uv run pytest tests/scenarios -q`: wszystko zielone (to też dowód dla jury, gdyby LLM się zaciął)
 - [ ] `ollama list`: jest `qwen3.5:4b` (domyślny `GOLAB_MODEL`, #6; zapas `qwen3:4b-instruct-2507`). Jedno zapytanie na rozgrzewkę, żeby model był w RAM.
 - [ ] `ollama --version` zgodna z wersją przypiętą przez zespół (Qwen3.5 miał błędy parsera narzędzi w części wersji)
