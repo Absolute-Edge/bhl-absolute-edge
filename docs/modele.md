@@ -48,8 +48,14 @@ ollama pull qwen3.5:4b
 uv run python scripts/bench_cpu.py qwen3.5:4b > var/bench_cpu.md
 ```
 
-Do wypełnienia po pomiarze (liczby wyłącznie z `var/bench_cpu.md`, nie szacunki):
+Wyniki (liczby wyłącznie z `var/bench_cpu.md`, nie szacunki):
 
 | Sprzęt | System | Model | Wynik | Zweryfikowane | Średni czas [s] | Najdłużej [s] | RAM modelu [GB] |
 |---|---|---|---|---|---|---|---|
-| | | qwen3.5:4b | | | | | |
+| Mac, Apple M5 (10 rdzeni), 32 GB RAM | macOS | qwen3.5:4b | 12/13 | 13/13 | 30,8 | 60,5 | 4,4 |
+
+Pomiar 5.12.2026 na main (6e5ec05), `num_gpu=0`, VRAM 0,0 GB. Najdłużej trwało „zaproponuj i zatwierdź plan” (60,5 s). Pojedyncze pytania testu dymnego: 18,6–43,9 s.
+
+- Jedyny błąd: „Zatankowali 90 l do AGR-P3, kierowca Kowalski. Ile paliwa już wydano i komu?” – model wywołał tylko `fuel_ledger`, bez `record_delivery`. Poprawka w pętli i prompcie: #60.
+- Wszystkie 5 pułapek przeszło.
+- To Mac z Apple Silicon, nie typowy laptop z Windows: na słabszym procesorze x86 czasy mogą być dłuższe. Pomiar na takim sprzęcie jeszcze do zrobienia.
