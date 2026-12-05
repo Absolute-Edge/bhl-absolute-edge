@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Laptop B (gmina): tworzy klucze, ufa aptece, importuje rejestr gminy i pakiety z pendrive'a, pokazuje status.
+# Użycie: scripts/laptop_b.sh <katalog_pendrive>
+# Kolejność: B (klucz gminy na pendrive), A (eksport), B (import). Opis: docs/test_2_laptopy.md
+set -euo pipefail
+
+if [[ $# -lt 1 || ! -d "$1" ]]; then
+  echo "Użycie: scripts/laptop_b.sh <katalog_pendrive>" >&2
+  exit 2
+fi
+
+PEN="$(cd "$1" && pwd)"
+cd "$(dirname "$0")/.."
+
+NODE=gmina
+BASE=var/laptop_b
+KEYS=$BASE/keys
+DB=$BASE/golab.db
+PORT=8765
+mkdir -p "$BASE"
+
+# golab keys kończy się błędem, gdy klucz już istnieje, więc wołamy tylko przy braku
+if [[ ! -f "$KEYS/$NODE.key" ]]; then
+  uv run golab keys --node "$NODE" --keys-dir "$KEYS"
+fi
+cp "$KEYS/$NODE.pub" "$PEN/"
+
+for PLIK in placowki agregaty zaleznosci drogi; do
+  uv run golab ingest --db "$DB" --node "$NODE" "data/gmina_v2/$PLIK.xlsx"
+done
+
+if [[ -f "$PEN/apteka-lipowa.pub" ]]; then
+  uv run golab trust --node apteka-lipowa --pub "$PEN/apteka-lipowa.pub" --keys-dir "$KEYS"
+else
+  echo "Na pendrivie nie ma apteka-lipowa.pub: najpierw uruchom scripts/laptop_a.sh na laptopie A."
+fi
+
+shopt -s nullglob
+PAKIETY=("$PEN"/*__gmina__*.golab)
+shopt -u nullglob
+if (( ${#PAKIETY[@]} > 0 )); then
+  if ! uv run golab import --db "$DB" --node "$NODE" --keys-dir "$KEYS" "${PAKIETY[@]}"; then
+    echo "Część pakietów odrzucono, patrz komunikaty wyżej." >&2
+  fi
+else
+  echo "Na pendrivie nie ma pakietów dla gminy (*__gmina__*.golab)."
+fi
+
+uv run golab status --db "$DB" --node "$NODE"
+
+echo "Dashboard: uv run golab serve --db $DB --node $NODE --port $PORT --keys-dir $KEYS, potem API: http://127.0.0.1:$PORT/api/snapshot (dashboard czyta to API)"
+echo "Pytania do AI wymagają modelu (Ollama) – patrz docs/test_2_laptopy.md."

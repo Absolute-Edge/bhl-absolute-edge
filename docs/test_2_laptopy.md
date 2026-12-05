@@ -1,0 +1,151 @@
+# Test na dwóch laptopach: apteka → pendrive → gmina
+
+Część epiku #139, zadanie #146. Laptop A to apteka (węzeł `apteka-lipowa`), laptop B to gmina (węzeł `gmina`). Oba działają bez sieci. Jedyny kanał wymiany to pendrive.
+
+Skrypty: `scripts/laptop_a.sh` i `scripts/laptop_b.sh` (Linux, macOS), `scripts/laptop_a.ps1` i `scripts/laptop_b.ps1` (Windows). Wersja PowerShell **nieprzetestowana – do dokończenia na Windowsie** (pwsh nie był dostępny).
+
+## 1. Przygotowanie (z internetem, przed testem)
+
+Na obu laptopach:
+
+1. Sklonuj repo i wejdź do katalogu.
+2. `uv sync`
+3. Zainstaluj Ollamę i pobierz model. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+
+```bash
+ollama pull qwen3.5:4b          # laptop A (placówka)
+ollama pull <model gminy>       # laptop B, 8B lub większy; wybór przez GOLAB_MODEL
+ollama list
+```
+
+Przed odcięciem sieci uruchom `uv run pytest -q` na obu laptopach. Wszystkie testy mają przejść (bez modelu, ok. 12 s).
+
+Potem wyłącz Wi-Fi i odłącz kabel. Sprawdź, że nic nie łączy się z siecią. Ustaw zegary obu laptopów na tę samą datę i godzinę (szczegóły w sekcji 7), bo bez internetu nie ma NTP.
+
+Pendrive: dowolny katalog, np. `/media/pendrive/golab` albo `E:\golab`.
+
+Ważne: skrypty trzymają dane w `var/laptop_a` i `var/laptop_b` (osobna baza i osobne klucze na laptop). Dzięki temu przebieg na sucho da się zrobić na jednym komputerze. Katalog `var/` jest w `.gitignore`.
+
+## 2. Kolejność (wymiana kluczy przez pendrive)
+
+Wymiana kluczy wymaga dwóch rund. Apteka szyfruje pakiet kluczem publicznym gminy, więc najpierw musi mieć `gmina.pub`. Najkrótsza kolejność to **B → A → B**:
+
+1. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt tworzy klucze gminy (tylko gdy ich brak), kopiuje `gmina.pub` na pendrive i wczytuje rejestr gminy (`data/gmina_v2/{placowki,agregaty,zaleznosci,drogi}.xlsx`). Pakietów jeszcze nie ma.
+2. **Laptop A:** `scripts/laptop_a.sh <pendrive>`. Skrypt tworzy klucze apteki, kopiuje `apteka-lipowa.pub` na pendrive, ufa `gmina.pub` (`golab trust`), wczytuje `data/gmina_v2/placowki/apteka-lipowa.xlsx` i eksportuje pakiet dla gminy. Właściciel apteki widzi, co wyjdzie, i odpowiada na pytanie „Wysłać? [t/N]”. Opcja `--yes` pomija pytanie. Używaj jej tylko w automatycznych przebiegach na sucho. W prawdziwym teście zgoda zostaje.
+3. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt ufa `apteka-lipowa.pub`, importuje `*__gmina__*.golab` z pendrive'a i pokazuje `golab status`.
+
+Jeśli zaczniesz od A: pierwsza runda A kończy się komunikatem „Na pendrivie nie ma gmina.pub. Zanieś pendrive na laptop B, uruchom scripts/laptop_b.sh i wróć tutaj.” (kod 0). Wtedy kolejność to A → B → A → B.
+
+Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\laptop_a.ps1 -Pendrive E:\golab [-Yes]
+powershell -ExecutionPolicy Bypass -File scripts\laptop_b.ps1 -Pendrive E:\golab
+```
+
+Ponowne uruchomienie jest bezpieczne:
+
+- Klucze nie są generowane od nowa. `golab keys` przy istniejącym kluczu kończy się błędem `[Errno 17] File exists`, więc skrypt woła go tylko przy braku klucza.
+- Ingest tego samego Excela nie dubluje zdarzeń.
+- Powtórny import daje duplikaty, nie nowe zdarzenia.
+
+## 3. Te same kroki ręcznie
+
+Blok z komendami, które wykonują skrypty. `<pendrive>` to katalog na pendrive'ie.
+
+```bash
+# A (apteka)
+uv run golab keys --node apteka-lipowa --keys-dir var/laptop_a/keys
+cp var/laptop_a/keys/apteka-lipowa.pub <pendrive>/
+uv run golab trust --node gmina --pub <pendrive>/gmina.pub --keys-dir var/laptop_a/keys
+uv run golab ingest --db var/laptop_a/golab.db --node apteka-lipowa data/gmina_v2/placowki/apteka-lipowa.xlsx
+uv run golab export --db var/laptop_a/golab.db --profile config/profiles/apteka.yaml --to gmina --out <pendrive> --keys-dir var/laptop_a/keys
+
+# B (gmina)
+uv run golab keys --node gmina --keys-dir var/laptop_b/keys
+cp var/laptop_b/keys/gmina.pub <pendrive>/
+uv run golab ingest --db var/laptop_b/golab.db --node gmina data/gmina_v2/placowki.xlsx    # i agregaty, zaleznosci, drogi
+uv run golab trust --node apteka-lipowa --pub <pendrive>/apteka-lipowa.pub --keys-dir var/laptop_b/keys
+uv run golab import --db var/laptop_b/golab.db --node gmina --keys-dir var/laptop_b/keys <pendrive>/apteka-lipowa__gmina__*.golab
+uv run golab status --db var/laptop_b/golab.db --node gmina
+```
+
+Blok grupuje komendy według laptopa. Uruchamiaj je w kolejności z sekcji 2: najpierw na B `keys`, `cp gmina.pub` i `ingest`, potem całe A, na końcu na B `trust`, `import` i `status`. Komendę `golab keys` uruchamiaj tylko raz, bo przy istniejącym kluczu kończy się błędem.
+
+## 4. Gmina: dashboard i pytania do AI
+
+- Serwer: `uv run golab serve --db var/laptop_b/golab.db --node gmina --port 8765 --keys-dir var/laptop_b/keys`. Słucha tylko na 127.0.0.1.
+- Dziś w `main` jest samo API. `GET /` zwraca 404. Strona dashboardu czyta `GET /api/snapshot`. Kontrakt jest w docstringu `src/golab/sync/api.py`.
+- Import przez API zamiast `golab import`:
+
+```bash
+curl -s -H 'Content-Type: application/octet-stream' --data-binary @<pendrive>/apteka-lipowa__gmina__XXXX.golab 'http://127.0.0.1:8765/api/import?plik=apteka.golab'
+```
+
+  Pakiet poprawny daje 200 `{"plik": ..., "dodane": 4, "duplikaty": 0, "podpisany": true, "od": "apteka-lipowa"}`. Zły pakiet daje 400 `{"blad": "...", "odrzucony": true}`.
+
+- Pytania do AI: `POST /api/zapytaj` albo Air (`golab acp --node gmina --db ...`, wzór `config/acp.json`). **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+- Pytania do sprawdzenia, gdy model będzie gotowy:
+  - „Która placówka straci chłodzenie leków najwcześniej?”
+  - „Skąd wiadomo, że lodówka w aptece nie działa?”
+  - „Co dostaliśmy od apteki?”
+- Oczekiwany wynik: każda liczba ma cytat `[ev:...]` i plik `apteka-lipowa.xlsx`.
+- Czas odpowiedzi większego modelu: **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+
+Uwaga dla Air: `golab acp` bierze klucze z `var/keys` i zapisuje pakiety do `var/outbox` (bez `--keys-dir`). Żeby użyć Air z kluczami ze skryptu, skopiuj `var/laptop_X/keys/*` do `var/keys`. Air na węźle apteki dostaje dziś narzędzia stacji paliw (osobne zgłoszenie). **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+
+## 5. Co sprawdzić (oczekiwane wyniki)
+
+| Krok | Oczekiwany wynik |
+|---|---|
+| Ingest apteki | `Wczytano data/gmina_v2/placowki/apteka-lipowa.xlsx: 1× stan_placowki, 2× zapas, 1× potrzeba.` |
+| Podgląd eksportu | 4 zdarzenia. Wychodzą tylko pola z białej listy `apteka.yaml`: `prad_z_sieci=False`, `lodowka_dziala=False`, `temperatura_lodowki_c=6.0`, zapas chłodu `autonomia_h=4.5`, insulina `ilosc=60.0 op.`, potrzeba agregatu `moc_kw_min=1.0`. Nie wychodzą pacjenci, recepty, sprzedaż ani ceny (lista `never`). Linia `Podpisany i zaszyfrowany.` |
+| Eksport | `Zapisano <pendrive>/apteka-lipowa__gmina__<hash>.golab (~1 KB)` |
+| Odmowa zgody (`n`) | `Wysłać? [t/N] Anulowano, nic nie zapisano.`, kod 1. Na pendrivie nie ma pakietu. |
+| Ingest rejestru gminy | `13× placowka_rejestr`, `6× agregat`, `17× zaleznosc`, `18× droga` |
+| Import | `apteka-lipowa__gmina__<hash>.golab: dodane 4, duplikaty 0` |
+| Status | W sekcji Świeżość apteka-lipowa jest oznaczona jako świeża. W sekcji KOLEJKA jest pozycja „Zabezpiecz chlod dla Apteka przy ul. Lipowej” z cytatami `[ev:...]`. W CZAS DO WYCZERPANIA jest wiersz „Apteka przy ul. Lipo…”. Pozostałe placówki mają „nigdy” (nie wysłały pakietu). |
+| `GET /api/snapshot` | 200, JSON jak `golab status --json`, plus pole `"wersja"` |
+
+## 6. Błędy i ich komunikaty (sprawdzone na sucho)
+
+| Sytuacja | Jak wywołać | Komunikat | Kod |
+|---|---|---|---|
+| Gmina nie ufa aptece | Pomiń `golab trust` apteki na B | `<plik>: odrzucony: Pakiet <plik> pochodzi od nieznanego węzła 'apteka-lipowa' (brak w rejestrze zaufanych)` | 1 |
+| Zły podpis | Apteka wygenerowała nowy klucz, gmina ufa staremu | `odrzucony: Pakiet apteka-lipowa__gmina__<hash>.golab ma nieprawidłowy podpis węzła apteka-lipowa` | 1 |
+| Uszkodzony plik | Zmień jeden bajt pakietu | `odrzucony: Pakiet <plik> nie daje się odszyfrować kluczem węzła gmina (inny odbiorca albo uszkodzony plik)` | 1 |
+| Pakiet do innego węzła | `--to wodociag` | Ten sam komunikat co przy uszkodzonym pliku | 1 |
+| Pakiet zaszyfrowany dla innej gminy | Gmina wygenerowała nowe klucze po eksporcie | Ten sam komunikat co przy uszkodzonym pliku | 1 |
+| Plik, który nie jest pakietem | Plik `smiec.golab` | `odrzucony: Pakiet smiec.golab nie jest podpisany, a węzeł gmina przyjmuje tylko podpisane` | 1 |
+| Gmina bez kluczy | `golab import` bez `golab keys --node gmina` | `golab import: Węzeł gmina nie ma kluczy w <katalog>/, a pakiety bez podpisu są wyłączone. Wygeneruj klucze: golab keys --node gmina, potem golab trust --node <inny węzeł> --pub <jego plik .pub>. Tylko testy i szybkie demo: GOLAB_ALLOW_UNSIGNED=1` | 1 |
+| Powtórzony pakiet | Import tego samego pliku drugi raz | `dodane 0, duplikaty 4` | 0 |
+
+Powtórzony pakiet to nie błąd. Dziennik nie dubluje zdarzeń.
+
+Stary pakiet po nowym: zdarzenia mają identyfikatory z treści, więc stary pakiet nie nadpisuje nowego. Status po imporcie starego pakietu po nowym był identyczny jak przed importem (cytuje nowsze zdarzenie). Uwaga: ponowny eksport zawiera wszystkie zdarzenia węzła, także już wysłane. W przebiegu było to 8 zdarzeń: 4 stare i 4 nowe.
+
+Przez API (`POST /api/import`) każdy błąd pakietu daje 400 `{"blad": "<ten sam komunikat>", "odrzucony": true}`. Baza nie jest wtedy zmieniana.
+
+W przebiegu odrzucenie jednego pakietu nie przerywa `laptop_b.sh`. Status i tak się pokazuje, a na stderr pojawia się „Część pakietów odrzucono, patrz komunikaty wyżej.”
+
+## 7. Uwagi z przebiegu na sucho
+
+- Dane syntetyczne mają `czas_pomiaru` 2026-12-06 07:30. Jeśli zegar laptopa jest wcześniej, świeżość pokazuje „0 min”, a czas do wyczerpania liczy się od „teraz”. Ustaw zegary obu laptopów zgodnie przed testem. Bez internetu nie ma NTP.
+- `golab status` nie pokazuje temperatury lodówki. Jest w pakiecie i w dzienniku.
+- Komunikat dla złego odbiorcy i dla uszkodzonego pliku jest ten sam. Nie da się ich odróżnić po treści.
+
+## 8. Do dokończenia
+
+- Pobranie modeli i pomiar większego modelu na laptopie B. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+- Pytania do AI przez `/api/zapytaj` i przez Air. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+- Air na węźle apteki. Dziś dostaje narzędzia stacji paliw. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+- Skrypty `.ps1` na Windowsie: nieprzetestowane.
+- Test na dwóch fizycznych laptopach z prawdziwym pendrive'em.
+
+## 9. Przebiegi
+
+| Data | Laptopy | Model | Czas | Wynik |
+|---|---|---|---|---|
+| 2026-12-05 | 1 komputer (Linux), przebieg na sucho, pendrive = katalog tymczasowy | brak (bez modelu) | B→A→B ok. 3 s | OK: klucze, eksport z pytaniem i z `--yes`, import, duplikaty, status, API snapshot/import, 7 przypadków błędów. Pytania do AI: **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone** |
+
+Dopisz wiersz po każdym przebiegu.
