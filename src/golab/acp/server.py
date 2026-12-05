@@ -20,6 +20,7 @@ from acp import (
 from acp.interfaces import Client
 from acp.schema import (
     AgentMessageChunk,
+    AgentThoughtChunk,
     AllowedOutcome,
     ContentToolCallContent,
     Implementation,
@@ -41,6 +42,40 @@ log = logging.getLogger("golab.acp")
 
 HISTORY_TURNS = 4
 INTERRUPTED = "Przerwane przez operatora."
+
+
+THINKING = "Liczę… Model działa na tym komputerze, bez internetu; na słabym sprzęcie odpowiedź może potrwać do minuty."
+
+# Operator pod presją czasu nie powinien czytać „propose_fuel_plan(hours=2.0)”.
+_TITLES: dict[str, str] = {
+    "ingest_source": "Wczytuję Excel {path}",
+    "import_bundle": "Importuję pakiet {path}",
+    "find_blocked_resources": "Szukam paliwa, którego nie da się wydać",
+    "forecast_generators": "Liczę, kiedy agregatom skończy się paliwo",
+    "propose_fuel_plan": "Liczę plan paliwowy ({hours:g} h)",
+    "approve_plan": "Zatwierdzenie planu {plan_id}",
+    "record_delivery": "Zapis tankowania {generator_id}: {liters:g} l",
+    "fuel_ledger": "Sprawdzam ewidencję tankowań",
+    "preview_export": "Pokazuję, co wyjdzie do gminy",
+    "export_bundle": "Pakiet do gminy",
+    "audit_log": "Sprawdzam czarną skrzynkę",
+    "show_source": "Szukam źródła: {ref}",
+    "read_photo": "Czytam zdjęcie {path}",
+}
+_TITLE_DEFAULTS: dict[str, Any] = {"path": "węzła", "plan_id": "(ostatni zaproponowany)", "hours": 2.0}
+
+
+def tool_title(name: str, args: dict[str, Any]) -> str:
+    template = _TITLES.get(name)
+    if template is None:
+        shown = ", ".join(f"{k}={v}" for k, v in args.items())
+        return f"{name}({shown})"
+    values = {**_TITLE_DEFAULTS, **{k: v for k, v in args.items() if v is not None}}
+    try:
+        return template.format(**values)
+    except (KeyError, ValueError):
+        # Model potrafi podać argument złego typu; tytuł nie może przez to wywrócić tury.
+        return template.split(" {")[0].split(" (")[0]
 
 
 def _prompt_text(blocks: list[Any]) -> str:
@@ -99,13 +134,12 @@ class _AcpEmitter:
         return self._run(self._ask(call_id, approval))
 
     def tool_started(self, call_id: str, tool: Tool | None, name: str, args: dict[str, Any]) -> None:
-        shown = ", ".join(f"{k}={v}" for k, v in args.items())
         self._run(
             self._send(
                 ToolCallStart(
                     session_update="tool_call",
                     tool_call_id=call_id,
-                    title=f"{name}({shown})",
+                    title=tool_title(name, args),
                     kind=tool.kind if tool else "other",
                     status="in_progress",
                     raw_input=args,
@@ -136,6 +170,7 @@ class GolabAgent(Agent):
         self._llm = llm
         self._conn: Client | None = None
         self._sessions: dict[str, Path] = {}
+        self._warm_up: asyncio.Future | None = None
         self._history: dict[str, list[list[dict[str, Any]]]] = {}
         self._cancel: dict[str, asyncio.Event] = {}
 
@@ -151,6 +186,9 @@ class GolabAgent(Agent):
 
     async def initialize(self, protocol_version: int, **kwargs: Any) -> InitializeResponse:
         log.info("initialize: klient protokół %s", protocol_version)
+        # Ładowanie modelu do RAM trwa na słabym sprzęcie kilkadziesiąt sekund: robimy to, zanim operator zada pytanie.
+        if self._warm_up is None and (warm_up := getattr(self.llm, "warm_up", None)) is not None:
+            self._warm_up = asyncio.ensure_future(asyncio.to_thread(warm_up))
         return InitializeResponse(
             protocol_version=min(protocol_version, PROTOCOL_VERSION),
             agent_info=Implementation(name="golab", title=f"GołąbAI – {self.node}", version=version("golab")),
@@ -168,6 +206,7 @@ class GolabAgent(Agent):
         stop = self._cancel[session_id] = asyncio.Event()
         cancelled = threading.Event()
         emitter = _AcpEmitter(self, session_id, asyncio.get_running_loop())
+        await self._update(session_id, AgentThoughtChunk(session_update="agent_thought_chunk", content=TextContentBlock(type="text", text=THINKING)))
         running = asyncio.ensure_future(asyncio.to_thread(self._turn, session_id, text, emitter, cancelled))
         stopped = asyncio.ensure_future(stop.wait())
         await asyncio.wait({running, stopped}, return_when=asyncio.FIRST_COMPLETED)

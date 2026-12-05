@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+import pytest
 from acp import PROTOCOL_VERSION, Client, spawn_agent_process
 from acp.schema import (
     AgentMessageChunk,
@@ -18,7 +19,7 @@ from acp.schema import (
     ToolCallStart,
 )
 
-from golab.acp.server import GolabAgent
+from golab.acp.server import THINKING, GolabAgent, tool_title
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.sync.bundle import MAGIC
 from golab.sync.crypto import generate_keys, trust
@@ -72,7 +73,7 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
 
     assert init.agent_info.title == "GołąbAI – gmina"
     assert stop_reason == "end_turn"
-    assert [c.title.split("(")[0] for c in client.tool_calls] == ["ingest_source", "forecast_generators"]
+    assert [c.title for c in client.tool_calls] == ["Wczytuję Excel węzła", "Liczę, kiedy agregatom skończy się paliwo"]
     assert [u.status for u in client.tool_updates] == ["completed", "completed"]
     assert {c.tool_call_id for c in client.tool_calls} == {u.tool_call_id for u in client.tool_updates}
     forecast = client.tool_updates[1].raw_output
@@ -195,7 +196,7 @@ def test_cancel_during_llm_call_returns_without_waiting_for_model(tmp_path):
     stop_reason, client = asyncio.run(scenario())
 
     assert stop_reason == "cancelled"
-    assert client.updates == []
+    assert [u.content.text for u in client.updates] == [THINKING]
 
 
 def test_cancel_at_permission_closes_open_tool_call(tmp_path):
@@ -221,3 +222,40 @@ def test_cancel_at_permission_closes_open_tool_call(tmp_path):
     assert sum(u.tool_call_id == export for u in client.tool_updates) == 1
     assert client.chunks == []
     assert not (root / "var/outbox").exists()
+
+
+@pytest.mark.parametrize(
+    "name, args, title",
+    [
+        ("propose_fuel_plan", {}, "Liczę plan paliwowy (2 h)"),
+        ("propose_fuel_plan", {"hours": 3.5}, "Liczę plan paliwowy (3.5 h)"),
+        ("record_delivery", {"generator_id": "AGR-P3", "liters": 90, "plan_id": None}, "Zapis tankowania AGR-P3: 90 l"),
+        ("record_delivery", {"generator_id": "AGR-P3", "liters": "dużo"}, "Zapis tankowania"),
+        ("approve_plan", {"plan_id": None}, "Zatwierdzenie planu (ostatni zaproponowany)"),
+        ("read_photo", {"path": "data/dps/zeszyt_agregatu/kartka1.png"}, "Czytam zdjęcie data/dps/zeszyt_agregatu/kartka1.png"),
+        ("nowe_narzedzie", {"x": 1}, "nowe_narzedzie(x=1)"),
+    ],
+)
+def test_tool_titles_are_polish(name, args, title):
+    assert tool_title(name, args) == title
+
+
+def test_initialize_warms_up_model_once(tmp_path):
+    class WarmLLM:
+        model = "warm"
+
+        def __init__(self):
+            self.warmed = 0
+
+        def warm_up(self):
+            self.warmed += 1
+
+    async def scenario():
+        llm = WarmLLM()
+        agent = GolabAgent("gmina", tmp_path / "gmina.db", llm=llm)
+        await agent.initialize(PROTOCOL_VERSION)
+        await agent.initialize(PROTOCOL_VERSION)
+        await agent._warm_up
+        return llm.warmed
+
+    assert asyncio.run(scenario()) == 1

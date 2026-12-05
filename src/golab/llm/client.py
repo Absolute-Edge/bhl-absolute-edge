@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+log = logging.getLogger("golab.llm")
+
 DEFAULT_MODEL = "qwen3.5:4b"
 DEFAULT_HOST = "http://localhost:11434"
 DEFAULT_TIMEOUT = 300.0
+DEFAULT_KEEP_ALIVE = "30m"
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 # Ollama zgłasza tak niepoprawny JSON w wywołaniu narzędzia (HTTP 500), np. „error parsing tool call: raw=…”.
@@ -57,7 +61,20 @@ class OllamaLLM:
         self.model = model or os.environ.get("GOLAB_MODEL", DEFAULT_MODEL)
         self.host = host or os.environ.get("OLLAMA_HOST", DEFAULT_HOST)
         self.timeout = timeout or float(os.environ.get("GOLAB_LLM_TIMEOUT", DEFAULT_TIMEOUT))
+        # Domyślne 5 min Ollamy wyrzucało model z RAM między pytaniami, a ponowne ładowanie trwa kilkadziesiąt sekund.
+        self.keep_alive = os.environ.get("GOLAB_KEEP_ALIVE", DEFAULT_KEEP_ALIVE)
+        self.options: dict[str, Any] = {"temperature": 0}
+        if num_ctx := os.environ.get("GOLAB_NUM_CTX"):
+            self.options["num_ctx"] = int(num_ctx)
         self._client = ollama.Client(host=self.host, timeout=self.timeout)
+
+    def warm_up(self) -> None:
+        """Ładuje model do pamięci (pusty prompt); błąd tylko w logu, bo pierwsze pytanie i tak go pokaże."""
+        try:
+            self._client.generate(model=self.model, prompt="", keep_alive=self.keep_alive)
+            log.info("model %s załadowany", self.model)
+        except Exception as exc:
+            log.warning("rozgrzewka modelu %s nie powiodła się: %s", self.model, exc)
 
     def chat(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, format: dict[str, Any] | None = None
@@ -72,7 +89,8 @@ class OllamaLLM:
                 tools=tools or None,
                 format=format,
                 think=False,
-                options={"temperature": 0},
+                options=self.options,
+                keep_alive=self.keep_alive,
             )
         except (httpx.ConnectError, ConnectionError) as exc:
             raise LLMUnavailable(f"Ollama nie odpowiada pod {self.host}. Uruchom `ollama serve`.") from exc
