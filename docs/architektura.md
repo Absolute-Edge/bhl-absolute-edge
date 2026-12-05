@@ -171,5 +171,5 @@ Przed importem, zatwierdzeniem planu i tankowaniem `events/backup.py` robi kopi�
 
 - **Prawdziwe dane.** Demo działa wyłącznie na danych syntetycznych ([`docs/dane.md`](dane.md)). Podpisy i szyfrowanie są w kodzie, ale nie deklarujemy gotowości do wdrożenia na prawdziwych danych.
 - **Przekazywanie pakietów przez kolejne węzły.** Patrol niesie pakiet bezpośrednio do gminy.
-- **Panel w przeglądarce.** Statyczny panel HTML (#106, #107) odłożyliśmy. Ekran TERAZ jest w terminalu (`golab status`), a projekt interfejsu sztabu jest w #67.
+- **Zatwierdzanie w przeglądarce.** Dashboard sztabu w `ui/` (na `golab serve`) tylko pokazuje: mapę, kolejkę, ewidencję, czarną skrzynkę, pakiety i podgląd eksportu placówki. Plan i eksport pakietu zatwierdza człowiek w Air (`session/request_permission`), a API każdą prośbę o zgodę zamyka bez decyzji.
 - **Model decyduje.** Model nie ma narzędzia, które coś zmienia bez zgody człowieka.

@@ -57,6 +57,7 @@ VIEWS.ewidencja = {
         { label: 'Czas', get: (r) => dayTime(r.czas) },
         { label: 'Typ', get: (r) => r.typ },
         { label: 'Zasób', get: (r) => r.zasob },
+        { label: 'Skąd', get: (r) => r.od || '—' },
         { label: 'Dokąd', get: (r) => r.do },
         { label: 'Ilość', num: true, get: (r) => num(r.ilosc, r.jm) },
         { label: 'Zlecił', get: (r) => r.zlecil },
