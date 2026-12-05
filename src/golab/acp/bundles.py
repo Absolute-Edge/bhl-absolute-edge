@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from golab.acp.base import GMINA, Approval, ToolContext, ToolError, inside_root
@@ -11,7 +12,8 @@ from golab.schemas import FacilityProfile, ToolResult
 from golab.sync.bundle import (
     ALLOW_UNSIGNED_ENV,
     BundleError,
-    import_bundle,
+    apply_bundle,
+    open_bundle,
     preview_export,
     unsigned_allowed,
     write_bundle,
@@ -136,18 +138,50 @@ def _newest_bundle(ctx: ToolContext) -> str:
     return str(max(found, key=lambda p: p.stat().st_mtime).relative_to(ctx.root))
 
 
-def import_tool(ctx: ToolContext, args: BundleInput) -> ToolResult:
+def import_tool(ctx: ToolContext, args: BundleInput) -> Approval:
     raw = args.path or _newest_bundle(ctx)
     keys = _node_keys(ctx)
+    path = inside_root(ctx, raw)
     try:
-        report = import_bundle(ctx.store, inside_root(ctx, raw), keys=keys, trusted=_trusted(ctx))
+        bundle, sender = open_bundle(path, ctx.node, keys=keys, trusted=_trusted(ctx))
     except BundleError as exc:
         raise ToolError(f"{exc}. Pakiet odrzucony, nic nie zostało zaimportowane.") from exc
-    # Węzeł z kluczami przyjmuje tylko podpisane pakiety, a bez kluczy tylko niepodpisane.
-    signed = keys is not None
-    return ToolResult(
-        summary=f"Zaimportowano {raw} ({'podpis sprawdzony' if signed else 'bez podpisu'}): "
-        f"nowe zdarzenia {report.added}, duplikaty {report.duplicates}.",
-        data={**report.model_dump(), "signed": signed},
-        event_ids=report.event_ids,
+    new = sum(ctx.store.get(e.id) is None for e in bundle.events)
+    kinds = Counter(f"{e.type}/{e.subject}" for e in bundle.events)
+    text = "\n".join([
+        f"Pakiet od węzła {bundle.from_node}, utworzony {bundle.created:%Y-%m-%d %H:%M} UTC, plik {raw}.",
+        f"Podpis węzła {sender} sprawdzony." if sender
+        else f"NIEPODPISANY: nadawcy nie da się potwierdzić (tryb testowy {ALLOW_UNSIGNED_ENV}=1).",
+        f"Zdarzenia: {len(bundle.events)} (nowe {new}, już w dzienniku {len(bundle.events) - new}).",
+        *(f"- {kind}: {n}" for kind, n in sorted(kinds.items())),
+    ])
+
+    def allow() -> ToolResult:
+        # Zapisujemy obiekt sprawdzony przez open_bundle, a nie plik czytany drugi raz.
+        report = apply_bundle(ctx.store, bundle, sender, path.name)
+        return ToolResult(
+            summary=f"Zaimportowano {raw} ({'podpis sprawdzony' if sender else 'bez podpisu'}): "
+            f"nowe zdarzenia {report.added}, duplikaty {report.duplicates}.",
+            data={**report.model_dump(), "signed": sender is not None},
+            event_ids=report.event_ids,
+        )
+
+    def reject() -> ToolResult:
+        return ToolResult(
+            summary=f"Brak zgody na import ({ctx.operator}). Nic nie zostało zaimportowane; plik {raw} zostaje na miejscu.",
+            data={"bundle_id": bundle.id, "decision": "rejected"},
+            event_ids=[],
+        )
+
+    return Approval(
+        title=f"Zaimportować pakiet od {bundle.from_node}?",
+        text=text,
+        details={
+            "bundle_id": bundle.id, "from_node": bundle.from_node, "path": raw, "signed": sender is not None,
+            "events": len(bundle.events), "new": new, "kinds": dict(kinds),
+        },
+        on_allow=allow,
+        on_reject=reject,
+        allow_label="Importuj pakiet",
+        reject_label="Nie importuj",
     )

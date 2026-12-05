@@ -383,7 +383,7 @@ def test_cli_export_is_read_by_acp_import(station, gmina_node, tmp_path, with_ke
     ]
     assert main(argv) == 0
 
-    result = tools_for("gmina")["import_bundle"].run(gmina_node, BundleInput())
+    result = tools_for("gmina")["import_bundle"].run(gmina_node, BundleInput()).on_allow()
     assert result.data["signed"] is with_keys
     assert ("podpis sprawdzony" in result.summary) is with_keys
     assert result.data["added"] > 0 and gmina_node.store.all(node="stacja-orlik")

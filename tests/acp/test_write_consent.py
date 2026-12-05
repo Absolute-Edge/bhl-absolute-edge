@@ -1,14 +1,16 @@
-"""#77: zapis tankowania tylko po zgodzie operatora; #76c: tylko plany własnego węzła."""
+"""#77: zapis tankowania i import pakietu tylko po zgodzie operatora; #76c: tylko plany własnego węzła."""
 
 from pathlib import Path
 
 import pytest
 
-from golab.acp.tools import DeliveryInput, PlanIdInput, ToolContext, ToolError, tools_for
+from golab.acp.tools import BundleInput, DeliveryInput, PlanIdInput, ToolContext, ToolError, tools_for
 from golab.events.store import EventStore
 from golab.llm.smoke import _seed
 from golab.planning.plan import SUBJECT as PLAN_SUBJECT
+from golab.profiles import load_profile
 from golab.schemas import EventType, Source
+from golab.sync.bundle import preview_export, write_bundle
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = tools_for("gmina")
@@ -99,3 +101,35 @@ def test_foreign_approved_plan_is_ignored(gmina, tmp_path):
         _deliver(gmina, 10)
     with pytest.raises(ToolError, match="Nie ma planu do zatwierdzenia"):
         TOOLS["approve_plan"].run(gmina, PlanIdInput())
+
+
+@pytest.fixture
+def inbox(tmp_path):
+    station = _seed(tmp_path / "s", REPO, "stacja-orlik")
+    root = tmp_path / "gmina"
+    write_bundle(preview_export(station, load_profile(REPO / "config/profiles/stacja_paliw.yaml"), "gmina"), root / "var/inbox")
+    station.close()
+    store = EventStore(tmp_path / "gmina.db", "gmina")
+    yield ToolContext(store=store, node="gmina", root=root, operator="wojt")
+    store.close()
+
+
+def test_import_is_written_only_after_consent(inbox):
+    approval = TOOLS["import_bundle"].run(inbox, BundleInput())
+
+    assert inbox.store.all() == []
+    assert approval.title == "Zaimportować pakiet od stacja-orlik?"
+    assert "NIEPODPISANY" in approval.text
+    assert approval.details["new"] == approval.details["events"] > 0
+    assert "- status/stan_stacji:" in approval.text
+    result = approval.on_allow()
+    assert result.data["added"] == approval.details["events"]
+    assert inbox.store.all(node="stacja-orlik")
+
+
+def test_refused_import_writes_nothing(inbox):
+    result = TOOLS["import_bundle"].run(inbox, BundleInput()).on_reject()
+
+    assert "Brak zgody na import" in result.summary
+    assert inbox.store.all() == []
+    assert list((inbox.root / "var/inbox").glob("*.golab"))
