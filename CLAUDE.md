@@ -1,6 +1,8 @@
-# bhl-absolute-edge
+# GołąbAI
 
-> TODO: pitch w jednym zdaniu (po wyborze pomysłu). Treść zadania: `docs/Zadanie-AI.pdf`.
+> Zamieniamy potencjał lokalnych firm i placówek w rozproszoną rezerwę kryzysową gminy, która działa nawet wtedy, gdy znika sieć. Patrole policji, wojska i OSP zbierają pakiety z węzłów GołąbAI w firmach i zanoszą je do sztabu gminy.
+
+Treść zadania: `docs/Zadanie-AI.pdf`. Pełna koncepcja (źródło prawdy dla zakresu P0/P1/P2): `docs/Golab_better.md`.
 
 # Zasady zespołu dla każdego agenta
 
@@ -33,18 +35,46 @@ Ludzie nad agentami. Tylko lider (`@M1chalS`) przenosi pracę między osobami. J
 
 ## 4. Kto jest właścicielem czego
 
-Uzupełnić na kickoffie, żeby każdy agent wiedział, czyje są pliki.
+Michał: obszar 1 i kontrakty. Stasiek: obszar 2. Tomek: obszar 3. Piotrek: obszar 4. Pliki spoza swoich folderów zmieniasz tylko po przekazaniu na tablicy.
 
 | Obszar | Właściciel (login GitHub) | Foldery |
 |---|---|---|
-| TODO (np. frontend) | @TODO_LOGIN | TODO |
-| TODO (np. backend/API) | @TODO_LOGIN | TODO |
-| TODO (np. dane/AI) | @TODO_LOGIN | TODO |
-| TODO (np. infra/demo/pitch) | @TODO_LOGIN | TODO |
-| Wspólne kontrakty (typy, schemat API), manifesty, lockfile'y | lider @M1chalS | TODO |
+| 1. Agent ACP i LLM: serwer stdio, pętla narzędzi, Ollama, `request_permission`, czarna skrzynka | @M1chalS | `src/golab/acp/`, `src/golab/llm/`, `src/golab/audit/`, `config/acp.json` |
+| 2. Zdarzenia i synchronizacja: SQLite, profile i biała lista, pakiety `.golab`, ewidencja wydań | @Ludek0303 | `src/golab/events/`, `src/golab/profiles/`, `src/golab/sync/`, `config/profiles/` |
+| 3. Logika gminy: import Excela, wykrywanie zablokowanych zasobów, czas do wyczerpania, plan tankowania | @TomAsh97e | `src/golab/ingest/`, `src/golab/planning/` |
+| 4. Dane, jakość, prezentacja: gmina syntetyczna, scenariusz demo, testy scenariusza, `docs/`, slajdy | @PiotrekPWP25 | `data/`, `scripts/`, `tests/scenarios/`, `docs/` |
+| Wspólne kontrakty (`src/golab/schemas/`), `pyproject.toml`, `uv.lock` | lider @M1chalS | `src/golab/schemas/`, `pyproject.toml`, `uv.lock` |
 
-**Stack:** TODO
-**Architektura:** TODO
+## 4a. MVP: jeden scenariusz „paliwo jest, prądu nie ma”
+
+Najpierw robimy tylko ten przepływ, od początku do końca. Wszystko spoza niego to P1/P2 z `docs/Golab_better.md`.
+
+**Problem:** stacja ma paliwo w zbiornikach, ale bez prądu nie działają dystrybutory ani terminale. Agregaty w DPS, pompowni i sztabie gminy zaczynają stawać, choć paliwo jest kilka kilometrów dalej.
+
+**Przepływ demo:**
+1. Węzeł stacji czyta jej Excel. Do pakietu idą tylko stany paliwa, `dystrybutor_dziala` i `przylacze_agregatu`. Ceny i obroty nigdy nie opuszczają stacji (biała lista w kodzie). Właściciel zatwierdza pakiet (`request_permission`).
+2. Gmina importuje pakiet i wykrywa zasób zablokowany: paliwo jest, dystrybutor nie działa.
+3. Jeśli stacja ma przyłącze, gmina proponuje plan „agregat zakładu komunalnego → stacja na 2 h”. Kolejność tankowania wynika z czasu do wyczerpania paliwa w agregatach krytycznych. Liczy to kod, nie LLM.
+4. Operator gminy zatwierdza plan w Air (`request_permission`).
+5. GołąbAI prowadzi ewidencję: kto ile zatankował i na czyje polecenie (zdarzenia `dispatch`/`delivery`).
+
+**Kryterium „gotowe”:** cały przepływ przechodzi w JetBrains Air przez ACP na lokalnym modelu, bez internetu, a każda liczba w odpowiedzi agenta ma źródło (ID zdarzenia + plik).
+
+## 5. Stack
+
+- **Python 3.12**, pakiety przez `uv`, kod w `src/golab/`, testy `pytest` w `tests/`.
+- **ACP:** pakiet `agent-client-protocol` (Python SDK), serwer po stdio, konfiguracja `~/.jetbrains/acp.json` (wzór w `config/acp.json`).
+- **LLM:** Ollama, domyślnie Qwen3 (4B na placówce, 8B w gminie), tool calling ze ścisłym JSON-em.
+- **Dane:** SQLite (`sqlite3` ze stdlib) jako niezmienny dziennik zdarzeń, Pydantic v2 do schematów.
+- **Obliczenia:** OR-Tools (przydział), NetworkX (mapa zależności, trasy patroli), `openpyxl` (Excel).
+- **Pakiety `.golab`:** JSON + `zstandard`, podpis i szyfrowanie przez PyNaCl.
+- **Dashboard (P1):** FastAPI + Jinja/HTMX + Leaflet z lokalnymi kafelkami. Bez Reacta.
+
+Zasady z koncepcji, które obowiązują w kodzie: rachunki robi kod, nie LLM; każdy fakt ma źródło (ID zdarzenia + plik); z placówki wychodzą tylko pola z białej listy profilu; decyzje zatwierdza człowiek przez `session/request_permission`; zero wywołań sieci zewnętrznej w runtime.
+
+## 6. Zbiory danych
+
+Regulamin wymaga opisu zbiorów danych w dokumentacji. Każdy, kto dodaje dane (pobrane albo wygenerowane), od razu dopisuje je do `docs/dane.md`: nazwa, źródło/link, licencja, co z niego bierzemy, gdzie leży w repo, czy syntetyczne i jakim skryptem wygenerowane.
 
 # Ruflo — Claude Code Configuration
 
