@@ -160,8 +160,15 @@ def _last_col(header: list[str]) -> str:
 
 
 def _parse_station(store, ws: Worksheet, file: str, header_row: int, header: list[str], out: _Parsed) -> None:
+    """Arkusz `pole | wartosc` → jedno zdarzenie stanu: `stan_stacji` na stacji (MVP), `stan_placowki` gdzie indziej (#93).
+
+    Opcjonalna kolumna `czas_pomiaru` (karta placówki v2): bierzemy najstarszy czas, żeby wiek danych nie był zaniżony.
+    """
+    from golab.ingest.card import outside_whitelist, state_subject
+
     value: dict[str, bool | float | str] = {}
     rows: list[int] = []
+    times: list[str] = []
     for row_no, row in _data_rows(ws, header_row):
         key = str(_cell(row, header, "pole") or "").strip()
         if not key:
@@ -176,11 +183,21 @@ def _parse_station(store, ws: Worksheet, file: str, header_row: int, header: lis
             value[key] = to_time(raw) if key == MEASURED_AT else to_scalar(raw)
         except Unreadable as e:
             out.warnings.append(f"{ws.title}!B{row_no} ({key}): {e}, pole pominięte")
+            continue
+        if not _is_empty(when := _cell(row, header, MEASURED_AT)):
+            try:
+                times.append(to_time(when))
+            except Unreadable as e:
+                out.warnings.append(f"{ws.title}!{row_no} ({key}.{MEASURED_AT}): {e}, czas pominięty")
+    if times and MEASURED_AT not in value:
+        value[MEASURED_AT] = min(times, key=datetime.fromisoformat)
     if not value:
-        out.warnings.append(f"{ws.title}: brak czytelnych pól stanu stacji")
+        out.warnings.append(f"{ws.title}: brak czytelnych pól stanu")
         return
     locator = f"{ws.title}!A{rows[0]}:{_last_col(header)}{rows[-1]}"
-    out.events.append(store.new_event(EventType.status, "stan_stacji", value, Source(file=file, locator=locator), AUTHOR))
+    out.warnings.extend(outside_whitelist(store.node, value, locator))
+    subject = state_subject(store.node)
+    out.events.append(store.new_event(EventType.status, subject, value, Source(file=file, locator=locator), AUTHOR))
 
 
 def _parse_generators(store, ws: Worksheet, file: str, header_row: int, header: list[str], out: _Parsed) -> None:
@@ -220,6 +237,24 @@ _PARSERS = (
 )
 
 
+def _parse_reports(store, ws: Worksheet, file: str, header_row: int, header: list[str], out: _Parsed) -> None:
+    """Arkusz Meldunki służb (#97): jedno zdarzenie na wiersz, zły wiersz odpada z ostrzeżeniem."""
+    from golab.ingest.meldunki import _read_row
+
+    for row_no, row in _data_rows(ws, header_row):
+        if (ev := _read_row(store, ws.title, row_no, row, header, file, out.warnings)) is not None:
+            out.events.append(ev)
+
+
+def _all_parsers():
+    # Import w funkcji: card i meldunki importują z excel.
+    from golab.ingest.card import table_parsers  # karta placówki i rejestr gminy (#93)
+    from golab.ingest.meldunki import HEADER as REPORTS_HEADER
+
+    # Meldunki przed stanem stacji: ich nagłówki zawierają „pole | wartosc”, więc zostałyby wzięte za stan stacji.
+    return ((REPORTS_HEADER, _parse_reports),) + _PARSERS + table_parsers()
+
+
 def _parse(store, path: str | Path, only=None, root: str | Path | None = None) -> _Parsed:
     path = Path(path)
     file = source_file(path, root)
@@ -230,7 +265,7 @@ def _parse(store, path: str | Path, only=None, root: str | Path | None = None) -
             if _norm(ws.title) in SKIPPED_SHEETS:
                 out.skipped_sheets.append(ws.title)
                 continue
-            for required, parser in _PARSERS:
+            for required, parser in _all_parsers():
                 if only is not None and parser is not only:
                     continue
                 found = _find_header(ws, required)
@@ -278,7 +313,10 @@ def ingest_source(store, path: str | Path, reader=None, root: str | Path | None 
         what = ", ".join(f"{n}× {subject}" for subject, n in counts.items())
         summary = f"Wczytano {file}: {what}."
     else:
-        summary = f"Nie rozpoznano formatu pliku {file}: brak arkusza stanów (pole | wartosc) ani agregatów ({' | '.join(GENERATOR_HEADER)})."
+        summary = (
+            f"Nie rozpoznano formatu pliku {file}: brak arkusza stanów (pole | wartosc), agregatów ({' | '.join(GENERATOR_HEADER)}) "
+            "ani arkusza karty placówki, rejestru gminy lub meldunków służb (docs/wersja_v2.md §3, §5)."
+        )
     if out.skipped_sheets:
         summary += f" Pominięto arkusze {', '.join(out.skipped_sheets)} (dane klientów nie są importowane)."
     if out.warnings:
