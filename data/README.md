@@ -40,6 +40,21 @@ Arkusz **`Agregaty`**, kolumny `id | obiekt | node | moc_kw | paliwo_litry | poj
 | AGR-DPS | DPS Leśna | 8 | 18 | 60 | 3 | TAK | NIE |
 | AGR-ZK | Zakład komunalny | 30 | 60 | 100 | 7 | NIE | TAK |
 
+### `dps/zeszyt_agregatu/` (zdjęcia papierowego dziennika agregatu, OCR, #48)
+
+Syntetyczne „zdjęcia” kartki **Dziennik agregatu** dla `AGR-DPS` (DPS Leśna) i złota prawda odczytu. Generuje je `uv run scripts/gen_zeszyt.py` (Pillow podany w metadanych skryptu PEP 723, nie jest zależnością projektu; seed `20261205`, bez sieci i bez bieżącej daty). Wpisy są pisane czcionką DejaVu Sans Oblique (systemowa, pakiet `fonts-dejavu`, licencja Bitstream Vera / public domain) z losowym drganiem liter, żeby przypominały pismo ręczne.
+
+| Plik | Co pokazuje |
+|---|---|
+| `kartka1.png` | wyraźne zdjęcie strony z blackoutu: 5 wpisów od 04.12.2026 16:00 do 05.12.2026 06:00 |
+| `kartka2.png` | ta sama strona co `kartka1.png`, ale zdjęcie krzywe (obrót 4°), z nierównym światłem, szumem i rozmyciem, w skali szarości i 80% rozdzielczości |
+| `kartka3.png` | wcześniejsza strona z próbnych uruchomień w listopadzie: jedna poprawka (przekreślone `56`, obok `57`) i jeden wpis zalany kleksem |
+| `oczekiwane.json` | złota prawda: nazwa pliku → `agregat_id` i `wiersze` (`data`, `godzina`, `paliwo_litry`, `wpisal`, `pewnosc`) |
+
+Zasady złotej prawdy: wartość nieczytelna lub przekreślona bez poprawki → `null` (bez zgadywania), poprawiona → nowa liczba. `pewnosc` w złotej prawdzie to zawsze `null` (wypełnia ją odczyt). Kolumna „Uwagi” jest na kartce, ale nie trafia do JSON-a.
+
+Spójność ze scenariuszem: `AGR-DPS` spala 3 l/h, więc dziennik z blackoutu idzie 60 → 48 → 36 → 27 → **18 l** o 05.12.2026 06:00, czyli dokładnie stan z `gmina/agregaty.xlsx` w chwili scenariusza. Sprawdza to `uv run pytest tests/scenarios/test_zeszyt.py` (bez Pillow). Później można tu dodać 1–2 prawdziwe zdjęcia ręcznie wypełnionej kartki (fikcyjne dane) i dopisać je do `oczekiwane.json`.
+
 ## Złota prawda (ręczne przeliczenie z tabel)
 
 - Zablokowany zasób: `stacja-orlik`, ON 8000 l, PB 5000 l, dystrybutor nie działa, przyłącze 20 kW.

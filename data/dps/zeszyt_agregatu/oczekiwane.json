@@ -1,0 +1,115 @@
+{
+  "kartka1.png": {
+    "agregat_id": "AGR-DPS",
+    "wiersze": [
+      {
+        "data": "2026-12-04",
+        "godzina": "16:00",
+        "paliwo_litry": 60.0,
+        "wpisal": "K. Wrona",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-04",
+        "godzina": "20:00",
+        "paliwo_litry": 48.0,
+        "wpisal": "M. Sikora",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-05",
+        "godzina": "00:00",
+        "paliwo_litry": 36.0,
+        "wpisal": "M. Sikora",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-05",
+        "godzina": "03:00",
+        "paliwo_litry": 27.0,
+        "wpisal": "A. Zięba",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-05",
+        "godzina": "06:00",
+        "paliwo_litry": 18.0,
+        "wpisal": "A. Zięba",
+        "pewnosc": null
+      }
+    ]
+  },
+  "kartka2.png": {
+    "agregat_id": "AGR-DPS",
+    "wiersze": [
+      {
+        "data": "2026-12-04",
+        "godzina": "16:00",
+        "paliwo_litry": 60.0,
+        "wpisal": "K. Wrona",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-04",
+        "godzina": "20:00",
+        "paliwo_litry": 48.0,
+        "wpisal": "M. Sikora",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-05",
+        "godzina": "00:00",
+        "paliwo_litry": 36.0,
+        "wpisal": "M. Sikora",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-05",
+        "godzina": "03:00",
+        "paliwo_litry": 27.0,
+        "wpisal": "A. Zięba",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-12-05",
+        "godzina": "06:00",
+        "paliwo_litry": 18.0,
+        "wpisal": "A. Zięba",
+        "pewnosc": null
+      }
+    ]
+  },
+  "kartka3.png": {
+    "agregat_id": "AGR-DPS",
+    "wiersze": [
+      {
+        "data": "2026-11-02",
+        "godzina": "10:00",
+        "paliwo_litry": 60.0,
+        "wpisal": "K. Wrona",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-11-02",
+        "godzina": "10:30",
+        "paliwo_litry": 58.5,
+        "wpisal": "K. Wrona",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-11-16",
+        "godzina": "10:30",
+        "paliwo_litry": 57.0,
+        "wpisal": "M. Sikora",
+        "pewnosc": null
+      },
+      {
+        "data": "2026-11-30",
+        "godzina": "10:30",
+        "paliwo_litry": null,
+        "wpisal": "A. Zięba",
+        "pewnosc": null
+      }
+    ]
+  }
+}
