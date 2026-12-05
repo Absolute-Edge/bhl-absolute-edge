@@ -13,7 +13,9 @@ from golab.schemas import Source, make_event
 
 CET = timezone(timedelta(hours=1))
 NOW = datetime(2026, 12, 6, 8, 15, tzinfo=CET)
-MEASURED = datetime(2026, 12, 6, 7, 0, tzinfo=CET)
+# Pomiary dróg względem prawdziwego zegara: measured_at traktuje czas z przyszłości jak brak pomiaru i bierze ts zapisu.
+REAL_NOW = datetime.now(CET).replace(microsecond=0)
+MEASURED = REAL_NOW - timedelta(hours=2)
 
 #  osp-lesna ─D-1 5─ W3 ─D-12 12 ✗─ W7 ─D-15 6─ szpital-pow
 #  stacja-orlik ─D-2 8─┤ └─D-7 20─ W5 ─D-8 17─┘
@@ -55,7 +57,7 @@ def store(tmp_path):
 def roads(store):
     for row in ROADS:
         _road(store, *row)
-    return road_network(store, NOW)
+    return road_network(store, REAL_NOW)
 
 
 def at(h, m):
@@ -71,7 +73,7 @@ def test_blocked_road_is_detoured(roads):
 def test_open_road_is_shorter(store):
     for od, do, odcinek, czas, _ in ROADS:
         _road(store, od, do, odcinek, czas, "przejezdna")
-    roads = road_network(store, NOW)
+    roads = road_network(store, REAL_NOW)
     assert roads.path("stacja-orlik", "szpital-pow") == ["D-2", "D-12", "D-15"]
 
 
@@ -80,8 +82,8 @@ def test_newer_police_report_blocks_segment(store):
         _road(store, od, do, odcinek, czas, "przejezdna")
     report = _add(store, "gmina", "droga", {"jednostka": "KPP", "typ": "droga", "kanal": "radio", "pole": "D-12",
                                             "wartosc": "zablokowana", "wiarygodnosc": "srednia",
-                                            "czas_pomiaru": at(7, 50).isoformat()}, author=REPORTS_AUTHOR)
-    roads = road_network(store, NOW)
+                                            "czas_pomiaru": (REAL_NOW - timedelta(minutes=25)).isoformat()}, author=REPORTS_AUTHOR)
+    roads = road_network(store, REAL_NOW)
     assert "D-12" not in roads.path("stacja-orlik", "szpital-pow")
     assert report.id in roads.zablokowane[0].event_ids
 
@@ -89,9 +91,9 @@ def test_newer_police_report_blocks_segment(store):
 def test_older_report_does_not_override_newer_row(store):
     _add(store, "gmina", "droga", {"jednostka": "KPP", "typ": "droga", "kanal": "radio", "pole": "D-12",
                                    "wartosc": "zablokowana", "wiarygodnosc": "srednia",
-                                   "czas_pomiaru": at(6, 0).isoformat()}, author=REPORTS_AUTHOR)
-    _road(store, "W3", "W7", "D-12", 12, "przejezdna", measured=at(7, 30))
-    assert road_network(store, NOW).zablokowane == []
+                                   "czas_pomiaru": (REAL_NOW - timedelta(hours=3)).isoformat()}, author=REPORTS_AUTHOR)
+    _road(store, "W3", "W7", "D-12", 12, "przejezdna", measured=REAL_NOW - timedelta(hours=1))
+    assert road_network(store, REAL_NOW).zablokowane == []
 
 
 def test_foreign_node_and_unreadable_rows_are_skipped(store):
@@ -100,7 +102,7 @@ def test_foreign_node_and_unreadable_rows_are_skipped(store):
                     Source(file="x.xlsx", locator="A2"), "ingest_source")
     store.append(ev)
     _road(store, "A", "C", "D-98", None, "przejezdna")
-    roads = road_network(store, NOW)
+    roads = road_network(store, REAL_NOW)
     assert roads.roads == []
     assert any("D-98" in w for w in roads.ostrzezenia)
     assert any("stacja-orlik" in w for w in roads.ostrzezenia)
