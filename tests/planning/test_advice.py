@@ -6,7 +6,9 @@ from datetime import timedelta
 
 import pytest
 
+from golab.logistics.plan import approve_operational_plan, propose_operational_plan
 from golab.planning.advice import advise, needs_and_offers
+from golab.planning.situation import _clock
 from test_situation import NOW, add, lesna, registry, zapas  # noqa: F401 (lesna to fixture)
 
 KEYS = {"rodzaj", "node", "co", "dlaczego", "jesli_nic", "zalozenia", "ryzyko", "zrodla", "termin_min", "termin_max",
@@ -143,3 +145,46 @@ def test_advise_does_not_write_to_the_log(teren):
 
     assert len(teren.all()) == before and result.event_ids
     assert result.summary.startswith("Porady:") and "1. " in result.summary and "[ev:" in result.summary
+
+
+def on_to_dps_by_truck(store):
+    """ON z firmy do DPS: wprost 50 min, ale beczkowóz z OSP najpierw jedzie po paliwo (20 min) i stoi przy załadunku."""
+    potrzeba(store, "dps", 6, kategoria="ON", ilosc=40.0, jm="l")
+    oferta(store, "budowlana", zasob="ON", ilosc_oferowana=80.0, jm="l")
+    add(store, "osp", "pojazd", {"id": "BECZ-1", "baza": "osp", "ladownosc": 5000.0, "jm": "l",
+                                 "dostepny_od": NOW.isoformat()}, type="resource", measured=None)
+    return propose_operational_plan(store, NOW).data["plan"]
+
+
+def on_advice(store):
+    return next(p for p in porady(store) if p["node"] == "dps" and "ON z budowlana" in p["co"])
+
+
+def test_approved_plan_gives_arrival_and_vehicle_from_its_route(teren):
+    plan = on_to_dps_by_truck(teren)
+    approve_operational_plan(teren, plan["id"], "wojt")
+    w_planie = next(p for p in plan["przydzialy"] if p["zasob"] == "ON")
+
+    p = on_advice(teren)
+
+    assert w_planie["pojazd"] == "BECZ-1" and f"przyjazd {_clock(w_planie['przyjazd'])} (BECZ-1)" in p["co"]
+    assert any(plan["id"] in z for z in p["zalozenia"])
+    assert not [r for q in porady(teren) for r in q["ryzyko"] if "poza zatwierdzonym" in r]  # agregaty też w planie
+
+
+def test_proposed_plan_does_not_change_advice(teren):
+    on_to_dps_by_truck(teren)
+
+    p = on_advice(teren)
+
+    assert "BECZ-1" not in p["co"] and not any("PLAN-" in z for z in p["zalozenia"])
+
+
+def test_assignment_outside_approved_plan_is_a_risk(teren):
+    approve_operational_plan(teren, on_to_dps_by_truck(teren)["id"], "wojt")
+    potrzeba(teren, "osp", 6, kategoria="woda", ilosc=10.0, jm="l")
+    oferta(teren, "budowlana", zasob="woda", ilosc_oferowana=100.0, jm="l")
+
+    p = next(p for p in porady(teren) if p["node"] == "osp")
+
+    assert any("poza zatwierdzonym planem" in r for r in p["ryzyko"])
