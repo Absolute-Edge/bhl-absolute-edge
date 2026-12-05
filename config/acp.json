@@ -1,0 +1,12 @@
+{
+  "agent_servers": {
+    "GołąbAI – Gmina": {
+      "command": "/PATH/TO/bhl-absolute-edge/.venv/bin/golab",
+      "args": ["acp", "--node", "gmina", "--db", "/PATH/TO/bhl-absolute-edge/var/gmina.db"]
+    },
+    "GołąbAI – Stacja Orlik": {
+      "command": "/PATH/TO/bhl-absolute-edge/.venv/bin/golab",
+      "args": ["acp", "--node", "stacja-orlik", "--db", "/PATH/TO/bhl-absolute-edge/var/stacja-orlik.db"]
+    }
+  }
+}
