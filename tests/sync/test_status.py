@@ -131,3 +131,9 @@ def test_status_cli_freshness_skips_unexpected(tmp_path, capsys):
 
     assert main(["status", "--db", db, "--node", "gmina", "--json"]) == 0
     assert "os-lesne" in [w["node"] for w in json.loads(capsys.readouterr().out)["swiezosc"]]
+
+
+def test_equal_term_bounds_show_one_hour():
+    p = {**SNAP["kolejka"][0], "termin_max": SNAP["kolejka"][0]["termin_min"]}
+    out = render_status({**SNAP, "kolejka": [p]})
+    assert "termin 10:37" in out and "10:37–10:37" not in out
