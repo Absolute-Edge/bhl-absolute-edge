@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from fuel_scenario import GENERATORS, add_generator
 
 from golab.ingest.photo import confirm_reading, ingest_photo
@@ -13,9 +15,15 @@ def dps_agregat_id(store):
     return next(g.event_id for g in load_generators(store) if g.id == "AGR-DPS")
 
 
-def dps_reading(store, tmp_path, litry=9.0, data="2026-12-05", godzina="08:00"):
+def later(minutes: int) -> dict:
+    """Data i godzina wpisu w zeszycie po wczytaniu arkusza (czas lokalny, jak w zeszycie)."""
+    t = datetime.now() + timedelta(minutes=minutes)
+    return {"data": t.strftime("%Y-%m-%d"), "godzina": t.strftime("%H:%M")}
+
+
+def dps_reading(store, tmp_path, litry=9.0, minutes=5):
     """Odczyt zeszytu DPS, już potwierdzony przez wójta."""
-    row = {"data": data, "godzina": godzina, "paliwo_litry": litry}
+    row = {**later(minutes), "paliwo_litry": litry}
     original = photo(store, [row], tmp_path).event_ids[0]
     return confirm_reading(store, original, "wójt")
 
@@ -47,7 +55,7 @@ def test_confirmed_newer_reading_overrides_fuel_level(store, tmp_path):
 
 
 def test_reading_older_than_agregat_event_is_ignored(store, tmp_path):
-    dps_reading(store, tmp_path)
+    dps_reading(store, tmp_path, minutes=-1)
     add_generator(store, {**GENERATORS[2], "paliwo_litry": 15.0}, row=99)
     new_agregat = dps_agregat_id(store)
 
@@ -60,12 +68,12 @@ def test_reading_older_than_agregat_event_is_ignored(store, tmp_path):
 
 def test_latest_reading_by_data_and_godzina_wins_regardless_of_order(store, tmp_path):
     later_rows = [
-        {"data": "2026-12-05", "godzina": "14:00", "paliwo_litry": 6.0},
-        {"data": "2026-12-05", "godzina": "08:00", "paliwo_litry": 12.0},
+        {**later(120), "paliwo_litry": 6.0},
+        {**later(5), "paliwo_litry": 12.0},
     ]
     ingested = photo(store, later_rows, tmp_path).event_ids
     confirm_reading(store, ingested[0], "wójt")
-    confirm_reading(store, ingested[1], "wójt")  # 08:00 potwierdzony ostatni, mimo że to starszy odczyt
+    confirm_reading(store, ingested[1], "wójt")  # wcześniejszy wpis potwierdzony ostatni, mimo że to starszy odczyt
 
     result = forecast_generators(store)
 
@@ -83,3 +91,15 @@ def test_plan_queue_uses_confirmed_reading(store, tmp_path):
     (slot,) = [s for s in plan.queue if s.generator_id == "AGR-DPS"]
     assert slot.event_ids == [agregat_id, confirmation.id]
     assert slot.liters == 60 - 9
+
+
+def test_old_logbook_page_confirmed_now_does_not_override_newer_sheet(store, tmp_path):
+    # Kartka z listopada potwierdzona dziś: arkusz jest nowszy, więc zostaje 18 l / 3 l/h = 6 h.
+    old = photo(store, [{"data": "2026-11-16", "godzina": "10:30", "paliwo_litry": 57.0}], tmp_path).event_ids[0]
+    confirmation = confirm_reading(store, old, "wójt")
+
+    result = forecast_generators(store)
+
+    dps = next(r for r in result.data["generators"] if r["id"] == "AGR-DPS")
+    assert dps["hours_left"] == 6.0 and dps["event_ids"] == [dps_agregat_id(store)]
+    assert any(f"[ev:{confirmation.id[:8]}]" in w and "starszy" in w for w in result.data["warnings"])
