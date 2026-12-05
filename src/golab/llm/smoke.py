@@ -20,7 +20,7 @@ from golab.acp.loop import run_turn
 from golab.acp.tools import ToolContext, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
-from golab.llm.client import OllamaLLM
+from golab.llm.client import ollama_llm
 from golab.profiles import load_profile
 from golab.sync.bundle import ALLOW_UNSIGNED_ENV, import_bundle, preview_export, write_bundle
 
@@ -89,7 +89,7 @@ def _seed(tmp: Path, root: Path, node: str) -> EventStore:
 
 
 def run(model: str, root: Path) -> tuple[list[Row], float]:
-    llm = OllamaLLM(model=model)
+    llm = ollama_llm(model)
     rows = []
     for node, question, expected in QUESTIONS:
         with tempfile.TemporaryDirectory() as tmp:

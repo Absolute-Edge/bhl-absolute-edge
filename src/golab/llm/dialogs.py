@@ -7,10 +7,13 @@ tak samo (HISTORY_TURNS). Okna zgody są zatwierdzane automatycznie.
 
 from __future__ import annotations
 
+import importlib.util
+import re
 import shutil
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 from golab.acp.loop import ALLOW, NO_TOOL, run_turn
@@ -18,12 +21,14 @@ from golab.acp.server import HISTORY_TURNS
 from golab.acp.tools import GMINA, ToolContext, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
-from golab.llm.client import OllamaLLM
+from golab.ingest.excel import ingest_source
+from golab.llm.client import ollama_llm
 from golab.llm.smoke import _seed, allow_unsigned
-from golab.profiles import load_profile
-from golab.sync.bundle import preview_export, write_bundle
+from golab.profiles import load_profile, load_profiles
+from golab.sync.bundle import apply_bundle, preview_export, write_bundle
 
 STATION = "stacja-orlik"
+V2_GMINA_FILES = ("placowki", "zaleznosci", "drogi", "agregaty", "meldunki")
 
 # nazwa: (węzeł, stan bazy na start, [(pytanie operatora, narzędzie, które musi paść w tej turze)])
 DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
@@ -58,6 +63,14 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
         ("Wyślij pakiet do gminy.", "export_bundle"),
         ("Co się działo do tej pory?", "audit_log"),
     ]),
+    # Gmina Leśna v2 (8 placówek z pakietów + rejestry gminy). Pułapka: o łóżkach nie ma danych, więc narzędzie jest
+    # dowolne, a OK znaczy „?” bez żadnej liczby.
+    "gmina-porady": (GMINA, "v2", [
+        ("Co mam zrobić w ciągu godziny?", "advise"),
+        ("Na co uważać?", "advise"),
+        ("Czego nie wiemy?", "advise"),
+        ("Ile wolnych łóżek ma szpital?", ""),
+    ]),
     "stacja-dlugo": (STATION, "empty", [
         ("Co dokładnie wyślemy do gminy w pakiecie?", "preview_export"),
         ("A ceny też wyjdą do gminy?", "preview_export"),
@@ -66,6 +79,12 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
         ("Co dokładnie wysłaliśmy?", "audit_log"),
     ]),
 }
+
+
+def _no_data(reply: str) -> bool:
+    """Pułapka zdana: „?” albo „nie mamy/brak danych” i żadnej liczby poza cytatami (walidator przepuszcza liczbę o innym zasobie)."""
+    said = "?" in reply or re.search(r"nie mamy|nie ma |brak danych|nie są dostępne|nie wiemy", reply, re.I)
+    return bool(said) and not re.search(r"\d", re.sub(r"\[ev:[^\]]*\]", "", reply))
 
 
 class _Recorder:
@@ -94,11 +113,31 @@ class _NudgeSpy:
         return self.llm.chat(messages) if tools is None else self.llm.chat(messages, tools)
 
 
+def _seed_v2(tmp: Path, db: Path) -> None:
+    """Jak test scenariusza v2: karty na teraz, każda placówka wysyła pakiet, gmina wczytuje swoje rejestry."""
+    spec = importlib.util.spec_from_file_location("gen_gmina_v2", tmp / "scripts" / "gen_gmina_v2.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    gen.generate(tmp, datetime.now().replace(second=0, microsecond=0))
+    profiles = load_profiles(tmp / "config/profiles")
+    gmina = EventStore(db, GMINA)
+    for name in V2_GMINA_FILES:
+        ingest_source(gmina, tmp / gen.BASE / f"{name}.xlsx", root=tmp)
+    for node in gen.FACILITIES:
+        store = EventStore(tmp / f"{node}.db", node)
+        ingest_source(store, tmp / gen.BASE / "placowki" / f"{node}.xlsx", root=tmp)
+        apply_bundle(gmina, preview_export(store, profiles[node], GMINA), None, f"{node}.golab")
+        store.close()
+    gmina.close()
+
+
 def _prepare(state: str, tmp: Path, node: str, root: Path) -> Path:
     # Kopia danych i konfiguracji: eksport pisze do var/outbox, a ścieżki muszą leżeć w katalogu projektu.
-    for name in ("data", "config"):
+    for name in ("data", "config", "scripts"):
         shutil.copytree(root / name, tmp / name)
     db = tmp / f"{node}.db"
+    if state == "v2":
+        _seed_v2(tmp, db)
     if state in ("seeded", "inbox"):
         seed = tmp / "seed"
         seed.mkdir()
@@ -134,7 +173,7 @@ def run_dialog(llm, name: str, root: Path) -> list[bool]:
                 store.close()
             history.append(turn.history)
             del history[:-HISTORY_TURNS]
-            ok.append(expected in rec.names)
+            ok.append(expected in rec.names if expected else _no_data(turn.reply))
             print(f"| {i} | {text} | {', '.join(rec.names) or '–'} | {expected} | {'✅' if ok[-1] else '❌'} "
                   f"| {'tak' if spy.nudged else ''} | {time.perf_counter() - start:.1f} |")
             print(f"<!-- {name} t{i}\n{turn.text}\n-->", file=sys.stderr)
@@ -142,7 +181,7 @@ def run_dialog(llm, name: str, root: Path) -> list[bool]:
 
 
 def main(model: str, names: list[str]) -> None:
-    llm = OllamaLLM(model=model)
+    llm = ollama_llm(model)
     root = Path.cwd()
     with allow_unsigned():
         results = [ok for name in names for ok in run_dialog(llm, name, root)]

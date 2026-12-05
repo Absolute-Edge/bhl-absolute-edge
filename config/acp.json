@@ -12,6 +12,12 @@
       "command": "/PATH/TO/bhl-absolute-edge/.venv/bin/golab",
       "args": ["acp", "--node", "apteka-lipowa", "--db", "/PATH/TO/bhl-absolute-edge/var/laptop_a/golab.db", "--operator", "kierowniczka apteki",
                "--keys-dir", "var/laptop_a/keys", "--source", "var/laptop_a/karta/apteka-lipowa.xlsx"]
+    },
+    "GołąbAI – Gmina (laptop B, Bielik)": {
+      "command": "/PATH/TO/bhl-absolute-edge/.venv/bin/golab",
+      "args": ["acp", "--node", "gmina", "--db", "/PATH/TO/bhl-absolute-edge/var/laptop_b/golab.db", "--operator", "wójt",
+               "--keys-dir", "var/laptop_b/keys", "--source", "var/laptop_b/gmina/agregaty.xlsx"],
+      "env": {"GOLAB_MODEL": "SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M", "GOLAB_CHAT_TEMPLATE": "chatml"}
     }
   }
 }
