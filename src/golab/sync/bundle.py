@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from golab.events.backup import auto_backup
 from golab.events.store import EventStore
-from golab.profiles import filter_for_export
+from golab.profiles import filter_for_export, load_profiles
 from golab.schemas import Bundle, FacilityProfile, Source, event_id
 from golab.sync.crypto import NodeKeys, PublicKeys
 
@@ -47,9 +47,24 @@ MAX_BUNDLE_BYTES = 5 * 1024 * 1024
 MAX_JSON_BYTES = 10 * MAX_BUNDLE_BYTES  # limit po dekompresji: ochrona przed zip-bombą
 # Niepodpisane pakiety tylko po jawnym włączeniu (testy, szybkie demo); brak kluczy nie może ich po cichu wpuścić.
 ALLOW_UNSIGNED_ENV = "GOLAB_ALLOW_UNSIGNED"
-# Co obcy węzeł może nam zgłosić. Podpis mówi tylko, kto nadał pakiet, a nie co mu wolno:
-# bez tej listy stacja mogłaby wnieść plan "approved", tankowanie albo nadpisać nasze agregaty.
-FOREIGN_ALLOWED = frozenset({("status", "stan_stacji"), ("status", "odczyt_zeszytu")})
+# Co obcy węzeł może nam zgłosić, wg typu jego profilu (config/profiles). Podpis mówi tylko, kto nadał pakiet,
+# a nie co mu wolno: bez tej listy stacja mogłaby wnieść plan "approved", tankowanie albo nadpisać nasze agregaty.
+# Rejestr, zależności, drogi, plany i ewidencja pochodzą wyłącznie z własnego węzła.
+_STATION = frozenset({("status", "stan_stacji"), ("status", "odczyt_zeszytu")})  # MVP, bez zmian
+_FACILITY = frozenset(
+    {
+        ("status", "stan_placowki"),
+        ("status", "zapas"),
+        ("offer", "oferta"),
+        ("need", "potrzeba"),
+        ("resource", "pojazd"),
+        ("status", "odczyt_zeszytu"),
+    }
+)  # docs/wersja_v2.md §3.3
+FOREIGN_ALLOWED: dict[str, frozenset[tuple[str, str]]] = {
+    "stacja_paliw": _STATION,
+    **dict.fromkeys(("dps", "apteka", "sklep", "wodociag", "firma_sprzet", "rolnik"), _FACILITY),
+}
 # Zdarzenie z przyszłości wygrywałoby "najnowszy" stan na zawsze; tyle rozjazdu zegarów tolerujemy.
 MAX_CLOCK_SKEW = timedelta(minutes=10)
 
@@ -122,6 +137,7 @@ def open_bundle(
     *,
     keys: NodeKeys | None = None,
     trusted: dict[str, PublicKeys] | None = None,
+    profiles: dict[str, FacilityProfile] | None = None,
 ) -> tuple[Bundle, str | None]:
     """Odczytuje i sprawdza pakiet bez zapisu do bazy; zwraca pakiet i zweryfikowanego nadawcę (None bez podpisu)."""
     path = Path(path)
@@ -190,6 +206,14 @@ def open_bundle(
         raise BundleError(f"Pakiet {path.name} pochodzi z własnego węzła {node}")
     if sender is not None and bundle.from_node != sender:
         raise BundleError(f"Pakiet {path.name} podpisał węzeł {sender}, a w treści nadawca to {bundle.from_node}")
+    # Fail-closed: nadawca bez profilu nie ma żadnych praw do zgłaszania zdarzeń.
+    profile = (profiles if profiles is not None else load_profiles()).get(bundle.from_node)
+    if profile is None:
+        raise BundleError(
+            f"Pakiet {path.name} pochodzi od węzła {bundle.from_node}, który nie ma profilu w config/profiles/ "
+            "(nieznany nadawca)"
+        )
+    allowed = FOREIGN_ALLOWED.get(profile.typ, frozenset())
     limit = datetime.now(UTC) + MAX_CLOCK_SKEW
     for e in bundle.events:
         # shortcut: bez przekazywania cudzych zdarzeń (relay DTN); podpis obejmuje cały pakiet,
@@ -202,10 +226,10 @@ def open_bundle(
         # zdarzeniem zostałaby po cichu uznana za duplikat.
         if e.id != event_id(e.node, e.type, e.subject, e.value, e.source):
             raise BundleError(f"Pakiet {path.name} zawiera zdarzenie {e.id}, którego id nie zgadza się z treścią")
-        if (e.type, e.subject) not in FOREIGN_ALLOWED:
+        if (e.type, e.subject) not in allowed:
             raise BundleError(
                 f"Pakiet {path.name} zawiera zdarzenie {e.id} typu {e.type}/{e.subject}, "
-                f"którego węzeł {e.node} nie może zgłaszać innym węzłom"
+                f"którego węzeł {e.node} (profil {profile.typ}) nie może zgłaszać innym węzłom"
             )
         # Czas bez strefy odrzucamy, a nie zgadujemy: zapisany wywaliłby planowanie (naive - aware → TypeError).
         if e.ts.utcoffset() is None:
@@ -258,7 +282,8 @@ def import_bundle(
     *,
     keys: NodeKeys | None = None,
     trusted: dict[str, PublicKeys] | None = None,
+    profiles: dict[str, FacilityProfile] | None = None,
 ) -> ImportReport:
     path = Path(path)
-    bundle, sender = open_bundle(path, store.node, keys=keys, trusted=trusted)
+    bundle, sender = open_bundle(path, store.node, keys=keys, trusted=trusted, profiles=profiles)
     return apply_bundle(store, bundle, sender, path.name)
