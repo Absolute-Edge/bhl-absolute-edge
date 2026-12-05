@@ -41,12 +41,13 @@ class RecordingClient(Client):
 
 
 async def _roundtrip(
-    tmp_path, node: str, script: list[dict], text: str, client: RecordingClient | None = None, cwd: Path = REPO
+    tmp_path, node: str, script: list[dict], text: str, client: RecordingClient | None = None, cwd: Path = REPO,
+    extra: tuple[str, ...] = (),
 ) -> tuple[Any, str, RecordingClient]:
     script_path = tmp_path / "llm.json"
     script_path.write_text(json.dumps(script), encoding="utf-8")
     client = client or RecordingClient()
-    args = ("-m", "golab.cli", "acp", "--node", node, "--db", str(tmp_path / "var" / f"{node}.db"))
+    args = ("-m", "golab.cli", "acp", "--node", node, "--db", str(tmp_path / "var" / f"{node}.db"), *extra)
     env = {**os.environ, "GOLAB_LLM_SCRIPT": str(script_path)}
     async with spawn_agent_process(client, sys.executable, *args, env=env, cwd=REPO) as (conn, _proc):
         init = await conn.initialize(protocol_version=PROTOCOL_VERSION)
@@ -108,10 +109,11 @@ def test_export_asks_owner_over_stdio(tmp_path):
 def test_refused_export_writes_nothing_over_stdio(tmp_path):
     root = _station_root(tmp_path)
     _, stop_reason, client = asyncio.run(
-        _roundtrip(tmp_path, "stacja-orlik", EXPORT_SCRIPT, "wyślij pakiet", RecordingClient("reject"), cwd=root)
+        _roundtrip(tmp_path, "stacja-orlik", EXPORT_SCRIPT, "wyślij pakiet", RecordingClient("reject"), cwd=root,
+                   extra=("--operator", "właściciel stacji"))
     )
 
     assert stop_reason == "end_turn"
-    assert "Brak zgody" in client.tool_updates[1].content[0].content.text
+    assert "Brak zgody na eksport (właściciel stacji)" in client.tool_updates[1].content[0].content.text
     assert not (root / "var/outbox").exists()
     assert "Gotowe." in "".join(client.chunks)

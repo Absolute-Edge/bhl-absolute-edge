@@ -88,9 +88,10 @@ class _AcpEmitter:
 
 
 class GolabAgent(Agent):
-    def __init__(self, node: str, db_path: Path, llm: LLM | None = None) -> None:
+    def __init__(self, node: str, db_path: Path, llm: LLM | None = None, operator: str | None = None) -> None:
         self.node = node
         self.db_path = db_path
+        self.operator = operator or operator_name()
         self.tools = tools_for(node)
         self._llm = llm
         self._conn: Client | None = None
@@ -152,7 +153,7 @@ class GolabAgent(Agent):
         box = BlackBox(self.db_path, self.node)
         try:
             root = self._sessions.get(session_id) or Path.cwd()
-            ctx = ToolContext(store=store, node=self.node, root=root, operator=operator_name())
+            ctx = ToolContext(store=store, node=self.node, root=root, operator=self.operator)
             history = list(self._history.get(session_id, []))
             return run_turn(self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled)
         finally:
@@ -187,6 +188,7 @@ class GolabAgent(Agent):
         await self._update(session_id, AgentMessageChunk(session_update="agent_message_chunk", content=TextContentBlock(type="text", text=text)))
 
 
-def serve(node: str, db_path: Path) -> None:
-    log.info("GołąbAI ACP: węzeł=%s baza=%s", node, db_path)
-    asyncio.run(run_agent(GolabAgent(node, db_path)))
+def serve(node: str, db_path: Path, operator: str | None = None) -> None:
+    agent = GolabAgent(node, db_path, operator=operator)
+    log.info("GołąbAI ACP: węzeł=%s baza=%s operator=%s", node, db_path, agent.operator)
+    asyncio.run(run_agent(agent))
