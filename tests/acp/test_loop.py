@@ -364,7 +364,7 @@ def test_acp_export_is_read_by_cli_import(station, gmina_node, tmp_path, capsys,
 
     assert approval.details["signed"] is approval.details["encrypted"] is with_keys
     assert ("Podpisany kluczem stacja-orlik i zaszyfrowany dla gmina" in approval.text) is with_keys
-    assert ("Bez podpisu i szyfrowania" in approval.text) is not with_keys
+    assert ("NIEPODPISANY" in approval.text) is not with_keys
     assert path.read_bytes().startswith(MAGIC) is with_keys
     argv = ["import", "--db", str(tmp_path / "cli.db"), "--node", "gmina", str(path), "--keys-dir", str(gmina_node.root / KEYS_DIR)]
     assert main(argv) == 0

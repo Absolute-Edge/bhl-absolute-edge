@@ -31,7 +31,7 @@ from golab.planning.plan import (
 )
 from golab.profiles import load_profile
 from golab.schemas import Event, EventType, FacilityProfile, ToolResult
-from golab.sync.bundle import BundleError, import_bundle, preview_export, write_bundle
+from golab.sync.bundle import ALLOW_UNSIGNED_ENV, BundleError, import_bundle, preview_export, unsigned_allowed, write_bundle
 from golab.sync.crypto import KEYS_DIR, NodeKeys, PublicKeys, load_keys, load_trusted
 
 log = logging.getLogger("golab.acp.tools")
@@ -147,9 +147,23 @@ def _profile(ctx: ToolContext) -> FacilityProfile:
 
 
 def _node_keys(ctx: ToolContext) -> NodeKeys | None:
-    # Ta sama reguła co golab export/import: bez pliku klucza węzeł działa na niepodpisanych pakietach.
+    # Ta sama reguła co golab export/import (sync/cli.py): bez kluczy węzeł działa tylko w jawnym trybie testowym.
     keys_dir = ctx.root / KEYS_DIR
-    return load_keys(ctx.node, keys_dir) if (keys_dir / f"{ctx.node}.key").exists() else None
+    if (keys_dir / f"{ctx.node}.key").exists():
+        return load_keys(ctx.node, keys_dir)
+    if (keys_dir / "trusted.json").exists():
+        raise ToolError(
+            f"Jest {KEYS_DIR}/trusted.json, ale brak klucza węzła {KEYS_DIR}/{ctx.node}.key, więc pakiet nie zostanie "
+            f"ani wysłany, ani przyjęty. Operator musi przywrócić klucz z kopii albo wygenerować nowy: "
+            f"golab keys --node {ctx.node} (i golab trust u pozostałych węzłów)."
+        )
+    if not unsigned_allowed():
+        raise ToolError(
+            f"Węzeł {ctx.node} nie ma kluczy w {KEYS_DIR}/, a pakiety bez podpisu są wyłączone. Operator musi "
+            f"wygenerować klucze: golab keys --node {ctx.node}, potem golab trust --node <inny węzeł> --pub <jego plik .pub>. "
+            f"Tylko testy i szybkie demo: {ALLOW_UNSIGNED_ENV}=1."
+        )
+    return None
 
 
 def _trusted(ctx: ToolContext) -> dict[str, PublicKeys]:
@@ -207,7 +221,7 @@ def _export(ctx: ToolContext, args: NoInput) -> Approval:
         preview.summary,
         f"Zostają na stacji (nie wychodzą): {', '.join(kept) or 'nic więcej'}.",
         f"Podpisany kluczem {ctx.node} i zaszyfrowany dla {bundle.to_node}." if keys
-        else f"Bez podpisu i szyfrowania (brak {KEYS_DIR}/{ctx.node}.key).",
+        else f"NIEPODPISANY: bez podpisu i szyfrowania (tryb testowy {ALLOW_UNSIGNED_ENV}=1).",
         f"Pakiet trafi do var/outbox; zanosi go patrol do węzła {bundle.to_node}.",
     ])
 
