@@ -1,0 +1,62 @@
+"""#170: gmina widzi stan placówek z pakietów – paliwo stacji, zapasy z ilością, potrzeby – z cytatami."""
+
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from golab.acp.facility import municipality_status
+from golab.acp.tools import NodeInput, ToolContext, ToolError, tools_for
+from golab.events.store import EventStore
+from golab.llm import dialogs
+from golab.llm.smoke import allow_unsigned
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(scope="module")
+def gmina(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("gmina_v2")
+    with allow_unsigned():
+        db = dialogs._prepare("v2", tmp, "gmina", REPO)
+    store = EventStore(db, "gmina")
+    yield ToolContext(store=store, node="gmina", root=tmp, operator="wójt")
+    store.close()
+
+
+def test_station_fuel_by_short_name(gmina):
+    text = municipality_status(gmina, NodeInput(node="Orlik")).summary
+    assert "Stan stacja-orlik" in text
+    assert "paliwo_on_litry=8000" in text and "paliwo_pb_litry=5000" in text and "dystrybutor_dziala=NIE" in text
+    assert "_pochodzi_z" not in text and "stacja-bor" not in text
+
+
+def test_stock_without_burn_rate_still_shows_amount(gmina):
+    text = municipality_status(gmina, NodeInput(node="apteka lipowa")).summary
+    assert "insulina (apteka-lipowa): 60 op., do kiedy wystarczy: ?" in text
+    assert "chlod (apteka-lipowa): wystarczy do" in text and "Potrzeba apteka-lipowa:" in text
+
+
+def test_every_line_is_cited_and_all_facilities_by_default(gmina):
+    result = municipality_status(gmina, NodeInput())
+    assert {"stacja-orlik", "apteka-lipowa", "wodociag", "dps-lesna"} <= set(result.data["placowki"])
+    assert "gmina" not in result.data["placowki"]
+    lines = [line for line in result.summary.splitlines() if not line.startswith("Ostrzeżenia")]
+    assert all("[ev:" in line for line in lines)
+    assert all(f"[ev:{i[:8]}]" in result.summary for i in result.event_ids)
+
+
+def test_unknown_facility_lists_known_ones(gmina):
+    with pytest.raises(ToolError, match="stacja-orlik"):
+        municipality_status(gmina, NodeInput(node="szpital wojewódzki"))
+
+
+def test_stale_state_is_flagged(gmina):
+    later = datetime.now().astimezone().replace(microsecond=0)
+    later = later.replace(year=later.year + 1)
+    assert "Ostrzeżenia" in municipality_status(gmina, NodeInput(node="dps"), now=later).summary
+
+
+def test_only_gmina_has_the_tool():
+    assert "facilities_status" in tools_for("gmina")
+    assert "facilities_status" not in tools_for("apteka-lipowa") and "facilities_status" not in tools_for("stacja-orlik")

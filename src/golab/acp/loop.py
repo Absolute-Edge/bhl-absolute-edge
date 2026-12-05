@@ -65,7 +65,11 @@ ADVISE_HINT = (
     "  Gdy wynik narzędzia nie mówi o tym, o co pyta operator (np. pyta o łóżka, a wynik jest o paliwie), odpowiedz „?” "
     "i napisz, że nie mamy tych danych. Nie podawaj wtedy żadnej liczby.\n"
 )
-HINTS = {"facility_status": FACILITY_HINT, "advise": ADVISE_HINT}
+FACILITIES_HINT = (
+    "  Pytanie o stan albo zapasy placówki (np. ile paliwa ma stacja Orlik, czy apteka ma prąd) to facilities_status "
+    "z nazwą placówki w polu node.\n"
+)
+HINTS = {"facility_status": FACILITY_HINT, "facilities_status": FACILITIES_HINT, "advise": ADVISE_HINT}
 
 ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."

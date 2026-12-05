@@ -54,6 +54,7 @@ _TITLES: dict[str, str] = {
     "find_blocked_resources": "Szukam paliwa, którego nie da się wydać",
     "forecast_generators": "Liczę, kiedy agregatom skończy się paliwo",
     "advise": "Układam porady z danych",
+    "facilities_status": "Sprawdzam stan placówek",
     "situation_overview": "Sprawdzam, co jest najpilniejsze",
     "impact_analysis": "Liczę skutki awarii",
     "propose_operational_plan": "Liczę plan operacyjny gminy",

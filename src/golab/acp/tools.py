@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from golab.acp.base import GMINA, Approval, ToolContext, ToolError, inside_root
 from golab.acp.bundles import export_tool, import_tool, node_profile, preview_tool
-from golab.acp.facility import facility_status
+from golab.acp.facility import facility_status, municipality_status
 from golab.audit.blackbox import audit_log
 from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
@@ -92,6 +92,10 @@ class AuditInput(_In):
 
 class SourceRefInput(_In):
     ref: str = Field(description="Id zdarzenia z cytatu (np. 276c154d z [ev:276c154d]) albo liczba z odpowiedzi (np. 8000)")
+
+
+class NodeInput(_In):
+    node: str | None = Field(None, description="Placówka, np. stacja-orlik albo „Orlik”; puste = wszystkie placówki z pakietów")
 
 
 class PlanInput(_In):
@@ -608,6 +612,8 @@ GMINA_TOOLS = [
          lambda ctx, _: blocked_resources_report(ctx.store), "search"),
     Tool("forecast_generators", "Agregaty krytyczne według czasu do wyczerpania paliwa (najpilniejsze pierwsze).", NoInput,
          lambda ctx, _: forecast_generators(ctx.store), "search"),
+    Tool("facilities_status", "Stan placówek z pakietów: prąd, paliwo na stacji (ON, PB, dystrybutor), zapasy z ilością "
+         "i terminem wyczerpania, potrzeby. Dla jednej placówki albo wszystkich.", NodeInput, municipality_status, "search"),
     Tool("advise", "Porady na teraz z kodu: co zrobić najpierw, dlaczego, co jeśli nic, na co uważać i czego nie wiemy.", NoInput,
          lambda ctx, _: advise(ctx.store), "think"),
     Tool("propose_fuel_plan", "Liczy plan: agregat mobilny na stację i kolejkę tankowania agregatów krytycznych.", PlanInput,
