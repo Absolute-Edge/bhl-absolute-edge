@@ -110,7 +110,7 @@ def test_forecast_matches_golden_truth(lesna):
     assert window(("szpital-pow", "paliwo AGR-SZP-POW")) == (minutes("11:54"), minutes("14:12"))
     assert window(("apteka-lipowa", "chlod")) == (minutes("12:00"), minutes("12:00"))
     assert window(("dps-lesna", "paliwo AGR-DPS")) == (minutes("12:30"), minutes("15:00"))
-    assert window(("wodociag", "Z1")) == (minutes("12:36"), minutes("15:18"))
+    assert window(("wodociag", "Z1")) == (minutes("12:06"), minutes("14:30"))
     assert rows[("wodociag", "Z2")]["termin_min"] is None  # poziom Z2 nieznany: „?”, nigdy 0
 
 
@@ -177,3 +177,19 @@ def test_snapshot_of_v2_is_json(lesna):
 
     assert {p["id"] for p in snap["placowki"]} >= set(gen.FACILITIES) | {"szpital-pow"}
     json.dumps(snap)
+
+
+def test_queue_matches_golden_truth(lesna):
+    """§2.4: Orlik → SUW-1 → szpital → apteka → … → ? DPS → ● Bór (README, „Kolejka po 30 sekundach”)."""
+    from golab.planning.situation import situation_snapshot
+
+    kolejka = situation_snapshot(lesna["gmina"], lesna["teraz"])["kolejka"]
+    order = [(it["poziom"], it["node"]) for it in kolejka]
+
+    assert order == [("PILNE", "stacja-orlik"), ("PILNE", "Z1"), ("PILNE", "szpital-pow"), ("PILNE", "apteka-lipowa"),
+                     ("PILNE", "gmina"), ("PILNE", "wodociag"), ("BRAK_DANYCH", "dps-lesna"), ("NORMALNE", "stacja-bor")]
+    orlik, z1 = kolejka[0], kolejka[1]
+    assert {"AGR-P3", "AGR-SZTAB", "AGR-DPS", "AGR-SZP-POW", "os-lesne"} <= set(orlik["odblokowuje"])
+    assert orlik["termin_min"] == (lesna["teraz"] + timedelta(minutes=minutes("10:36"))).isoformat()
+    assert z1["czynnosc"].startswith("Uruchom SUW-1") and z1["ludzie"] == 1010
+    assert sorted(z1["odblokowuje"]) == ["apteka-lipowa", "os-rynek", "szkola-2"]

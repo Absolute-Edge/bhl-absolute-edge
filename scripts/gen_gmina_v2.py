@@ -189,12 +189,12 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
             ("suw_dziala", "NIE", None, "07:30"), ("agregat_podlaczony", "NIE", None, "07:30"),
             ("moc_wymagana_kw", 25, "kW", "07:30"), ("cena_m3", 4.12, "zł/m3", "07:30"),
         ],
-        # Z1: 620 m3 przy 100 m3/h; Z2: poziom nieznany (czujnik bez prądu) → „?”, nigdy 0.
+        # Z1: 560 m3 przy 100 m3/h (pusty 12:06–14:30); Z2: poziom nieznany (czujnik bez prądu) → „?”, nigdy 0.
         "Zapasy": [
-            ("Z1", 620, "m3", 100, None, "TAK", "07:30"),
+            ("Z1", 560, "m3", 100, None, "TAK", "07:30"),
             ("Z2", None, "m3", 60, None, "TAK", "07:30"),
         ],
-        "Potrzeby": [("agregat", 1, "szt", 25, "12:30", "SUW-1 stoi od 23:10, odbiorcy z ul. Rynek dzwonią")],
+        "Potrzeby": [("agregat", 1, "szt", 25, "12:00", "SUW-1 stoi od 23:10, odbiorcy z ul. Rynek dzwonią")],
     },
     "dps-lesna": {
         # Ostatni meldunek z 01:15: o 08:15 to 7 h, więc DPS trafia do mapy niewiedzy.

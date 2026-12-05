@@ -34,7 +34,7 @@ Godziny „najwcześniej–najpóźniej” liczy kod: zużycie ±20% (`BURN_UNCE
 | paliwo AGR-SZP-POW | szpital | **11:54–14:12** | 53 l / 10 l/h (pesymistycznie z meldunków) |
 | chłód lodówki | apteka | 12:00 | zgłoszone 4,5 h, nie policzone |
 | paliwo AGR-DPS | DPS | 12:30–15:00 | 18 l / 3 l/h |
-| woda Z1 | wodociąg (SUW-1 stoi) | **12:36**–15:18 | 620 m³ / 100 m³/h |
+| woda Z1 | wodociąg (SUW-1 stoi) | **12:06**–14:30 | 560 m³ / 100 m³/h |
 | woda Z2 | wodociąg | **?** | poziom nieznany, bo czujnik jest bez prądu. „?”, nigdy 0 |
 
 ### Skutki w grafie (`impact_analysis`, #95)
@@ -42,26 +42,26 @@ Godziny „najwcześniej–najpóźniej” liczy kod: zużycie ±20% (`BURN_UNCE
 Najwcześniejsza utrata funkcji, czyli min(własny termin, termin poprzednika + bufor):
 
 - **DPS: 12:30 przez AGR-DPS** (prąd). Woda przez P3 → Z2 dopiero o 15:36 (10:36 + 5 h), więc wcześniejszy jest prąd.
-- **os-rynek, szkoła nr 2: 12:36 przez Z1.** Apteka ma własny termin 12:00 (chłód), wcześniejszy niż Z1.
+- **os-rynek, szkoła nr 2: 12:06 przez Z1.** Apteka ma własny termin 12:00 (chłód), wcześniejszy niż Z1.
 - **os-lesne: 15:36 przez AGR-P3 → P3 → Z2** (1200 osób).
-- „Co jeśli SUW-1 nie dostanie prądu?”: 800 osób z os. Rynek, szkoła nr 2 (punkt pomocy) i apteka bez wody od 12:36. Cytaty wskazują Z1 z karty wodociągu.
+- „Co jeśli SUW-1 nie dostanie prądu?”: 800 osób z os. Rynek, szkoła nr 2 (punkt pomocy) i apteka bez wody od 12:06. Cytaty wskazują Z1 z karty wodociągu.
 
 ### Kolejka po 30 sekundach (`situation_overview`, #96, cel z §2.4)
 
 | # | Poziom | Działanie | Termin | Dlaczego |
 |---|---|---|---|---|
 | 1 | ▲ | Uruchom dystrybutor na stacji Orlik (AGR-ZK → przyłącze 20 kW) | 10:36 | przyczyna, odblokowuje AGR-P3, SZTAB, DPS i SZP-POW. Dziedziczy najwcześniejszy termin (P3) |
-| 2 | ▲ | Agregat firmy budowlanej (30 kW) → SUW-1 | 12:36 | Z1: 800 os., szkoła i apteka. Agregat OSP 12 kW odrzucony z powodem „12 kW < 25 kW”. Ostrzeżenie: agregat firmy dostępny do 16:00 |
+| 2 | ▲ | Agregat firmy budowlanej (30 kW) → SUW-1 (w kolejce: „Uruchom SUW-1 (zasila Z1)”) | 12:06 | Z1: 800 os., szkoła i apteka (1010 osób, klasa A przez aptekę). Agregat OSP 12 kW odrzucony z powodem „12 kW < 25 kW”. Ostrzeżenie: agregat firmy dostępny do 16:00 |
 | 3 | ▲ | 300 l ON do szpitala przez OSP, objazdem D-7 | 11:54–14:12 | D-12 zablokowana: 48 min zamiast 23 min |
 | 4 | ▲ | Agregat OSP (12 kW) → apteka albo insulina do lodówki w DPS | 12:00 | zapas 12:00 − 08:15 − 1 h = 2 h 45 min < 3 h, więc według reguły ▲ (w §2.4 było ◆) |
 | 5 | ? | DPS: brak danych od 7 h, Z2 nieznany | — | akcja: patrol KPP-1 (wyjazd 09:00, powrót 11:00) przez DPS i wodociąg |
 | 6 | ● | Stacja Bór: 3000 l ON zablokowane, brak przyłącza | — | „potrzebny elektryk lub agregat z rozdzielnią”, domyślnie zwinięte |
 
-Pozycja 2 to przyczyna z grafu („co odblokowuje najwięcej”). Kolejka pokaże ją dopiero wtedy, gdy będzie brała terminy z `impact_analysis` i `what_unblocks` (#95, #96). Do tego czasu wodociąg występuje jako skutek z własnym terminem.
+Pozycje 1 i 2 to przyczyny. Odbiorcy bez własnych danych (osiedla, szkoła) nie mają osobnych pozycji, tylko wchodzą do przyczyny na początku swojej ścieżki: os. Leśne do stacji Orlik (przez AGR-P3), os. Rynek i szkoła do Z1. Ludzie przyczyny to wszyscy zależni od niej w grafie. Dalej w kolejce: ▲ sztab (11:36) i ▲ wodociąg (paliwo AGR-P3, 10:36), czyli skutki z własnym terminem.
 
 ### Dopasowanie i trasy (`match_resources` #102, `plan_routes` #103)
 
-- **Potrzeby:** wodociąg chce agregatu ≥ 25 kW do 12:30, apteka agregatu ≥ 1 kW do 12:00, DPS 40 l ON do 12:00, gospodarstwo 50 l ON do 18:00.
+- **Potrzeby:** wodociąg chce agregatu ≥ 25 kW do 12:00, apteka agregatu ≥ 1 kW do 12:00, DPS 40 l ON do 12:00, gospodarstwo 50 l ON do 18:00.
 - **Oferty:** agregat 30 kW firmy budowlanej (08:00–16:00), 80 l ON tej firmy, woda butelkowana ze sklepu 1500 l (2400 − 900 rezerwy). Z agregatów gminy są mobilne AGR-ZK (30 kW) i AGR-OSP (12 kW).
 - **Pojazdy:** beczkowóz BECZ-1 (5000 l) i ciągnik CIAG-1 z gospodarstwa, od 08:30.
 - **Drogi:** gmina → szpital to 48 min objazdem D-7 (D-12 zablokowana; przez D-12 byłoby 23 min). Każda placówka z rejestru ma dojazd z gminy.

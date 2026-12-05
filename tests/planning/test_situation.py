@@ -26,7 +26,9 @@ def add(store, node, subject, value, type="status", measured=NOW - timedelta(hou
 
 def registry(store, fid, klasa, ludzie, typ="inna", oczekiwany_h=4, nazwa=None):
     value = {"id": fid, "nazwa": nazwa or fid, "typ": typ, "x": 1, "y": 2, "klasa": klasa, "ludzie": ludzie,
-             "ludzie_lezacy": 0, "oczekiwany_meldunek_h": oczekiwany_h, "kanal_kontaktu": "patrol"}
+             "ludzie_lezacy": 0, "kanal_kontaktu": "patrol"}
+    if oczekiwany_h is not None:  # pusta komórka = nie oczekujemy meldunków (odbiorca bez węzła)
+        value["oczekiwany_meldunek_h"] = oczekiwany_h
     return add(store, "gmina", "placowka_rejestr", value, measured=None)
 
 
@@ -229,3 +231,109 @@ def test_edge_to_generator_id_resolves_to_its_facility(store):
     # Przyczyna stoi przed swoim skutkiem, ale nie przed cudzymi, wcześniejszymi terminami (wodociąg, AGR-P3).
     assert ids(kolejka).index("stacja-orlik") == ids(kolejka).index("dps-lesna") - 1
     assert ids(kolejka)[0] == "wodociag"
+
+
+def test_deadline_propagates_through_dependency_graph(empty_store):
+    """#95: odbiorca bez własnego zapasu traci funkcję po buforze od upadku źródła (termin z impact_analysis)."""
+    s = empty_store
+    registry(s, "zrodlo", "B", 10)
+    registry(s, "odbiorca", "A", 500)
+    zapas(s, "zrodlo", "woda", measured=NOW, autonomia_h=2.0)
+    zapas(s, "odbiorca", "woda", measured=NOW, autonomia_h=10.0)
+    depends(s, "zrodlo", "odbiorca", rodzaj="woda", bufor_h=1)
+
+    odbiorca = next(it for it in queue(s) if it["node"] == "odbiorca")
+    placowka = next(p for p in situation_snapshot(s, NOW)["placowki"] if p["id"] == "odbiorca")
+
+    assert odbiorca["termin_min"] == (NOW + timedelta(hours=3)).isoformat()  # 2 h źródła + 1 h bufora, nie 10 h
+    assert placowka["przyczyna"] == ["zrodlo", "odbiorca"]
+    assert "zrodlo → odbiorca" in odbiorca["skutek"]
+
+
+def test_station_without_own_edges_does_not_claim_all_generators_when_graph_exists(store):
+    depends(store, "stacja-orlik", "AGR-DPS")
+    store.append(make_event("stacja-bor", 1, "status", "stan_stacji",
+                            {"paliwo_on_litry": 3000.0, "dystrybutor_dziala": False, "przylacze_agregatu": False,
+                             "czas_pomiaru": (NOW - timedelta(hours=1)).isoformat()}, SRC, "ingest_source"))
+
+    bor = next(it for it in queue(store) if it["node"] == "stacja-bor")
+
+    assert bor["odblokowuje"] == [] and bor["poziom"] == "NORMALNE"
+    assert bor["czynnosc"].startswith("Sprowadź elektryka")
+
+
+def test_never_reported_facility_with_known_deadline_stays_in_queue(store):
+    """Placówka nie wysłała pakietu, ale gmina zna termin jej agregatu: to skutek z terminem, nie „?”."""
+    registry(store, "dps-lesna", "A", 38, oczekiwany_h=2)
+
+    dps = next(it for it in queue(store) if it["node"] == "dps-lesna")
+
+    assert dps["poziom"] != "BRAK_DANYCH" and dps["termin_min"]
+
+
+def test_snapshot_takes_operational_plan_and_routes_when_available(empty_store, monkeypatch):
+    """#104: plan z golab.logistics.plan.load_operational_plan; trasy snapshotu to trasy planu."""
+    import sys
+    import types
+
+    plan = {"id": "PLAN-abc", "status": "proposed", "przydzialy": [], "niezaspokojone": [], "ostrzezenia": [],
+            "trasy": [{"pojazd": "OSP-1", "przystanki": []}], "warunkowy": False}
+    fake = types.ModuleType("golab.logistics.plan")
+    fake.load_operational_plan = lambda store, plan_id=None: plan
+    monkeypatch.setitem(sys.modules, "golab.logistics.plan", fake)
+
+    snap = situation_snapshot(empty_store, NOW)
+
+    assert snap["plan"]["id"] == "PLAN-abc" and "trasy" not in snap["plan"]
+    assert snap["trasy"] == [{"pojazd": "OSP-1", "przystanki": []}]
+
+
+def test_snapshot_without_plan_module_or_plan_keeps_empty_keys(empty_store, monkeypatch):
+    import sys
+    import types
+
+    fake = types.ModuleType("golab.logistics.plan")
+    fake.load_operational_plan = lambda store, plan_id=None: None
+    monkeypatch.setitem(sys.modules, "golab.logistics.plan", fake)
+
+    snap = situation_snapshot(empty_store, NOW)
+
+    assert snap["plan"] is None and snap["trasy"] == []
+
+
+@pytest.fixture
+def water(empty_store):
+    """POMPA → Z (bufor 6 h) → osiedle (800 os., bez własnych danych) i apteka (własny chłód 2 h)."""
+    s = empty_store
+    registry(s, "wodociag", "B", 0)
+    registry(s, "osiedle", "B", 800, oczekiwany_h=None)
+    registry(s, "apteka", "A", 60)
+    zapas(s, "wodociag", "Z", measured=NOW, autonomia_h=4.0)
+    zapas(s, "apteka", "chlod", measured=NOW, autonomia_h=2.0)
+    for od, do, bufor in [("POMPA", "Z", 6), ("Z", "osiedle", 0), ("Z", "apteka", 0)]:
+        depends(s, od, do, rodzaj="woda", bufor_h=bufor)
+    return s
+
+
+def test_graph_cause_groups_receivers_and_counts_all_descendants(water):
+    kolejka = queue(water)
+    z = next(it for it in kolejka if it["node"] == "Z")
+
+    assert z["przyczyna"] is True and z["czynnosc"].startswith("Uruchom POMPA")
+    assert sorted(z["odblokowuje"]) == ["apteka", "osiedle"]
+    assert z["ludzie"] == 860 and z["klasa"] == "A"  # apteka też zależy od Z, choć jej termin jest własny
+    assert z["termin_min"] == (NOW + timedelta(hours=4)).isoformat()
+    assert "osiedle" not in ids(kolejka)  # odbiorca bez własnych danych nie ma własnej akcji
+
+
+def test_receiver_behind_blocked_station_folds_into_station_cause(store):
+    registry(store, "os-lesne", "B", 1200, oczekiwany_h=None)
+    for od, do, bufor in [("stacja-orlik", "AGR-P3", 0), ("AGR-P3", "P3", 0), ("P3", "os-lesne", 5)]:
+        rodzaj = "paliwo" if od == "stacja-orlik" else "woda"
+        depends(store, od, do, rodzaj=rodzaj, bufor_h=bufor)
+
+    kolejka = queue(store)
+    orlik = next(it for it in kolejka if it["node"] == "stacja-orlik")
+
+    assert "os-lesne" not in ids(kolejka)
+    assert "os-lesne" in orlik["odblokowuje"] and orlik["ludzie"] >= 1200
