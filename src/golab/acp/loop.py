@@ -59,6 +59,11 @@ FACILITY_HINT = (
     "  Pytanie o stan tej placówki (czy jest prąd, lodówka, temperatura, do kiedy wystarczy chłód, czego potrzebujemy) "
     "to facility_status.\n"
 )
+ADVISE_HINT = (
+    "  Pytanie „co mam zrobić (np. w ciągu godziny)?”, „na co uważać?” albo „czego nie wiemy?” to advise. Odpowiedź ułóż w sekcjach "
+    "**Wniosek:**, **Działania:** (porady z wyniku advise w tej samej kolejności) i **Czego nie wiemy:**.\n"
+)
+HINTS = {"facility_status": FACILITY_HINT, "advise": ADVISE_HINT}
 
 ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
@@ -218,8 +223,8 @@ def _template(results: list[ToolResult], reason: str) -> str:
 
 
 def _system_prompt(ctx: ToolContext, tools: dict[str, Tool]) -> str:
-    prompt = SYSTEM_PROMPT.format(node=ctx.node)
-    return prompt.replace(_PREVIEW_RULE, _PREVIEW_RULE + FACILITY_HINT) if "facility_status" in tools else prompt
+    hints = "".join(hint for name, hint in HINTS.items() if name in tools)
+    return SYSTEM_PROMPT.format(node=ctx.node).replace(_PREVIEW_RULE, _PREVIEW_RULE + hints)
 
 
 def _claims_data(reply: str, allowed: list[float]) -> bool:

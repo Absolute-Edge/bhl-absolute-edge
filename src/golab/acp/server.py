@@ -53,6 +53,7 @@ _TITLES: dict[str, str] = {
     "import_bundle": "Importuję pakiet {path}",
     "find_blocked_resources": "Szukam paliwa, którego nie da się wydać",
     "forecast_generators": "Liczę, kiedy agregatom skończy się paliwo",
+    "advise": "Układam porady z danych",
     "propose_fuel_plan": "Liczę plan paliwowy ({hours:g} h)",
     "approve_plan": "Zatwierdzenie planu {plan_id}",
     "record_delivery": "Zapis tankowania {generator_id}: {liters:g} l",

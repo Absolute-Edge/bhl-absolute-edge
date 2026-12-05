@@ -23,6 +23,7 @@ from golab.ingest.card import STATION_TYPE, profile_for
 from golab.ingest.excel import PHOTO_SUFFIXES, ingest_source
 from golab.ingest.photo import confirm_reading, ingest_photo
 from golab.llm.vision import read_image
+from golab.planning.advice import advise
 from golab.planning.fuel import blocked_resources_report, cite, fmt, forecast_generators
 from golab.planning.plan import (
     SUBJECT as PLAN_SUBJECT,
@@ -441,6 +442,8 @@ GMINA_TOOLS = [
          lambda ctx, _: blocked_resources_report(ctx.store), "search"),
     Tool("forecast_generators", "Agregaty krytyczne według czasu do wyczerpania paliwa (najpilniejsze pierwsze).", NoInput,
          lambda ctx, _: forecast_generators(ctx.store), "search"),
+    Tool("advise", "Porady na teraz z kodu: co zrobić najpierw, dlaczego, co jeśli nic, na co uważać i czego nie wiemy.", NoInput,
+         lambda ctx, _: advise(ctx.store), "think"),
     Tool("propose_fuel_plan", "Liczy plan: agregat mobilny na stację i kolejkę tankowania agregatów krytycznych.", PlanInput,
          lambda ctx, a: fuel_plan_report(ctx.store, a.hours), "think"),
     Tool("approve_plan", "Zatwierdza plan paliwowy. Wymaga zgody operatora gminy.", PlanIdInput, _approve, "edit"),
