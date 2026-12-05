@@ -14,6 +14,7 @@ def build_parser() -> argparse.ArgumentParser:
     acp.add_argument("--node", required=True, help='Węzeł, np. "gmina" albo "stacja-orlik"')
     acp.add_argument("--db", required=True, help="Ścieżka do bazy SQLite węzła, np. var/gmina.db")
     acp.add_argument("--operator", help='Kto zatwierdza w oknach zgody, np. "wójt"; domyślnie GOLAB_OPERATOR albo "operator"')
+    sub.add_parser("doctor", help="Sprawdź instalację: Python, var/, profile, dane, klucze, Ollama i model")
 
     from golab.sync.cli import add_commands
 
@@ -30,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
 
         serve(args.node, Path(args.db), args.operator)
         return 0
+    if args.command == "doctor":
+        from golab.doctor import run_doctor
+
+        return run_doctor()
     from golab.sync.cli import run
 
     return run(args)
