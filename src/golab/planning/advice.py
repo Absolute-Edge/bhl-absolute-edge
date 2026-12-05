@@ -12,6 +12,7 @@ from typing import Any
 
 from golab.events.blind_spots import find_blind_spots
 from golab.logistics import match_resources, road_network
+from golab.logistics.plan import load_operational_plan
 from golab.planning.fuel import _latest, find_blocked_resources, fmt
 from golab.planning.situation import _clock, _ev, _own_rows, _snapshot, _span
 from golab.planning.stock import stock_rows
@@ -73,7 +74,33 @@ def _what(p: dict) -> str:
     if p.get("moc_kw") is not None:
         kto = p["zasob"] if p["zasob"].startswith("agregat ") else f"{p['zasob']} {p['od']}"
         return f"{kto} ({fmt(p['moc_kw'])} kW), przyjazd {_clock(p['przyjazd'])}"
-    return f"{fmt(p['ilosc'])} {p.get('jm') or ''} {p['zasob']} z {p['od']}, przyjazd {_clock(p['przyjazd'])}"
+    pojazd = f" ({p['pojazd']})" if p.get("pojazd") else ""
+    return f"{fmt(p['ilosc'])} {p.get('jm') or ''} {p['zasob']} z {p['od']}, przyjazd {_clock(p['przyjazd'])}{pojazd}"
+
+
+def _follow_plan(przydzialy: list[dict], plan: dict | None) -> None:
+    """Zatwierdzony plan operacyjny (#104) ma przyjazd z karty trasy pojazdu, więc ten sam przydział bierze go z planu.
+
+    Przydział, którego plan nie ma, zostaje z dopasowania i dostaje znacznik `poza_planem`. Propozycja nic nie zmienia.
+    """
+    if not plan or plan.get("status") != "approved":
+        return
+    # Ten sam przydział to ta sama potrzeba i oferta (źródła), bo nazwy zasobów plan i porady piszą inaczej
+    # („agregat” z węzłem w planie, „agregat AGR-OSP” tu).
+    key = lambda p: (p["do"], tuple(p.get("zrodla") or ()))  # noqa: E731
+    w_planie = {key(q): q for q in plan.get("przydzialy", [])}
+    for p in przydzialy:  # mutuje p
+        q = w_planie.get(key(p))
+        gid = p["zasob"].removeprefix("agregat ")
+        if q is None and any(w.startswith(f"{gid} zarezerwowany dla {p['do']}") for w in plan.get("ostrzezenia", [])):
+            p["rezerwacja"] = plan["id"]  # agregat dla stacji rezerwuje plan paliwowy; godzina zostaje z dróg
+            continue
+        if q is None:
+            p["poza_planem"] = plan["id"]
+            continue
+        p.update(przyjazd=q.get("przyjazd") or p["przyjazd"], plan=plan["id"])
+        if q.get("pojazd"):
+            p["pojazd"] = q["pojazd"]
 
 
 def _by_need(match: dict) -> dict[str, dict]:
@@ -117,7 +144,13 @@ def _matched(slots: list[dict]) -> tuple[list[str], list[str], list[str], list[s
         if s["odrzucone"]:
             why.append("odrzucone: " + "; ".join(s["odrzucone"]))
         risk += s["ryzyko"]
-    if co:
+    przydzialy = [p for s in slots for p in s["przydzialy"]]
+    risk += [f"{_what(p)}: poza zatwierdzonym planem {p['poza_planem']}" for p in przydzialy if "poza_planem" in p]
+    plany = dict.fromkeys(p["plan"] for p in przydzialy if "plan" in p)
+    assume += [f"przyjazd i pojazd wg zatwierdzonego planu {i}" for i in plany]
+    assume += [f"agregat zarezerwowany w zatwierdzonym planie {i}"
+               for i in dict.fromkeys(p["rezerwacja"] for p in przydzialy if "rezerwacja" in p)]
+    if any("plan" not in p for p in przydzialy):
         assume.append("przyjazd liczony z czasów przejazdu w drogi.xlsx, bez załadunku")
     return co, why, risk, assume, src
 
@@ -208,6 +241,7 @@ def advise(store, now: datetime | None = None) -> ToolResult:
     owner = {r["zasob"].removeprefix("paliwo "): r["node"] for r in stock_rows(store, now)[0]}
     needs, offers, travel = needs_and_offers(store, now, snap["kolejka"])
     match = match_resources(needs, offers, travel, now=now.astimezone())
+    _follow_plan(match.data["przydzialy"], load_operational_plan(store))
     by_need = _by_need(match.data)
     used: set[str] = set()
 
