@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from golab.acp.tools import Approval, Tool, ToolContext, ToolError, own_source
 from golab.audit.citations import finalize_answer, numbers_in
-from golab.llm.client import LLM
+from golab.llm.client import LLM, LLMBadOutput, LLMTimeout, LLMUnavailable, Reply
 from golab.schemas import ToolResult
 
 log = logging.getLogger("golab.acp.loop")
@@ -61,6 +61,11 @@ NO_TOOL = (
 )
 OLD_RESULT = "Wynik z poprzedniej tury. Przy nowym pytaniu wywołaj narzędzie ponownie."
 STEP_LIMIT = "Osiągnięto limit kroków. Odpowiedz teraz na podstawie dotychczasowych wyników narzędzi."
+BAD_OUTPUT = (
+    "Twoje ostatnie wywołanie narzędzia miało niepoprawny format i nie zostało wykonane. Wywołaj narzędzie jeszcze raz: "
+    "nazwa z listy narzędzi, argumenty jako poprawny JSON."
+)
+TEMPLATE_NOTE = "poniżej są wyniki narzędzi z tej tury, bez komentarza modelu"
 _CITATION = re.compile(r"\s*\[ev:[^\]]*\]")
 _MODEL_SOURCES = re.compile(r"^[ \t#*_]*źródła\b.*", re.M | re.S | re.I)
 
@@ -177,6 +182,32 @@ def _history_entry(text: str, called: list[tuple[str, dict[str, Any]]], reply: s
     return entry + [{"role": "assistant", "content": first or f"Odpowiedziałem na podstawie wyniku {', '.join(names)}."}]
 
 
+def _chat_step(llm: LLM, messages: list[dict[str, Any]], schemas: list[dict[str, Any]]) -> Reply:
+    # Model 4B czasem psuje JSON wywołania narzędzia; jedna ponowna próba z podpowiedzią zwykle wystarcza.
+    try:
+        return llm.chat(messages, schemas)
+    except LLMBadOutput as exc:
+        log.warning("niepoprawne wywołanie narzędzia, ponawiam: %s", exc)
+        return llm.chat([*messages, {"role": "user", "content": BAD_OUTPUT}], schemas)
+
+
+def _failure_reason(exc: LLMUnavailable | None) -> str:
+    # Bez liczb: tekst idzie przez walidator cytatów, a „300 s” byłoby liczbą bez źródła.
+    if isinstance(exc, LLMTimeout):
+        return "model nie odpowiedział na czas"
+    if isinstance(exc, LLMBadOutput):
+        return "model dwa razy zwrócił wywołanie narzędzia, którego nie da się odczytać"
+    if exc is not None:
+        return "model przestał odpowiadać"
+    return "model nie zwrócił tekstu odpowiedzi"
+
+
+def _template(results: list[ToolResult], reason: str) -> str:
+    """Odpowiedź złożona w kodzie z wyników narzędzi, gdy model zawiódł w trakcie tury."""
+    body = "\n\n".join(r.summary for r in results) or "Narzędzia nie zwróciły wyników. Zadaj pytanie jeszcze raz."
+    return f"**Wniosek:** {reason}, więc {TEMPLATE_NOTE}.\n\n{body}"
+
+
 def _claims_data(reply: str, allowed: list[float]) -> bool:
     return "[ev:" in reply or any(n not in allowed for n in numbers_in(reply))
 
@@ -219,38 +250,54 @@ def run_turn(
     allowed = numbers_in(text)
     called: list[tuple[str, dict[str, Any]]] = []
     nudged = False
-    for _ in range(MAX_STEPS):
-        if cancelled.is_set():
-            return TurnResult("", "cancelled", results)
-        reply = llm.chat(messages, schemas)
-        if not reply.tool_calls:
-            # Z historią model odpowiadał z pamięci rozmowy: zmyślał liczby i cytaty albo pisał „brak wpisów” bez audit_log.
-            if not nudged and len(results) == preloaded and (history or _claims_data(reply.content, allowed)):
-                nudged = True
-                messages += [{"role": "assistant", "content": reply.content}, {"role": "user", "content": NO_TOOL}]
-                continue
-            break
-        messages.append(
-            {
-                "role": "assistant",
-                "content": reply.content,
-                "tool_calls": [{"function": {"name": c.name, "arguments": c.arguments}} for c in reply.tool_calls],
-            }
-        )
-        for c in reply.tool_calls:
+    failure: LLMUnavailable | None = None
+    reply = Reply("")
+    try:
+        for _ in range(MAX_STEPS):
             if cancelled.is_set():
                 return TurnResult("", "cancelled", results)
-            called.append((c.name, c.arguments))
-            call(c.name, c.arguments)
-    else:
-        reply = llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}])
+            reply = _chat_step(llm, messages, schemas)
+            if not reply.tool_calls:
+                # Z historią model odpowiadał z pamięci rozmowy: zmyślał liczby i cytaty albo pisał „brak wpisów” bez audit_log.
+                if not nudged and len(results) == preloaded and (history or _claims_data(reply.content, allowed)):
+                    nudged = True
+                    messages += [{"role": "assistant", "content": reply.content}, {"role": "user", "content": NO_TOOL}]
+                    continue
+                break
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": reply.content,
+                    "tool_calls": [{"function": {"name": c.name, "arguments": c.arguments}} for c in reply.tool_calls],
+                }
+            )
+            for c in reply.tool_calls:
+                if cancelled.is_set():
+                    return TurnResult("", "cancelled", results)
+                called.append((c.name, c.arguments))
+                call(c.name, c.arguments)
+        else:
+            reply = llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}])
+    except LLMUnavailable as exc:
+        # Bez wyników narzędzi nie ma z czego złożyć odpowiedzi: serwer pokaże operatorowi sam komunikat błędu.
+        if len(results) == preloaded:
+            raise
+        log.warning("model zawiódł w trakcie tury: %s", exc)
+        failure = exc
 
     first = _without_sources(reply.content)
+    from_template = failure is not None or not first.strip()
+    if from_template:
+        first = _template(results[preloaded:] or results, _failure_reason(failure))
     last = [first]
 
     def generate(feedback: str | None) -> str:
-        if feedback is not None:
-            fixed = llm.chat([*messages, {"role": "assistant", "content": first}, {"role": "user", "content": feedback}]).content
+        if feedback is not None and not from_template:
+            try:
+                fixed = llm.chat([*messages, {"role": "assistant", "content": first}, {"role": "user", "content": feedback}]).content
+            except LLMUnavailable as exc:
+                log.warning("poprawka odpowiedzi nie powiodła się: %s", exc)
+                return last[-1]
             last.append(_without_sources(fixed))
         return last[-1]
 
@@ -262,4 +309,6 @@ def run_turn(
         return TurnResult("", "cancelled", results)
     box.response(session, answer.text, answer.verified, answer.problems)
     reply_text = last[-1].strip()
-    return TurnResult(answer.text, "end_turn", results, answer.verified, reply_text, _history_entry(text, called, reply_text, answer.verified))
+    # Szablonu nie dajemy do historii: model zacząłby go naśladować zamiast wołać narzędzia.
+    entry = _history_entry(text, called, "" if from_template else reply_text, answer.verified and not from_template)
+    return TurnResult(answer.text, "end_turn", results, answer.verified, reply_text, entry)
