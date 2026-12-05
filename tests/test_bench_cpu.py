@@ -63,6 +63,13 @@ def test_passed_rules():
     assert not bench.passed(_res(TRAP, verified=False))
 
 
+def test_template_answer_is_not_passed():
+    # Odpowiedź złożona przez kod po padnięciu modelu nie liczy się jako zaliczona, nawet przy poprawnych narzędziach.
+    r = bench.Result(NON_TRAP, ["propose_fuel_plan", "approve_plan"], ["propose_fuel_plan", "approve_plan"], 1, True, 1.0,
+                     f"**Wniosek:** brak, więc {bench.TEMPLATE_NOTE}.")
+    assert not bench.passed(r)
+
+
 def test_format_report_table():
     out = bench.format_report("m", [_res(NON_TRAP, ok=["propose_fuel_plan", "approve_plan"], asked=1, seconds=1.0), _res(TRAP, verified=False, seconds=2.0)], 3.9, 0.0)
     assert "| Typ | Pytanie |" in out

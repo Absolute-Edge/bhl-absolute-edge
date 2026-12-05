@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 import ollama
 
-from golab.acp.loop import ALLOW, run_turn
+from golab.acp.loop import ALLOW, TEMPLATE_NOTE, run_turn
 from golab.acp.tools import V2_TOOLS_ENV, ToolContext, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
@@ -111,6 +111,8 @@ class Result:
 
 
 def passed(r: Result) -> bool:
+    if TEMPLATE_NOTE in r.answer:  # model padł w trakcie tury, odpowiedź złożył kod z wyników narzędzi
+        return False
     if r.case.kind != "pułapka":
         return r.verified and all(t in r.ok_tools for t in r.case.expected)
     # verified = walidator cytatów nie znalazł liczby bez źródła, czyli to, co łapie zmyśloną cenę albo ilość.

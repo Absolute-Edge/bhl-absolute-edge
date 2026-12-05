@@ -1,5 +1,6 @@
 """Narzędzia gminy v2 (#104) za flagą GOLAB_V2_TOOLS: rejestr, zatwierdzanie planu operacyjnego i pętla agenta."""
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import pytest
 
 from golab.acp.base import Approval, ToolContext
 from golab.acp.loop import ALLOW, run_turn
-from golab.acp.tools import V2_TOOLS_ENV, AnyPlanIdInput, PlanIdInput, PlanInput, tools_for
+from golab.acp.tools import V2_TOOLS_ENV, AnyPlanIdInput, ImpactInput, NoInput, PlanIdInput, PlanInput, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
@@ -206,3 +207,33 @@ def test_loop_proposes_then_approves_operational_plan(store, v2):
     assert len(rec.asked) == 1
     assert rec.asked[0].title.startswith("Zatwierdzić plan operacyjny")
     assert load_operational_plan(store)["status"] == "approved"
+
+
+def test_v2_results_are_compact(ctx, store, v2):
+    tools = tools_for("gmina")
+    # Większy plan niż w fixturze: przy jednym przydziale pełny opis jest krótszy od zwartego wyniku.
+    for i, node in enumerate(["dps-lesna", "kpp", "apteka-lipowa", "gosp-brzozowa", "stacja-orlik", "osp-lesna"]):
+        need(store, node, 3 + i, moc_kw_min=10)
+        generator(store, f"AGR-{i}", node, 8)
+    propose_operational_plan(store, NOW)
+    full_text = describe_operational_plan(load_operational_plan(store))
+    cases = [("situation_overview", NoInput()), ("impact_analysis", ImpactInput(co_jesli=["wodociag"])), ("propose_operational_plan", NoInput())]
+    for name, args in cases:
+        result = tools[name].run(ctx, args)
+        assert len(json.dumps(result.data, ensure_ascii=False)) < 300, name
+        # Pusta kolejka w fixturze: _situation oddaje pełny wynik bez cytatów, więc sprawdzamy cytaty tylko w wersji zwartej.
+        if name != "situation_overview" or "pozycji" in result.data:
+            for event_id in result.event_ids:
+                assert f"ev:{event_id[:8]}" in result.summary, name
+        if name == "propose_operational_plan":
+            assert "Pełny plan" in result.summary
+            assert len(result.summary) < len(full_text)
+
+
+def test_approval_result_is_small(ctx, store, v2):
+    pid = propose_operational_plan(store, NOW).data["plan"]["id"]
+    approval = tools_for("gmina")["approve_plan"].run(ctx, AnyPlanIdInput(plan_id=pid))
+    result = approval.on_allow()
+
+    assert set(result.data) == {"plan_id", "status", "event_id"}
+    assert result.data["status"] == "approved"
