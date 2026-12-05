@@ -14,8 +14,8 @@ from pathlib import Path
 import ollama
 
 from golab.acp.loop import run_turn
-from golab.acp.stubs import NullBlackBox
 from golab.acp.tools import ToolContext, tools_for
+from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
 from golab.llm.client import OllamaLLM
 from golab.profiles import load_profile
@@ -79,7 +79,9 @@ def run(model: str, root: Path) -> tuple[list[Row], float]:
             ctx = ToolContext(store, node, root, "smoke")
             calls = _Calls()
             start = time.perf_counter()
-            turn = run_turn(llm, tools_for(node), ctx, NullBlackBox(None, node), "smoke", [], question, calls)
+            box = BlackBox(Path(tmp) / "audit.db", node)
+            turn = run_turn(llm, tools_for(node), ctx, box, "smoke", [], question, calls)
+            box.close()
             rows.append(Row(model, question, expected, calls.names, time.perf_counter() - start, turn.verified, turn.text))
             store.close()
     ram = max((m.size for m in ollama.Client(host=llm.host).ps().models if m.model == model), default=0)

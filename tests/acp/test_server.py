@@ -1,21 +1,35 @@
 import asyncio
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
 
 from acp import PROTOCOL_VERSION, Client, spawn_agent_process
-from acp.schema import AgentMessageChunk, TextContentBlock, ToolCallProgress, ToolCallStart
+from acp.schema import (
+    AgentMessageChunk,
+    AllowedOutcome,
+    RequestPermissionResponse,
+    TextContentBlock,
+    ToolCallProgress,
+    ToolCallStart,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 
 
 class RecordingClient(Client):
-    def __init__(self) -> None:
+    def __init__(self, choose: str = "allow") -> None:
         self.chunks: list[str] = []
         self.tool_calls: list[ToolCallStart] = []
         self.tool_updates: list[ToolCallProgress] = []
+        self.permissions: list[tuple[Any, list[Any]]] = []
+        self.choose = choose
+
+    async def request_permission(self, session_id: str, tool_call: Any, options: list[Any], **kwargs: Any) -> RequestPermissionResponse:
+        self.permissions.append((tool_call, options))
+        return RequestPermissionResponse(outcome=AllowedOutcome(outcome="selected", option_id=self.choose))
 
     async def session_update(self, session_id: str, update: Any, **kwargs: Any) -> None:
         if isinstance(update, AgentMessageChunk) and isinstance(update.content, TextContentBlock):
@@ -26,22 +40,24 @@ class RecordingClient(Client):
             self.tool_updates.append(update)
 
 
-async def _roundtrip(tmp_path, node: str, script: list[dict], text: str) -> tuple[Any, str, RecordingClient]:
+async def _roundtrip(
+    tmp_path, node: str, script: list[dict], text: str, client: RecordingClient | None = None, cwd: Path = REPO,
+    extra: tuple[str, ...] = (),
+) -> tuple[Any, str, RecordingClient]:
     script_path = tmp_path / "llm.json"
     script_path.write_text(json.dumps(script), encoding="utf-8")
-    client = RecordingClient()
-    args = ("-m", "golab.cli", "acp", "--node", node, "--db", str(tmp_path / "var" / f"{node}.db"))
+    client = client or RecordingClient()
+    args = ("-m", "golab.cli", "acp", "--node", node, "--db", str(tmp_path / "var" / f"{node}.db"), *extra)
     env = {**os.environ, "GOLAB_LLM_SCRIPT": str(script_path)}
     async with spawn_agent_process(client, sys.executable, *args, env=env, cwd=REPO) as (conn, _proc):
         init = await conn.initialize(protocol_version=PROTOCOL_VERSION)
-        session = await conn.new_session(cwd=str(REPO), mcp_servers=[])
+        session = await conn.new_session(cwd=str(cwd), mcp_servers=[])
         result = await conn.prompt(session_id=session.session_id, prompt=[TextContentBlock(text=text)])
     return init, result.stop_reason, client
 
 
 def test_forecast_question_calls_tools_over_stdio(tmp_path):
     script = [
-        {"tool_calls": [{"name": "ingest_source", "arguments": {}}]},
         {"tool_calls": [{"name": "forecast_generators", "arguments": {}}]},
         {"content": "Najszybciej skończy się paliwo w AGR-P3: 3.75 h."},
     ]
@@ -62,13 +78,42 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
     assert "data/gmina/agregaty.xlsx" in reply
 
 
-def test_permission_tool_is_not_executed_over_stdio(tmp_path):
-    script = [
-        {"tool_calls": [{"name": "export_bundle", "arguments": {}}]},
-        {"content": "Eksport wymaga Twojej zgody."},
-    ]
-    _, stop_reason, client = asyncio.run(_roundtrip(tmp_path, "stacja-orlik", script, "wyślij pakiet do gminy"))
+def _station_root(tmp_path) -> Path:
+    root = tmp_path / "stacja"
+    for name in ("config/profiles", "data/stacja_orlik"):
+        shutil.copytree(REPO / name, root / name)
+    return root
+
+
+EXPORT_SCRIPT = [
+    {"tool_calls": [{"name": "export_bundle", "arguments": {}}]},
+    {"content": "Gotowe."},
+]
+
+
+def test_export_asks_owner_over_stdio(tmp_path):
+    root = _station_root(tmp_path)
+    _, stop_reason, client = asyncio.run(
+        _roundtrip(tmp_path, "stacja-orlik", EXPORT_SCRIPT, "wyślij pakiet do gminy", cwd=root)
+    )
 
     assert stop_reason == "end_turn"
-    assert [u.status for u in client.tool_updates] == ["failed"]
-    assert "zgody operatora" in client.tool_updates[0].raw_output["error"]
+    (tool_call, options), = client.permissions
+    assert tool_call.tool_call_id == client.tool_calls[1].tool_call_id
+    assert "cena_on" in tool_call.content[0].content.text.split("Zostają na stacji")[1]
+    assert [o.kind for o in options] == ["allow_once", "reject_once"]
+    assert [u.status for u in client.tool_updates] == ["completed", "completed"]
+    assert len(list((root / "var/outbox").glob("*.golab"))) == 1
+
+
+def test_refused_export_writes_nothing_over_stdio(tmp_path):
+    root = _station_root(tmp_path)
+    _, stop_reason, client = asyncio.run(
+        _roundtrip(tmp_path, "stacja-orlik", EXPORT_SCRIPT, "wyślij pakiet", RecordingClient("reject"), cwd=root,
+                   extra=("--operator", "właściciel stacji"))
+    )
+
+    assert stop_reason == "end_turn"
+    assert "Brak zgody na eksport (właściciel stacji)" in client.tool_updates[1].content[0].content.text
+    assert not (root / "var/outbox").exists()
+    assert "Gotowe." in "".join(client.chunks)

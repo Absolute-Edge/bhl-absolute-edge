@@ -11,14 +11,10 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from golab.acp.tools import Tool, ToolContext, ToolError
+from golab.acp.tools import Approval, Tool, ToolContext, ToolError, own_source
+from golab.audit.citations import finalize_answer, numbers_in
 from golab.llm.client import LLM
 from golab.schemas import ToolResult
-
-try:
-    from golab.audit.citations import finalize_answer, numbers_in
-except ImportError:
-    from golab.acp.stubs import finalize_answer, numbers_in
 
 log = logging.getLogger("golab.acp.loop")
 
@@ -36,15 +32,22 @@ Zasady:
   Gdy „zrodla” są puste, nie dopisuj żadnego cytatu.
 - Nazwy pól, agregatów i planów przepisuj bez zmian. ON to olej napędowy, PB to benzyna.
 - Plan z propose_fuel_plan jest tylko propozycją (status proposed). Nigdy nie pisz, że jest zatwierdzony,
-  dopóki operator go nie zatwierdzi; eksport pakietu też wymaga jego zgody.
+  dopóki approve_plan nie zwróci zatwierdzenia. approve_plan i export_bundle otwierają operatorowi okno zgody:
+  wołaj je tylko, gdy operator o to prosi. Po odmowie powiedz, co się stało i co można zrobić dalej.
+- Nigdy nie pisz, że coś zapisano, wysłano, zaimportowano albo zatwierdzono, jeśli narzędzie nie zwróciło
+  tego w tej turze. Tankowanie zgłoszone przez operatora zapisuj przez record_delivery.
+- Na każde pytanie o stan, prognozę, plan albo ewidencję wywołaj narzędzie w tej turze, nawet jeśli
+  podobna odpowiedź padła wcześniej w rozmowie. Nie odpowiadaj z pamięci rozmowy.
 - Gdy brakuje danych, wywołaj narzędzie. Jeśli narzędzie zwróci brak danych, najpierw sam wywołaj
   ingest_source (wczytuje Excel tego węzła) i powtórz pierwsze narzędzie. Jeśli dalej brak danych,
   powiedz, czego brakuje (np. pakietu ze stacji), zamiast zgadywać.
 - Nie pokazuj rozumowania, tylko wynik."""
 
-PERMISSION_PENDING = (
-    "Nie wykonano: ta operacja wymaga zgody operatora w oknie zgody Air (session/request_permission), "
-    "które nie jest jeszcze podłączone. Poproś operatora o wykonanie jej ręcznie."
+ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
+NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
+NO_SOURCES = "brak – nie dopisuj żadnego cytatu [ev:...]"
+NO_TOOL = (
+    "Podałeś dane bez wywołania narzędzia w tej turze. Wywołaj właściwe narzędzie i odpowiedz na podstawie jego wyniku."
 )
 STEP_LIMIT = "Osiągnięto limit kroków. Odpowiedz teraz na podstawie dotychczasowych wyników narzędzi."
 
@@ -54,11 +57,19 @@ class Emitter(Protocol):
 
     def tool_finished(self, call_id: str, result: ToolResult | None, error: str | None) -> None: ...
 
+    def request_permission(self, call_id: str, approval: Approval) -> str:
+        """Blokuje do decyzji operatora: ALLOW, REJECT albo CANCELLED."""
+        ...
+
 
 class BlackBoxLike(Protocol):
     def prompt(self, session: str, text: str) -> int: ...
 
     def call_tool(self, session: str, name: str, fn: Any, args: dict[str, Any]) -> Any: ...
+
+    def permission_request(self, session: str, title: str, details: dict[str, Any] | None = None) -> int: ...
+
+    def permission_decision(self, session: str, title: str, decision: str, operator: str) -> int: ...
 
     def response(self, session: str, text: str, verified: bool, problems: list[str] | None = None) -> int: ...
 
@@ -69,6 +80,7 @@ class TurnResult:
     stop_reason: str
     results: list[ToolResult] = field(default_factory=list)
     verified: bool = False
+    reply: str = ""  # sama odpowiedź modelu, bez stopki ze źródłami: do historii rozmowy
 
 
 def _tool_message(name: str, result: ToolResult | None, error: str | None) -> dict[str, Any]:
@@ -79,19 +91,42 @@ def _tool_message(name: str, result: ToolResult | None, error: str | None) -> di
         payload = {
             "wynik": result.summary,
             "dane": data if len(data) <= _MAX_DATA_CHARS else data[:_MAX_DATA_CHARS] + "…",
-            "zrodla": [f"ev:{eid[:8]}" for eid in result.event_ids],
+            # Pusta lista skłaniała model do zmyślania cytatów w rodzaju [ev:wynik].
+            "zrodla": [f"ev:{eid[:8]}" for eid in result.event_ids] or NO_SOURCES,
         }
     return {"role": "tool", "tool_name": name, "content": json.dumps(payload, ensure_ascii=False)}
 
 
-def _execute(tool: Tool | None, name: str, args: dict[str, Any], ctx: ToolContext, box: BlackBoxLike, session: str) -> tuple[ToolResult | None, str | None]:
+class _NoDecision(Exception):
+    pass
+
+
+def _ask(approval: Approval, call_id: str, ctx: ToolContext, box: BlackBoxLike, session: str, emit: Emitter) -> ToolResult:
+    box.permission_request(session, approval.title, approval.details)
+    decision = emit.request_permission(call_id, approval)
+    box.permission_decision(session, approval.title, decision, ctx.operator)
+    if decision == ALLOW:
+        return approval.on_allow()
+    if decision == REJECT:
+        return approval.on_reject()
+    raise _NoDecision
+
+
+def _execute(
+    tool: Tool | None, name: str, args: dict[str, Any], call_id: str, ctx: ToolContext, box: BlackBoxLike, session: str, emit: Emitter
+) -> tuple[ToolResult | None, str | None]:
     if tool is None:
         return None, f"Nie ma narzędzia {name}."
-    if tool.needs_permission:
-        return None, PERMISSION_PENDING
+
+    def run(**_: Any) -> ToolResult:
+        out = tool.run(ctx, parsed)
+        return _ask(out, call_id, ctx, box, session, emit) if isinstance(out, Approval) else out
+
     try:
         parsed = tool.input.model_validate(args)
-        return box.call_tool(session, name, lambda **_: tool.run(ctx, parsed), args), None
+        return box.call_tool(session, name, run, args), None
+    except _NoDecision:
+        return None, NO_DECISION
     except ValidationError as exc:
         return None, f"Złe argumenty dla {name}: " + "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
     except (ToolError, ValueError, OSError) as exc:
@@ -99,6 +134,17 @@ def _execute(tool: Tool | None, name: str, args: dict[str, Any], ctx: ToolContex
     except Exception as exc:
         log.exception("narzędzie %s padło", name)
         return None, f"Narzędzie {name} zgłosiło błąd: {type(exc).__name__}: {exc}"
+
+
+def _own_source_loaded(ctx: ToolContext) -> bool:
+    source = own_source(ctx.node)
+    if not (ctx.root / source).is_file():
+        return True
+    return any(e.source.file.endswith(source) for e in ctx.store.all(node=ctx.node))
+
+
+def _claims_data(reply: str, allowed: list[float]) -> bool:
+    return "[ev:" in reply or any(n not in allowed for n in numbers_in(reply))
 
 
 def run_turn(
@@ -114,19 +160,39 @@ def run_turn(
 ) -> TurnResult:
     cancelled = cancelled or threading.Event()
     schemas = [t.schema() for t in tools.values()]
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM_PROMPT.format(node=ctx.node)},
-        *history,
-        {"role": "user", "content": text},
-    ]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT.format(node=ctx.node)}, *history]
     results: list[ToolResult] = []
     box.prompt(session, text)
 
+    def call(name: str, args: dict[str, Any]) -> None:
+        tool = tools.get(name)
+        call_id = f"{name}-{uuid.uuid4().hex[:8]}"
+        emit.tool_started(call_id, tool, name, args)
+        result, error = _execute(tool, name, args, call_id, ctx, box, session, emit)
+        emit.tool_finished(call_id, result, error)
+        if result is not None:
+            results.append(result)
+        messages.append(_tool_message(name, result, error))
+
+    # Model potrafił odpowiedzieć „brak danych” zamiast sięgnąć po Excel własnego węzła, więc wczytuje go kod.
+    # Przed pytaniem operatora: inaczej model brał ten wynik za wykonanie prośby (np. „zaimportowano”).
+    if "ingest_source" in tools and not _own_source_loaded(ctx):
+        messages.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "ingest_source", "arguments": {}}}]})
+        call("ingest_source", {})
+    messages.append({"role": "user", "content": text})
+
+    allowed = numbers_in(text)
+    nudged = False
     for _ in range(MAX_STEPS):
         if cancelled.is_set():
             return TurnResult("", "cancelled", results)
         reply = llm.chat(messages, schemas)
         if not reply.tool_calls:
+            # Z dłuższą historią model odpowiadał z pamięci rozmowy, zmyślając liczby i cytaty.
+            if not nudged and not results and _claims_data(reply.content, allowed):
+                nudged = True
+                messages += [{"role": "assistant", "content": reply.content}, {"role": "user", "content": NO_TOOL}]
+                continue
             break
         messages.append(
             {
@@ -135,28 +201,23 @@ def run_turn(
                 "tool_calls": [{"function": {"name": c.name, "arguments": c.arguments}} for c in reply.tool_calls],
             }
         )
-        for call in reply.tool_calls:
+        for c in reply.tool_calls:
             if cancelled.is_set():
                 return TurnResult("", "cancelled", results)
-            tool = tools.get(call.name)
-            call_id = f"{call.name}-{uuid.uuid4().hex[:8]}"
-            emit.tool_started(call_id, tool, call.name, call.arguments)
-            result, error = _execute(tool, call.name, call.arguments, ctx, box, session)
-            emit.tool_finished(call_id, result, error)
-            if result is not None:
-                results.append(result)
-            messages.append(_tool_message(call.name, result, error))
+            call(c.name, c.arguments)
     else:
         reply = llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}])
 
     first = reply.content
+    last = [first]
 
     def generate(feedback: str | None) -> str:
-        if feedback is None:
-            return first
-        return llm.chat([*messages, {"role": "assistant", "content": first}, {"role": "user", "content": feedback}]).content
+        if feedback is not None:
+            fixed = llm.chat([*messages, {"role": "assistant", "content": first}, {"role": "user", "content": feedback}]).content
+            last.append(fixed)
+        return last[-1]
 
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
-    answer = finalize_answer(generate, results, ctx.store, allowed=numbers_in(text))
+    answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
     box.response(session, answer.text, answer.verified, answer.problems)
-    return TurnResult(answer.text, "end_turn", results, answer.verified)
+    return TurnResult(answer.text, "end_turn", results, answer.verified, reply=last[-1].strip())

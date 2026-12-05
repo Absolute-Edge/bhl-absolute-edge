@@ -13,32 +13,23 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from golab.events.ledger import fuel_ledger, record_delivery
 from golab.events.store import EventStore
+from golab.ingest.excel import ingest_source
+from golab.planning.fuel import blocked_resources_report, forecast_generators
+from golab.planning.plan import (
+    SUBJECT as PLAN_SUBJECT,
+)
+from golab.planning.plan import (
+    approve_plan,
+    describe_plan,
+    fuel_plan_report,
+    load_plan,
+    reject_plan,
+)
 from golab.profiles import load_profile
-from golab.schemas import Event, FacilityProfile, ToolResult
+from golab.schemas import Event, EventType, FacilityProfile, ToolResult
 from golab.sync.bundle import import_bundle, preview_export, write_bundle
 
 log = logging.getLogger("golab.acp.tools")
-
-STUBBED: list[str] = []
-
-try:
-    from golab.ingest.excel import ingest_source
-except ImportError:
-    from golab.acp.stubs import ingest_source
-
-    STUBBED.append("ingest_source")
-try:
-    from golab.planning.fuel import blocked_resources_report, forecast_generators
-except ImportError:
-    from golab.acp.stubs import blocked_resources_report, forecast_generators
-
-    STUBBED += ["find_blocked_resources", "forecast_generators"]
-try:
-    from golab.planning.plan import approve_plan, fuel_plan_report
-except ImportError:
-    from golab.acp.stubs import approve_plan, fuel_plan_report
-
-    STUBBED += ["propose_fuel_plan", "approve_plan"]
 
 GMINA = "gmina"
 DEFAULT_SOURCES = {GMINA: "data/gmina/agregaty.xlsx"}
@@ -59,13 +50,25 @@ class ToolContext:
 
 
 @dataclass(frozen=True)
+class Approval:
+    """Wynik narzędzia, które wymaga zgody: co pokazać w oknie session/request_permission i co zrobić po decyzji."""
+
+    title: str
+    text: str
+    details: dict[str, Any]
+    on_allow: Callable[[], ToolResult]
+    on_reject: Callable[[], ToolResult]
+    allow_label: str = "Zatwierdź"
+    reject_label: str = "Odrzuć"
+
+
+@dataclass(frozen=True)
 class Tool:
     name: str
     description: str
     input: type[BaseModel]
-    run: Callable[[ToolContext, Any], ToolResult]
+    run: Callable[[ToolContext, Any], ToolResult | Approval]
     kind: str = "other"
-    needs_permission: bool = False
 
     def schema(self) -> dict[str, Any]:
         params = self.input.model_json_schema()
@@ -89,9 +92,6 @@ class BundleInput(_In):
     path: str | None = Field(None, description="Ścieżka do pliku .golab; puste = najnowszy pakiet z var/inbox lub var/outbox")
 
 
-class ExportInput(_In):
-    to_node: str = Field(GMINA, description="Węzeł odbiorcy pakietu")
-
 
 class PlanInput(_In):
     hours: float = Field(
@@ -100,11 +100,11 @@ class PlanInput(_In):
 
 
 class PlanIdInput(_In):
-    plan_id: str = Field(description="Id planu z wyniku propose_fuel_plan, np. plan-1a2b3c4d")
+    plan_id: str | None = Field(None, description="Id planu z wyniku propose_fuel_plan; puste = ostatni zaproponowany plan")
 
 
 class DeliveryInput(_In):
-    plan_id: str = Field(description="Id zatwierdzonego planu")
+    plan_id: str | None = Field(None, description="Id zatwierdzonego planu; puste = ostatni zatwierdzony plan")
     generator_id: str = Field(description="Id agregatu z kolejki planu, np. AGR-P3")
     liters: float = Field(gt=0, description="Zatankowane litry")
     kierowca: str | None = Field(None, description="Kto fizycznie tankował (opcjonalnie)")
@@ -119,7 +119,8 @@ def _inside_root(ctx: ToolContext, raw: str) -> Path:
     return path
 
 
-def _default_source(node: str) -> str:
+def own_source(node: str) -> str:
+    """Excel tego węzła, względem katalogu projektu."""
     return DEFAULT_SOURCES.get(node) or DEFAULT_STATION_SOURCE.format(slug=node.replace("-", "_"))
 
 
@@ -136,7 +137,7 @@ def _event_result(summary: str, event: Event) -> ToolResult:
 
 
 def _ingest(ctx: ToolContext, args: SourceInput) -> ToolResult:
-    return ingest_source(ctx.store, _inside_root(ctx, args.path or _default_source(ctx.node)))
+    return ingest_source(ctx.store, _inside_root(ctx, args.path or own_source(ctx.node)))
 
 
 def _bundle_summary(bundle, store: EventStore) -> ToolResult:
@@ -155,15 +156,47 @@ def _bundle_summary(bundle, store: EventStore) -> ToolResult:
     )
 
 
-def _preview(ctx: ToolContext, args: ExportInput) -> ToolResult:
-    return _bundle_summary(preview_export(ctx.store, _profile(ctx), args.to_node), ctx.store)
+# Odbiorcy nie wybiera model: w MVP stacja wysyła tylko do gminy, a zmyślona nazwa węzła
+# (np. „gmina-orlik”) dawała pakiet, którego gmina nigdy nie znajdzie.
+def _preview(ctx: ToolContext, args: NoInput) -> ToolResult:
+    return _bundle_summary(preview_export(ctx.store, _profile(ctx), GMINA), ctx.store)
 
 
-def _export(ctx: ToolContext, args: ExportInput) -> ToolResult:
-    bundle = preview_export(ctx.store, _profile(ctx), args.to_node)
-    path = write_bundle(bundle, ctx.root / "var/outbox")
-    result = _bundle_summary(bundle, ctx.store)
-    return result.model_copy(update={"summary": f"Zapisano {path.relative_to(ctx.root)}.\n{result.summary}"})
+def _export(ctx: ToolContext, args: NoInput) -> Approval:
+    # Zapisujemy dokładnie ten pakiet, który właściciel zobaczył w oknie zgody, a nie liczony od nowa.
+    bundle = preview_export(ctx.store, _profile(ctx), GMINA)
+    if not bundle.events:
+        raise ToolError("Nie ma czego wysłać: najpierw wczytaj Excel stacji (ingest_source).")
+    preview = _bundle_summary(bundle, ctx.store)
+    sent = set(preview.data["fields"]) | {"_pochodzi_z"}
+    kept = sorted({k for e in ctx.store.all(node=ctx.node) for k in e.value} - sent)
+    text = "\n".join([
+        preview.summary,
+        f"Zostają na stacji (nie wychodzą): {', '.join(kept) or 'nic więcej'}.",
+        f"Pakiet trafi do var/outbox; zanosi go patrol do węzła {bundle.to_node}.",
+    ])
+
+    def allow() -> ToolResult:
+        path = write_bundle(bundle, ctx.root / "var/outbox")
+        return preview.model_copy(update={"summary": f"Zapisano {path.relative_to(ctx.root)}.\n{preview.summary}"})
+
+    def reject() -> ToolResult:
+        return ToolResult(
+            summary=f"Brak zgody na eksport ({ctx.operator}). Pakiet nie został zapisany i nic nie opuściło stacji. "
+            "Możesz pokazać podgląd (preview_export) albo poprosić o eksport ponownie.",
+            data={"bundle_id": bundle.id, "decision": "rejected"},
+            event_ids=[],
+        )
+
+    return Approval(
+        title=f"Wysłać pakiet do {bundle.to_node}?",
+        text=text,
+        details={"bundle_id": bundle.id, "to_node": bundle.to_node, "fields": preview.data["fields"], "kept": kept},
+        on_allow=allow,
+        on_reject=reject,
+        allow_label="Wyślij pakiet",
+        reject_label="Nie wysyłaj",
+    )
 
 
 def _newest_bundle(ctx: ToolContext) -> str:
@@ -183,21 +216,61 @@ def _import(ctx: ToolContext, args: BundleInput) -> ToolResult:
     )
 
 
-def _approve(ctx: ToolContext, args: PlanIdInput) -> ToolResult:
-    return _event_result(f"Plan {args.plan_id} zatwierdzony przez {ctx.operator}.", approve_plan(ctx.store, args.plan_id, ctx.operator))
+# Model przepisywał id z przykładu w opisie albo zmyślał je, gdy nie było go w historii rozmowy,
+# więc domyślnie bierzemy plan wskazany przez dziennik; operator i tak widzi go w oknie zgody.
+def _latest_plan(ctx: ToolContext, status: str) -> str:
+    ids = dict.fromkeys(e.value.get("id") for e in reversed(ctx.store.all(type=EventType.plan, subject=PLAN_SUBJECT)))
+    for plan_id in ids:
+        found = load_plan(ctx.store, plan_id)
+        if found and found[0].status == status:
+            return plan_id
+    raise ToolError("Nie ma planu " + ("do zatwierdzenia. Najpierw policz plan (propose_fuel_plan)." if status == "proposed"
+                                       else "zatwierdzonego. Najpierw zatwierdź plan (approve_plan)."))
+
+
+def _approve(ctx: ToolContext, args: PlanIdInput) -> Approval:
+    plan_id = args.plan_id or _latest_plan(ctx, "proposed")
+    found = load_plan(ctx.store, plan_id)
+    if found is None:
+        raise ToolError(f"Nie ma planu {plan_id}. Najpierw policz plan (propose_fuel_plan).")
+    plan, event = found
+    if plan.status != "proposed":
+        raise ToolError(f"Plan {plan.id} ma już status {plan.status}; policz nowy plan (propose_fuel_plan).")
+    if plan.power is None and not plan.queue:
+        raise ToolError(f"Plan {plan.id} jest pusty, nie ma czego zatwierdzać: {'; '.join(plan.warnings) or 'brak danych'}.")
+
+    def allow() -> ToolResult:
+        return _event_result(f"Plan {plan.id} zatwierdzony przez {ctx.operator}.", approve_plan(ctx.store, plan.id, ctx.operator))
+
+    def reject() -> ToolResult:
+        rejected = reject_plan(ctx.store, plan.id, ctx.operator)
+        return _event_result(
+            f"Plan {plan.id} odrzucony przez {ctx.operator}. Nic nie zostało zlecone. Możesz policzyć nowy plan "
+            "(np. na inną liczbę godzin) albo najpierw odświeżyć dane (import_bundle, ingest_source).",
+            rejected,
+        )
+
+    return Approval(
+        title=f"Zatwierdzić plan {plan.id}?",
+        text=describe_plan(plan),
+        details={"plan_id": plan.id, "plan_event_id": event.id},
+        on_allow=allow,
+        on_reject=reject,
+    )
 
 
 def _delivery(ctx: ToolContext, args: DeliveryInput) -> ToolResult:
-    event = record_delivery(ctx.store, args.plan_id, args.generator_id, args.liters, ctx.operator, args.kierowca)
-    return _event_result(f"Zapisano tankowanie {args.generator_id}: {args.liters:g} l wg planu {args.plan_id}.", event)
+    plan_id = args.plan_id or _latest_plan(ctx, "approved")
+    event = record_delivery(ctx.store, plan_id, args.generator_id, args.liters, ctx.operator, args.kierowca)
+    return _event_result(f"Zapisano tankowanie {args.generator_id}: {args.liters:g} l wg planu {plan_id}.", event)
 
 
 _INGEST = Tool("ingest_source", "Wczytuje Excel węzła (stany stacji albo agregaty gminy) do dziennika zdarzeń.", SourceInput, _ingest, "read")
 
 STATION_TOOLS = [
     _INGEST,
-    Tool("preview_export", "Pokazuje, co dokładnie wyjdzie ze stacji w pakiecie do gminy (tylko pola z białej listy).", ExportInput, _preview, "read"),
-    Tool("export_bundle", "Zapisuje pakiet .golab dla gminy do var/outbox. Wymaga zgody właściciela.", ExportInput, _export, "edit", True),
+    Tool("preview_export", "Pokazuje, co dokładnie wyjdzie ze stacji w pakiecie do gminy (tylko pola z białej listy).", NoInput, _preview, "read"),
+    Tool("export_bundle", "Zapisuje pakiet .golab dla gminy do var/outbox. Wymaga zgody właściciela.", NoInput, _export, "edit"),
 ]
 
 GMINA_TOOLS = [
@@ -209,7 +282,7 @@ GMINA_TOOLS = [
          lambda ctx, _: forecast_generators(ctx.store), "search"),
     Tool("propose_fuel_plan", "Liczy plan: agregat mobilny na stację i kolejkę tankowania agregatów krytycznych.", PlanInput,
          lambda ctx, a: fuel_plan_report(ctx.store, a.hours), "think"),
-    Tool("approve_plan", "Zatwierdza plan paliwowy. Wymaga zgody operatora gminy.", PlanIdInput, _approve, "edit", True),
+    Tool("approve_plan", "Zatwierdza plan paliwowy. Wymaga zgody operatora gminy.", PlanIdInput, _approve, "edit"),
     Tool("record_delivery", "Zapisuje tankowanie agregatu według zatwierdzonego planu.", DeliveryInput, _delivery, "edit"),
     Tool("fuel_ledger", "Ewidencja tankowań: kto ile zatankował, na czyje polecenie, porównanie z planem.", NoInput,
          lambda ctx, _: fuel_ledger(ctx.store), "read"),
