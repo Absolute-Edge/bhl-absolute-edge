@@ -251,7 +251,8 @@ def test_private_key_permissions(tmp_path):
     d = tmp_path / "keys"
     keys = generate_keys("stacja-orlik", d)
 
-    assert stat.S_IMODE(os.stat(d / "stacja-orlik.key").st_mode) == 0o600
+    if os.name != "nt":  # Windows nie ma uprawnień POSIX: chmod ustawia tam tylko read-only
+        assert stat.S_IMODE(os.stat(d / "stacja-orlik.key").st_mode) == 0o600
     with pytest.raises(FileExistsError):
         generate_keys("stacja-orlik", d)
 
