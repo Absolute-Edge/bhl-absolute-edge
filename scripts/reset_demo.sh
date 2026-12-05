@@ -53,4 +53,4 @@ fi
 
 echo
 echo "Gotowe. Węzły: var/stacja-orlik.db, var/gmina.db · pakiety: var/outbox/ → var/inbox/"
-echo "Sprawdź przed wejściem: ollama list (qwen3:4b), Wi-Fi wyłączone, Air z dwoma agentami GołąbAI."
+echo "Sprawdź przed wejściem: ollama list (qwen3.5:4b), Wi-Fi wyłączone, Air z dwoma agentami GołąbAI."
