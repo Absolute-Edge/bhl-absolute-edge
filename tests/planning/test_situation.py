@@ -26,7 +26,9 @@ def add(store, node, subject, value, type="status", measured=NOW - timedelta(hou
 
 def registry(store, fid, klasa, ludzie, typ="inna", oczekiwany_h=4, nazwa=None):
     value = {"id": fid, "nazwa": nazwa or fid, "typ": typ, "x": 1, "y": 2, "klasa": klasa, "ludzie": ludzie,
-             "ludzie_lezacy": 0, "oczekiwany_meldunek_h": oczekiwany_h, "kanal_kontaktu": "patrol"}
+             "ludzie_lezacy": 0, "kanal_kontaktu": "patrol"}
+    if oczekiwany_h is not None:  # pusta komórka = nie oczekujemy meldunków (odbiorca bez węzła)
+        value["oczekiwany_meldunek_h"] = oczekiwany_h
     return add(store, "gmina", "placowka_rejestr", value, measured=None)
 
 
@@ -297,3 +299,41 @@ def test_snapshot_without_plan_module_or_plan_keeps_empty_keys(empty_store, monk
     snap = situation_snapshot(empty_store, NOW)
 
     assert snap["plan"] is None and snap["trasy"] == []
+
+
+@pytest.fixture
+def water(empty_store):
+    """POMPA → Z (bufor 6 h) → osiedle (800 os., bez własnych danych) i apteka (własny chłód 2 h)."""
+    s = empty_store
+    registry(s, "wodociag", "B", 0)
+    registry(s, "osiedle", "B", 800, oczekiwany_h=None)
+    registry(s, "apteka", "A", 60)
+    zapas(s, "wodociag", "Z", measured=NOW, autonomia_h=4.0)
+    zapas(s, "apteka", "chlod", measured=NOW, autonomia_h=2.0)
+    for od, do, bufor in [("POMPA", "Z", 6), ("Z", "osiedle", 0), ("Z", "apteka", 0)]:
+        depends(s, od, do, rodzaj="woda", bufor_h=bufor)
+    return s
+
+
+def test_graph_cause_groups_receivers_and_counts_all_descendants(water):
+    kolejka = queue(water)
+    z = next(it for it in kolejka if it["node"] == "Z")
+
+    assert z["przyczyna"] is True and z["czynnosc"].startswith("Uruchom POMPA")
+    assert sorted(z["odblokowuje"]) == ["apteka", "osiedle"]
+    assert z["ludzie"] == 860 and z["klasa"] == "A"  # apteka też zależy od Z, choć jej termin jest własny
+    assert z["termin_min"] == (NOW + timedelta(hours=4)).isoformat()
+    assert "osiedle" not in ids(kolejka)  # odbiorca bez własnych danych nie ma własnej akcji
+
+
+def test_receiver_behind_blocked_station_folds_into_station_cause(store):
+    registry(store, "os-lesne", "B", 1200, oczekiwany_h=None)
+    for od, do, bufor in [("stacja-orlik", "AGR-P3", 0), ("AGR-P3", "P3", 0), ("P3", "os-lesne", 5)]:
+        rodzaj = "paliwo" if od == "stacja-orlik" else "woda"
+        depends(store, od, do, rodzaj=rodzaj, bufor_h=bufor)
+
+    kolejka = queue(store)
+    orlik = next(it for it in kolejka if it["node"] == "stacja-orlik")
+
+    assert "os-lesne" not in ids(kolejka)
+    assert "os-lesne" in orlik["odblokowuje"] and orlik["ludzie"] >= 1200

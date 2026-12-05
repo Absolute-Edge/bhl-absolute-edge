@@ -132,10 +132,7 @@ def _unknown_item(place: dict, spots: list[dict]) -> dict:
 
 def _cause_item(b: BlockedResource, place: dict, targets: list[str], effects: list[dict], fresh, now) -> dict:
     """Stacja z paliwem bez prądu: odblokowuje odbiorców z zależności i dziedziczy ich najwcześniejszy termin."""
-    known = [e for e in effects if e["poziom"] != "BRAK_DANYCH" and e["termin_min"]]
-    first = min(known, key=lambda e: datetime.fromisoformat(e["termin_min"]), default=None)
-    termin = (first["termin_min"], first["termin_max"]) if first else (None, None)
-    poziom, _ = _level(datetime.fromisoformat(termin[0]) if termin[0] else None, now)
+    termin, poziom = _inherit(effects, now)
     if b.przylacze_agregatu:
         czynnosc, akcja = f"Uruchom dystrybutor na stacji {place['nazwa']} (agregat → stacja)", "otworz_plan"
     else:
@@ -149,11 +146,52 @@ def _cause_item(b: BlockedResource, place: dict, targets: list[str], effects: li
     return item
 
 
+def _inherit(effects: list[dict], now: datetime) -> tuple[tuple, str]:
+    """Najwcześniejszy znany termin skutków (bez „?”) i poziom, który z niego wynika."""
+    known = [e for e in effects if e["poziom"] != "BRAK_DANYCH" and e["termin_min"]]
+    first = min(known, key=lambda e: datetime.fromisoformat(e["termin_min"]), default=None)
+    termin = (first["termin_min"], first["termin_max"]) if first else (None, None)
+    return termin, _level(datetime.fromisoformat(termin[0]) if termin[0] else None, now)[0]
+
+
+def _below(children: dict[str, list[str]], roots) -> set[str]:
+    """Wszystkie węzły grafu zależne od `roots` (bez nich samych)."""
+    seen, stack = set(), list(roots)
+    while stack:
+        for nxt in children.get(stack.pop(), []):
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append(nxt)
+    return seen - set(roots)
+
+
+def _beneficiaries(nodes, places: dict, res_node: dict) -> list[str]:
+    """Placówki, które zyskują czas: węzły grafu w rejestrze albo zasoby przypisane placówce (AGR-P3 → wodociag)."""
+    return sorted({res_node.get(n, n) for n in nodes} & set(places))
+
+
+def _graph_cause(root: str, receivers: list[dict], benef: list[str], places, deps, fresh, now) -> dict:
+    """Przyczyna z grafu: zasób `root`, od którego zależą odbiorcy bez własnych danych (osiedle, szkoła)."""
+    termin, poziom = _inherit(receivers, now)
+    ups = [d.value["od"] for d in deps if d.value.get("do") == root]
+    czynnosc = f"Uruchom {', '.join(ups)} (zasila {root})" if ups else f"Zabezpiecz {root}"
+    names = [places[b]["nazwa"] for b in benef]
+    ludzie = sum(places[b].get("ludzie") or 0 for b in benef)
+    skutek = (f"{root} skończy się między {_clock(termin[0])} a {_clock(termin[1])}; od niego zależą: "
+              f"{', '.join(names)} ({int(ludzie)} osób)")
+    klasa = min((places[b].get("klasa") for b in benef if places[b].get("klasa") in KLASA_ORDER),
+                key=KLASA_ORDER.get, default=None)
+    zrodla = list(dict.fromkeys(z for r in receivers for z in r["zrodla"]))
+    wiek = min((f["wiek_min"] for f in fresh if f and f["wiek_min"] is not None), default=0)
+    return _item(root, poziom, czynnosc, termin, skutek, {"klasa": klasa, "ludzie": ludzie}, zrodla, wiek,
+                 "dopasuj_zasob", benef, cause=True)
+
+
 def _sort_key(it: dict) -> tuple:
     return (POZIOM_ORDER[it["poziom"]], KLASA_ORDER.get(it["klasa"], 3), -it["ludzie"], not it["przyczyna"], it["node"])
 
 
-def _queue(now, registry, deadlines, blocked, fresh, spots, deps, gen_node) -> tuple[list[dict], dict]:
+def _queue(now, registry, deadlines, blocked, fresh, spots, deps, gen_node, res_node) -> tuple[list[dict], dict]:
     places = {fid: _facility(fid, registry.get(fid), deadlines.get(fid), fid in blocked, fresh.get(fid), now)
               for fid in set(registry) | set(deadlines) | set(blocked)}
     by_node: dict[str, list[dict]] = {}
@@ -167,21 +205,42 @@ def _queue(now, registry, deadlines, blocked, fresh, spots, deps, gen_node) -> t
             items[fid] = _unknown_item(place, by_node[fid])
         elif fid in deadlines and fid not in blocked:
             items[fid] = _effect_item(place, deadlines[fid], now)
+    children: dict[str, list[str]] = {}
+    for d in deps:
+        children.setdefault(d.value.get("od"), []).append(d.value.get("do"))
+    # Odbiorca bez własnych danych (osiedle, szkoła) nie ma własnej akcji: idzie do przyczyny na początku ścieżki.
+    receivers = {fid: deadlines[fid]["przyczyna"][0] for fid, it in items.items()
+                 if it["poziom"] != "BRAK_DANYCH" and not deadlines[fid].get("own", True)}
     for fid, b in blocked.items():
         targets = [d.value["do"] for d in deps if d.value.get("od") == fid and d.value.get("rodzaj") == "paliwo"]
         # Bez grafu zależności (dane MVP) stacja tankuje wszystkie agregaty krytyczne; z grafem tylko swoich odbiorców.
         targets = targets or ([] if deps else sorted(gen_node))
+        reach = _below(children, [fid])
+        folded = [r for r, root in receivers.items() if root in reach]
         nodes = list(dict.fromkeys(gen_node.get(t, t) for t in targets))
-        effects = [items[n] for n in nodes if n in items]
-        items[fid] = _cause_item(b, places[fid], targets, effects, fresh.get(fid), now)
+        effects = [items[n] for n in nodes if n in items] + [items.pop(r) for r in folded]
+        for r in folded:
+            receivers.pop(r)
+        items[fid] = _cause_item(b, places[fid], targets + folded, effects, fresh.get(fid), now)
+        if reach:  # ludzie i klasa: wszyscy, którzy zależą od stacji, nie tylko pierwsi odbiorcy paliwa
+            benef = _beneficiaries(reach, places, res_node)
+            items[fid]["ludzie"] = sum(places[n].get("ludzie") or 0 for n in benef) or items[fid]["ludzie"]
+    by_root: dict[str, list[str]] = {}
+    for r, root in receivers.items():
+        by_root.setdefault(root, []).append(r)
+    for root, recs in by_root.items():
+        benef = _beneficiaries(_below(children, [root]), places, res_node)
+        owner = res_node.get(root)
+        items[root] = _graph_cause(root, [items.pop(r) for r in recs], benef, places, deps,
+                                   [fresh.get(owner)], now)
     return sorted(items.values(), key=_sort_key), places
 
 
 def _deadlines(store, now: datetime, registry: dict, warnings: list[str]) -> tuple[dict[str, dict], list[str]]:
     """Termin każdej placówki: własny (`stock_deadlines`) albo wcześniejszy z grafu zależności (`impact_analysis`)."""
     own = stock_deadlines(store, now)
-    out = {fid: {**d, "cites": [_ev(e) for e in d["zrodla"]]} for fid, d in own.items()}
-    impact = impact_analysis(store, now, own=own)
+    out = {fid: {**d, "cites": [_ev(e) for e in d["zrodla"]], "own": True} for fid, d in own.items()}
+    impact = impact_analysis(store, now)  # own=None: terminy per węzeł grafu (zasób, agregat), #133
     warnings += impact.data.get("ostrzezenia", [])
     for p in impact.data["placowki"]:
         fid, path = p["id"], p["przyczyna"]
@@ -191,7 +250,7 @@ def _deadlines(store, now: datetime, registry: dict, warnings: list[str]) -> tup
         t_min, t_max = datetime.fromisoformat(p["termin_min"]), datetime.fromisoformat(p["termin_max"])
         if fid not in out or t_min < out[fid]["termin_min"]:
             out[fid] = {"termin_min": t_min, "termin_max": t_max, "zasob": path[0], "zrodla": [],
-                        "przyczyna": path, "cites": p["zrodla"]}
+                        "przyczyna": path, "cites": p["zrodla"], "own": fid in own}
     return out, impact.event_ids
 
 
@@ -216,10 +275,12 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
     swiezosc_rows, _ = _freshness(store, registry, now)
     fresh = {w["node"]: w for w in swiezosc_rows}
     deadlines, impact_ids = _deadlines(store, now, registry, warnings)
-    gen_node = {r["zasob"].removeprefix("paliwo "): r["node"] for r in stock_rows(store, now)[0] if r["rodzaj"] == "agregat"}
+    rows = stock_rows(store, now)[0]
+    gen_node = {r["zasob"].removeprefix("paliwo "): r["node"] for r in rows if r["rodzaj"] == "agregat"}
+    res_node = {r["zasob"].removeprefix("paliwo "): r["node"] for r in rows}  # węzeł grafu (Z1, AGR-P3) → placówka
     blocked = {b.node: b for b in find_blocked_resources(store, warnings)}
     spots = find_blind_spots(store, now)
-    kolejka, places = _queue(now, registry, deadlines, blocked, fresh, spots.data["niewiedza"], deps, gen_node)
+    kolejka, places = _queue(now, registry, deadlines, blocked, fresh, spots.data["niewiedza"], deps, gen_node, res_node)
     zaleznosci = []
     for d in deps:
         src = places.get(d.value.get("od"))
