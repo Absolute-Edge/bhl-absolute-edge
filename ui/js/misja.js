@@ -17,7 +17,9 @@ function routeCard(t) {
       { label: 'Przez', get: (p) => (p.przez || []).join(' → ') || '—' },
       { label: 'Źródło', get: (p) => h('span', { class: 'ev' }, (p.zrodla || []).join(', ')) },
     ], t.przystanki || [], 'Brak przystanków.'),
-    t.powrot ? h('p', { class: 'muted' }, `Powrót do ${nazwa(t.powrot.node)} o ${hhmm(t.powrot.przyjazd)}`) : null);
+    t.powrot ? h('p', { class: 'muted' }, `Powrót do ${nazwa(t.powrot.node)} o ${hhmm(t.powrot.przyjazd)}`) : null,
+    t.air ? h('p', { class: 'st ok' }, `✓ Zatwierdzony w Air: ${t.air.operator || 'operator'}${t.air.zatwierdzono ? `, ${hhmm(t.air.zatwierdzono)}` : ''} `,
+      h('span', { class: 'ev' }, `ev:${String(t.air.event_id).slice(0, 8)}`)) : null);
 }
 
 // Patrol to kilka zdarzeń „kurier” (pole/wartosc) jednej jednostki; pojazd to jedno zdarzenie „pojazd” z id.
@@ -39,7 +41,7 @@ function crews(events) {
 async function loadMisja() {
   const s = state.snap, body = $('misja-body');
   if (!s) { waiting(body); return; }
-  const trasy = s.trasy || [], nie = s.niewiedza || [];
+  const trasy = allRoutes(s), nie = s.niewiedza || [];
   const roads = (s.drogi || []).filter((d) => d.stan && d.stan !== 'przejezdna');
   const res = await getJson('/api/zdarzenia?typ=resource&n=200');
   $('misja-summary').textContent = `${trasy.length} kursów w planie · ${nie.length} miejsc bez świeżych danych · ${roads.length} dróg nieprzejezdnych`;

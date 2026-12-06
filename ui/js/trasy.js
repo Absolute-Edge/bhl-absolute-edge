@@ -84,10 +84,37 @@ function drawBadRoads(svg, pins, s) {
   }
 }
 
+// Patrol zatwierdzony w Air (#184): narzędzie zaproponuj_trase_patrolu zapisuje po „Wyślij patrol” zdarzenie
+// plan/trasa_patrolu z kartami tras (te same pola co snapshot.trasy, z odcinkami). Czytamy najnowsze przy każdej
+// zmianie migawki. Nowy patrol z Air od razu podświetla się na mapie, nawet przy wyłączonej warstwie tras.
+const air = { id: null, plan: null, seen: false };
+
+async function loadAirPatrol() {
+  try {
+    const r = await fetch(`${API}/api/zdarzenia?typ=plan&temat=trasa_patrolu&n=1`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const e = (await r.json()).zdarzenia?.[0], v = e?.value;
+    const plan = v && v.status === 'approved' && Array.isArray(v.trasy) && v.trasy.length ? { ...v, event_id: e.id } : null;
+    // Podświetl nowy patrol: zatwierdzony przy otwartym dashboardzie albo w ciągu ostatnich 3 h przed otwarciem.
+    const recent = plan && Date.now() - new Date(plan.zatwierdzono || 0) < 3 * 3600e3;
+    const fresh = plan && plan.id !== air.id && (air.seen || recent);
+    Object.assign(air, { plan, id: plan?.id ?? null, seen: true });
+    if (fresh) state.route = plan.trasy[0].pojazd;
+  } catch { /* bez API zostaje to, co było */ }
+}
+
+// Trasy do pokazania: z planu w migawce, a patrol zatwierdzony w Air zastępuje propozycję tego samego pojazdu.
+function allRoutes(s) {
+  const p = air.plan;
+  const fromAir = (p?.trasy || []).map((t) => ({ ...t, air: { id: p.id, operator: p.operator, zatwierdzono: p.zatwierdzono, event_id: p.event_id } }));
+  const taken = new Set(fromAir.map((t) => t.pojazd));
+  return [...(s.trasy || []).filter((t) => !taken.has(t.pojazd)), ...fromAir];
+}
+
 // Wywoływane z renderMap (teraz.js) po liniach powiązań, przed pinezkami.
 function drawRoutes(svg, pins, s, P, pos, onMap) {
   if (onMap && LAYERS.drogi) drawBadRoads(svg, pins, s);
-  const trasy = s.trasy || [];
+  const trasy = allRoutes(s);
   if (state.route && !trasy.some((t) => t.pojazd === state.route)) state.route = null;
   for (const t of trasy) {
     if (state.route !== t.pojazd && !LAYERS[isPatrol(t) ? 'patrol' : 'pojazd']) continue; // warstwy.js
@@ -110,7 +137,7 @@ function drawRoutes(svg, pins, s, P, pos, onMap) {
   }
   if (state.route) {
     const t = trasy.find((x) => x.pojazd === state.route);
-    pins.append(h('button', { class: 'route-chip', onclick: () => { state.route = null; renderMap(); } }, `Trasa: ${routeName(t)} · zamknij ✕`));
+    pins.append(h('button', { class: 'route-chip', onclick: () => { state.route = null; renderMap(); } }, `${t.air ? 'Zatwierdzony w Air: ' : 'Trasa: '}${routeName(t)} · zamknij ✕`));
   }
 }
 
