@@ -6,6 +6,17 @@ GołąbAI to lokalni agenci AI dla gminy i placówek z jej terenu: stacji paliw,
 
 **Problem.** W blackoucie gmina traci aktualną wiedzę o zasobach i potrzebach małych podmiotów. Stacja ma 8000 l oleju, ale dystrybutor bez prądu nie działa. Agregat w DPS ma paliwo na kilka godzin. Rolnik z beczkowozem stoi 3 km dalej, ale nikt o tym nie wie. Informacje są w zeszytach i Excelach, tylko nie docierają do sztabu. GołąbAI przenosi je bez sieci, liczy kolejkę działań i plan, a człowiek je zatwierdza.
 
+**Rozwiązanie.** Każda placówka ma lokalnego agenta AI. Agent czyta Excel, kartę placówki albo system klienta (przez MCP) i przygotowuje mały, podpisany pakiet. Do pakietu trafiają tylko pola z białej listy, a wychodzi on dopiero po zgodzie właściciela. Patrol przenosi pakiet na pendrive do sztabu gminy. Tam drugi agent wczytuje pakiety i pokazuje, co jest zablokowane i kto pierwszy straci prąd, paliwo albo chłód. Kod liczy kolejkę działań i plan, a model tłumaczy je wójtowi i przy każdym fakcie podaje źródło. Wszystko działa bez internetu.
+
+| Wymaganie zgłoszenia | Gdzie w README |
+|---|---|
+| Opis problemu i rozwiązania | ten wstęp, [Scenariusz MVP](#scenariusz-mvp-paliwo-jest-prądu-nie-ma) |
+| Stack technologiczny | [Stack technologiczny](#stack-technologiczny) |
+| Instrukcja uruchomienia | [Wymagania i instalacja](#wymagania-i-instalacja), [Szybki start](#szybki-start) |
+| Modele i API | [Modele AI i API](#modele-ai-i-api) |
+| Zbiory danych | [Dane](#dane) |
+| Pipeline i architektura | [Architektura w skrócie](#architektura-w-skrócie), [Pipeline AI](#pipeline-ai) |
+
 Projekt na BEST Hacking League 2026. Treść zadania: [`docs/Zadanie-AI.pdf`](docs/Zadanie-AI.pdf). Pełna koncepcja i zakres P0/P1/P2: [`docs/Golab_better.md`](docs/Golab_better.md).
 
 ## Architektura w skrócie
@@ -30,7 +41,48 @@ Projekt na BEST Hacking League 2026. Treść zadania: [`docs/Zadanie-AI.pdf`](do
 - **Air i ACP.** Air uruchamia `golab acp` jako podproces i rozmawia z nim po stdio. Każda zmiana stanu otwiera okno `session/request_permission`.
 - **Modele.** Domyślnie `qwen3.5:4b` na obu węzłach. Gmina na mocniejszym laptopie może używać Bielika 11B (`SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M`, wpis „GołąbAI – Gmina (laptop B, Bielik)” w `config/acp.json`).
 
+- **System klienta przez MCP.** Agent placówki może wołać narzędzia z systemu klienta przez Model Context Protocol (stdio, JSON-RPC 2.0). Przykładowy serwer udaje magazyn apteki w SQLite. Odczyt trafia do dziennika ze źródłem `mcp:<serwer>` i nie wychodzi z placówki. Zob. [Integracja z systemem klienta (MCP)](#integracja-z-systemem-klienta-mcp).
+
 Szczegóły (model zdarzeń, bramki prywatności, format pakietu, mapa modułów): [`docs/architektura.md`](docs/architektura.md).
+
+## Pipeline AI
+
+1. **Wejście.** Excel lub karta placówki (`openpyxl`), zdjęcie kartki z zeszytu (model wizyjny, odczyt zatwierdza człowiek) albo narzędzie systemu klienta przez MCP.
+2. **Dziennik.** Każdy odczyt staje się niezmiennym zdarzeniem w SQLite: wartość, plik, komórka, czas pomiaru i autor.
+3. **Pakiet.** Kod filtruje zdarzenia białą listą profilu. Właściciel widzi podgląd i daje zgodę, potem pakiet jest podpisywany i szyfrowany (`.golab`).
+4. **Gmina.** Import sprawdza podpis i odrzuca duplikaty. Kod liczy zablokowane zasoby, czas do wyczerpania paliwa i chłodu, skutki w grafie zależności, kolejkę działań, przydziały i plan.
+5. **Agent (LLM).** Lokalny model w Ollamie dostaje pytanie i listę narzędzi. Woła narzędzia przez tool calling i układa odpowiedź z wyników, cytując `[ev:…]`.
+6. **Walidator cytatów.** Każda liczba musi pochodzić z wyniku narzędzia, a cytat z istniejącego zdarzenia. Jeśli tak nie jest, model ma jedną poprawkę, potem odpowiedź dostaje „⚠ niezweryfikowane”.
+7. **Decyzja.** Plan zatwierdza człowiek w oknie zgody (`session/request_permission` w Air albo `golab approve`). Zgoda, odmowa i wydania trafiają do dziennika i czarnej skrzynki.
+
+## Stack technologiczny
+
+| Warstwa | Technologia |
+|---|---|
+| Język i pakiety | Python 3.12, `uv`, testy `pytest` |
+| Dane | SQLite (`sqlite3` ze stdlib) jako niezmienny dziennik zdarzeń, Pydantic v2 (schematy), `openpyxl` (Excel), PyYAML (profile) |
+| Pakiety `.golab` | JSON + `zstandard`, podpis i szyfrowanie PyNaCl |
+| LLM | Ollama (klient `ollama`), tool calling ze ścisłym JSON-em |
+| Agent w IDE | Agent Client Protocol (`agent-client-protocol`), serwer stdio dla JetBrains Air |
+| Integracja z systemem klienta | Model Context Protocol (stdio, JSON-RPC 2.0), własny klient bez dodatkowych bibliotek |
+| Obliczenia | czysty Python: dopasowanie potrzeb do ofert, graf zależności, trasy Dijkstrą (`heapq`) |
+| Dashboard | `golab serve` (`http.server` ze stdlib, tylko 127.0.0.1) + statyczny HTML/JS, mapa z lokalnego podkładu |
+
+## Modele AI i API
+
+| Model | Gdzie | Do czego |
+|---|---|---|
+| `qwen3.5:4b` (Ollama) | placówka i gmina (domyślnie) | agent z narzędziami; też model wizyjny do zdjęć zeszytu |
+| `SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M` (Ollama) | gmina na mocniejszym laptopie | agent sztabu po polsku; wymaga `GOLAB_CHAT_TEMPLATE=chatml` |
+| `qwen3:4b-instruct-2507` | zapas | gdy `qwen3.5:4b` nie jest dostępny |
+
+- **Żadnych zewnętrznych API w runtime.** Model działa w lokalnej Ollamie, a internet jest potrzebny tylko do instalacji.
+- **API lokalne:**
+  - ACP (stdio) dla JetBrains Air;
+  - HTTP `golab serve` na 127.0.0.1 dla dashboardu;
+  - MCP (stdio) do systemu klienta.
+- **Rola modelu.** Model wybiera narzędzia i opisuje wyniki. Liczby, kolejkę i plan liczy kod.
+- **Pomiary.** Trafność narzędzi, czas odpowiedzi i RAM na CPU i GPU są w [`docs/modele.md`](docs/modele.md).
 
 ## Zasady, które obowiązują w kodzie
 
@@ -103,6 +155,17 @@ uv run golab placowka --node apteka-lipowa --db var/apteka.db --outbox /media/pe
 ```
 
 `--okno` pokazuje przebieg w przeglądarce na 127.0.0.1. Bez `--outbox` pakiet trafia do `var/outbox`. Ta komenda wymaga działającej Ollamy.
+
+### Integracja z systemem klienta (MCP)
+
+Agent placówki może czytać dane z programu klienta przez Model Context Protocol. Zmienna `GOLAB_MCP` podaje komendę serwera MCP (stdio). Narzędzia tego serwera dochodzą do narzędzi placówki jako `mcp_<nazwa>`, a gmina ich nie dostaje. Przykładowy serwer `golab.ingest.system_apteki_mcp` udaje magazyn apteki w SQLite (dane syntetyczne, tylko odczyt):
+
+```bash
+GOLAB_MCP="uv run python -m golab.ingest.system_apteki_mcp var/system_apteki.db" \
+  uv run golab placowka --node apteka-lipowa --db var/apteka.db --pytanie "Ile insuliny mamy na stanie?"
+```
+
+Model sam woła `mcp_stan_magazynu` i odpowiada np. „140 opakowań insuliny [ev:…]”, ze źródłem `mcp:system-apteki, stan_magazynu {"nazwa": "insulina"}`. Odczyt trafia do dziennika jako `odczyt_systemu`. Tego tematu nie ma na białej liście, więc dane z systemu klienta (np. ceny) nie trafiają do pakietu dla gminy. To minimalna integracja: tylko odczyt i tylko serwery stdio. Serwery MCP podane przez Air nie są jeszcze podpinane.
 
 ## Scenariusz MVP: „paliwo jest, prądu nie ma”
 
@@ -197,6 +260,7 @@ Testy modeli z Ollamą: `uv run python -m golab.llm.smoke <model>` (5 pytań sce
 |---|---|
 | Stacja paliw | `ingest_source`, `preview_export`, `export_bundle`, `audit_log`, `show_source` |
 | Inna placówka (np. apteka) | jak stacja, plus `facility_status` (prąd, lodówka, zapasy, potrzeby) |
+| Placówka z `GOLAB_MCP` | dodatkowo narzędzia serwera MCP systemu klienta jako `mcp_<nazwa>`, np. `mcp_stan_magazynu` |
 | Gmina | `ingest_source`, `read_photo`, `import_bundle`, `find_blocked_resources`, `forecast_generators`, `facilities_status`, `advise`, `propose_fuel_plan`, `approve_plan`, `record_delivery`, `fuel_ledger`, `audit_log`, `show_source`, `explain_event` |
 | Gmina z `GOLAB_V2_TOOLS=1` | dodatkowo `situation_overview`, `impact_analysis`, `propose_operational_plan`, `zaproponuj_trase_patrolu`; `approve_plan` zatwierdza też plan operacyjny |
 
@@ -215,6 +279,7 @@ Ustaw je przed startem Air albo w polu `"env"` wpisu w `~/.jetbrains/acp.json` (
 | `GOLAB_KEEP_ALIVE` | `30m` | Jak długo model zostaje w pamięci po pytaniu |
 | `GOLAB_VISION_MODEL` | jak `GOLAB_MODEL` (`qwen3.5:4b`) | Model do odczytu zdjęć zeszytu |
 | `GOLAB_OPERATOR` | `operator` | Kto zatwierdza, gdy nie podano `--operator` |
+| `GOLAB_MCP` | brak | Komenda serwera MCP systemu klienta (stdio), np. `uv run python -m golab.ingest.system_apteki_mcp`; jego narzędzia dostaje agent placówki |
 | `GOLAB_OUTBOX` | `var/outbox` | Katalog na pakiety z `export_bundle`, np. pendrive; gdy katalogu nie ma, narzędzie zgłasza błąd i nic nie zapisuje |
 | `GOLAB_BACKUP_DIR` | `var/backup` obok bazy | Katalog kopii zapasowych dziennika |
 | `GOLAB_ALLOW_UNSIGNED` | brak | `1` dopuszcza pakiety bez podpisu; tylko testy i szybkie demo |
@@ -227,6 +292,7 @@ Używamy wyłącznie **danych syntetycznych** wygenerowanych przez zespół. Pla
 - **MVP** (`scripts/gen_scenario.py`): `data/stacja_orlik/stany.xlsx` i `data/gmina/agregaty.xlsx`. Arkusz `Klienci` w Excelu stacji to celowa przynęta: test sprawdza, że żadna jego wartość nie trafia do gminy.
 - **Zeszyt agregatu DPS** (`scripts/gen_zeszyt.py`): zdjęcia kartek (wyraźna, krzywa, z poprawką i kleksem) i oczekiwany odczyt w `data/dps/zeszyt_agregatu/`.
 - **Gmina Leśna v2** (`scripts/gen_gmina_v2.py`): rejestr placówek, zależności, drogi, agregaty, meldunki i służby w `data/gmina_v2/` oraz 8 kart placówek w `data/gmina_v2/placowki/`. Karty mają przynęty (ceny, obroty, klienci), których testy szukają w pakietach.
+- **Magazyn apteki dla MCP** (`src/golab/ingest/system_apteki_mcp.py`): 4 leki (ilość, chłód, cena). Serwer zakłada bazę SQLite przy pierwszym uruchomieniu, w `var/`, czyli poza repo.
 - **Podkład mapy dashboardu**: OpenStreetMap (ODbL) i ortofotomapa GUGiK dla gminy Chełm w `ui/mapa/chelm/`. To jedyne prawdziwe dane geograficzne w repo.
 
 Opis zbiorów (źródło, licencja, skrypt, seed): [`docs/dane.md`](docs/dane.md). Formaty plików: [`data/README.md`](data/README.md) i [`data/gmina_v2/README.md`](data/gmina_v2/README.md).
