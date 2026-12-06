@@ -1,8 +1,8 @@
 'use strict';
-// Gmina Chełm (#173): podkład offline i położenie placówek scenariusza w prawdziwych miejscowościach gminy.
-// Tylko prezentacja: stany, terminy i powiązania nadal liczy kod (migawka /api/snapshot). Nazwy placówek są fikcyjne,
-// współrzędne to miejsca z OpenStreetMap wewnątrz granicy gminy (relacja 2654076); szpital leży w mieście, poza gminą.
-// Podkład: mapa/chelm/osm.svg i satelita.jpg, ten sam zasięg EPSG:3857 (opis i licencje w mapa/chelm/mapa.json).
+// Gmina Chełm (#173): podkład offline i prawdziwe obiekty z OpenStreetMap, pod które podpinamy placówki scenariusza.
+// Identyfikatory i liczby zostają ze scenariusza (migawka /api/snapshot); dashboard pokazuje nazwę prawdziwego obiektu
+// (renameSnapshot w mapa.js). Stany i terminy są ćwiczeniowe, nie opisują tych obiektów naprawdę.
+// Gospodarstwo bez nazwy: prywatnych gospodarstw nie nazywamy. Podkład: mapa/chelm/ (licencje w mapa/chelm/mapa.json).
 
 const BASEMAP = {
   gmina: 'Chełm',
@@ -13,18 +13,18 @@ const BASEMAP = {
     satelita: { label: 'Satelita', src: 'mapa/chelm/satelita.jpg', note: 'Ortofotomapa: GUGiK' },
   },
   punkty: {
-    gmina: { lat: 51.11333, lon: 23.45911, miejsce: 'Pokrówka, przy Urzędzie Gminy Chełm' },
-    'sklep-rynek': { lat: 51.10566, lon: 23.45637, miejsce: 'Pokrówka' },
-    'os-rynek': { lat: 51.1070, lon: 23.4280, miejsce: 'Żółtańce' },
-    'szkola-2': { lat: 51.12067, lon: 23.44294, miejsce: 'Żółtańce-Kolonia, szkoła podstawowa' },
-    'apteka-lipowa': { lat: 51.1006, lon: 23.4805, miejsce: 'Strupin Łanowy' },
-    wodociag: { lat: 51.1623, lon: 23.4910, miejsce: 'Okszów' },
-    'os-lesne': { lat: 51.1697, lon: 23.4458, miejsce: 'Horodyszcze, przy lesie' },
-    'dps-lesna': { lat: 51.18475, lon: 23.51564, miejsce: 'Nowiny, dom pomocy społecznej' },
-    'stacja-orlik': { lat: 51.1141, lon: 23.52092, miejsce: 'Strupin Mały, stacja paliw' },
-    'stacja-bor': { lat: 51.08199, lon: 23.43575, miejsce: 'Weremowice, baza paliw' },
-    'gosp-brzozowa': { lat: 51.0955, lon: 23.3718, miejsce: 'Ludwinów' },
-    'budowlana-polna': { lat: 51.1328, lon: 23.4116, miejsce: 'Rudka' },
-    'szpital-pow': { lat: 51.15035, lon: 23.45544, miejsce: 'Chełm (miasto), szpital wojewódzki' },
+    gmina: { nazwa: 'Urząd Gminy Chełm (sztab)', lat: 51.11333, lon: 23.45911, miejsce: 'Pokrówka' },
+    'stacja-orlik': { nazwa: 'Orlen Strupin Mały', lat: 51.1141, lon: 23.52092, miejsce: 'Strupin Mały, stacja paliw Orlen' },
+    'stacja-bor': { nazwa: 'Petrodom Stołpie', lat: 51.16829, lon: 23.33907, miejsce: 'Stołpie, stacja paliw Petrodom' },
+    wodociag: { nazwa: 'Wodociągi MPGK Chełm', lat: 51.1498, lon: 23.47569, miejsce: 'Chełm, Zakład Wodociągów i Kanalizacji MPGK' },
+    'dps-lesna': { nazwa: 'DPS w Nowinach', lat: 51.18475, lon: 23.51564, miejsce: 'Nowiny, Dom Pomocy Społecznej' },
+    'apteka-lipowa': { nazwa: 'Apteka Neptun', lat: 51.14548, lon: 23.43857, miejsce: 'Chełm, Apteka Neptun' },
+    'sklep-rynek': { nazwa: 'Dino Pokrówka', lat: 51.10566, lon: 23.45637, miejsce: 'Pokrówka, sklep Dino' },
+    'budowlana-polna': { nazwa: 'PSB Mrówka Chełm', lat: 51.139, lon: 23.47236, miejsce: 'Chełm, market budowlany PSB Mrówka' },
+    'gosp-brzozowa': { nazwa: 'Gospodarstwo w Ludwinowie', lat: 51.0955, lon: 23.3718, miejsce: 'Ludwinów' },
+    'szpital-pow': { nazwa: 'Szpital Wojewódzki w Chełmie', lat: 51.15035, lon: 23.45544, miejsce: 'Chełm (miasto, poza gminą), Samodzielny Publiczny Wojewódzki Szpital Specjalistyczny' },
+    'os-lesne': { nazwa: 'Horodyszcze (mieszkańcy)', lat: 51.1697, lon: 23.4458, miejsce: 'Horodyszcze' },
+    'os-rynek': { nazwa: 'Żółtańce (mieszkańcy)', lat: 51.1070, lon: 23.4280, miejsce: 'Żółtańce' },
+    'szkola-2': { nazwa: 'SP w Żółtańcach (punkt pomocy)', lat: 51.12067, lon: 23.44294, miejsce: 'Żółtańce-Kolonia, Szkoła Podstawowa im. ks. J. Dąbrowskiego' },
   },
 };

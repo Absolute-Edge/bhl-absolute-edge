@@ -59,7 +59,12 @@
         <div id="pins"></div>
         <div id="popup" class="popup" hidden></div>
         <span id="map-note" class="map-note">Mapa poglądowa: układ uproszczony, odległości nie w skali</span>
-        <span id="map-scale" class="map-scale" hidden><span>2 km</span><i id="map-scale-bar"></i></span>
+        <span id="map-scale" class="map-scale" hidden><span id="map-scale-txt">2 km</span><i></i></span>
+        <div id="map-zoom" class="map-zoom" hidden>
+          <button id="zoom-in" type="button" aria-label="Przybliż">+</button>
+          <button id="zoom-out" type="button" aria-label="Oddal">−</button>
+          <button id="zoom-fit" type="button" aria-label="Pokaż całą gminę" title="Pokaż wszystkie">⤢</button>
+        </div>
       </div>
       <div id="map-empty" class="map-empty" hidden></div>
     </div>
