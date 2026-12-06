@@ -72,7 +72,16 @@ FACILITIES_HINT = (
     "  Pytanie o stan albo zapasy placówki (np. ile paliwa ma stacja Orlik, czy apteka ma prąd) to facilities_status "
     "z nazwą placówki w polu node.\n"
 )
-HINTS = {"facility_status": FACILITY_HINT, "facilities_status": FACILITIES_HINT, "advise": ADVISE_HINT}
+EXPLAIN_HINT = (
+    "  Prośba „wyjaśnij wpis ev:…” to explain_event z tym id. Odpowiedz w 2–3 zdaniach, bez „**Wniosek:**” i bez listy: "
+    "co to znaczy, skąd to wiemy i na ile to pewne (pochodzenie przepisz z linii „Skąd”), co z tego wynika dla gminy. "
+    "Przy sprzecznych meldunkach podaj obie wartości i tę, którą przyjęliśmy.\n"
+)
+_LAYOUT = "Układ odpowiedzi: "
+EXPLAIN_LAYOUT = ("Po explain_event napisz tylko 2–3 zwykłe zdania (bez „**Wniosek:**”, nagłówków i listy) z cytatem [ev:…]. "
+                  "Układ każdej innej odpowiedzi: ")
+HINTS = {"facility_status": FACILITY_HINT, "facilities_status": FACILITIES_HINT, "advise": ADVISE_HINT,
+         "explain_event": EXPLAIN_HINT}
 
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
 NO_SOURCES = "brak – nie dopisuj żadnego cytatu [ev:...]"
@@ -234,7 +243,9 @@ def _template(results: list[ToolResult], reason: str) -> str:
 
 def _system_prompt(ctx: ToolContext, tools: dict[str, Tool]) -> str:
     hints = "".join(hint for name, hint in HINTS.items() if name in tools)
-    return SYSTEM_PROMPT.format(node=ctx.node).replace(_PREVIEW_RULE, _PREVIEW_RULE + hints)
+    prompt = SYSTEM_PROMPT.format(node=ctx.node).replace(_PREVIEW_RULE, _PREVIEW_RULE + hints)
+    # Sama podpowiedź nie wystarczała: Bielik przy „Wyjaśnij” trzymał się układu „Wniosek + lista” z końca promptu.
+    return prompt.replace(_LAYOUT, EXPLAIN_LAYOUT) if "explain_event" in tools else prompt
 
 
 def _claims_data(reply: str, allowed: list[float]) -> bool:
@@ -252,7 +263,9 @@ def run_turn(
     emit: Emitter,
     cancelled: threading.Event | None = None,
     on_plan: Callable[[list[Step]], None] | None = None,
+    forced: tuple[str, dict[str, Any]] | None = None,
 ) -> TurnResult:
+    """`forced`: narzędzie wywołane przez kod zaraz po pytaniu, jakby wybrał je model (np. explain_event dla „Wyjaśnij”)."""
     cancelled = cancelled or threading.Event()
     emit = plan = TurnPlan(emit, on_plan)
     schemas = [t.schema() for t in tools.values()]
@@ -280,6 +293,11 @@ def run_turn(
         call("ingest_source", {}, show_model=False)
     messages.append({"role": "user", "content": text})
     preloaded = len(results)
+    called: list[tuple[str, dict[str, Any]]] = []
+    if forced is not None:
+        messages.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": forced[0], "arguments": forced[1]}}]})
+        called.append(forced)
+        call(*forced)
 
     def ask(chat: Callable[[], Reply]) -> Reply:
         step = plan.thinking(first=len(results) == preloaded)
@@ -292,7 +310,6 @@ def run_turn(
         return out
 
     allowed = numbers_in(text)
-    called: list[tuple[str, dict[str, Any]]] = []
     nudged = False
     stop_reason = "end_turn"
     failure: LLMUnavailable | None = None

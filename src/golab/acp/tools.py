@@ -15,8 +15,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from golab.acp.base import GMINA, Approval, ToolContext, ToolError, inside_root
 from golab.acp.bundles import export_tool, import_tool, node_profile, preview_tool
+from golab.acp.explain import ExplainInput, explain_event
 from golab.acp.facility import facility_status, municipality_status
 from golab.acp.patrol import propose_patrol_route
+from golab.acp.provenance import Provenance, with_origin
 from golab.audit.blackbox import audit_log
 from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
@@ -515,7 +517,7 @@ def _kept_home(ctx: ToolContext, event: Event) -> set[str]:
     return {k for k in event.value if k not in profile.export or k in profile.never} if event.node == ctx.node else set()
 
 
-def _describe_event(ctx: ToolContext, event: Event) -> tuple[list[str], list[str]]:
+def _describe_event(ctx: ToolContext, event: Event, prov: Provenance | None = None) -> tuple[list[str], list[str]]:
     # Na stacji model wypisywał cenę i obroty przy pytaniu o pakiet, jakby szły do gminy.
     hidden = _kept_home(ctx, event) - set(_LINKS)
     shown = {k: v for k, v in event.value.items() if k not in _LINKS and k not in hidden}
@@ -531,6 +533,11 @@ def _describe_event(ctx: ToolContext, event: Event) -> tuple[list[str], list[str
     if hidden:
         lines.append("  Pola, które nie wychodzą z placówki (np. ceny, obroty), pominięto.")
     ids = [event.id]
+    if prov is not None:
+        lines.append(f"  Skąd: {prov.words(event)}.")
+        if conflict := prov.conflict(event.id):
+            lines.append("  " + conflict)
+            ids += [i for i in prov.fact(event.id)["event_ids"] if i not in ids]
     current, seen = event, {event.id}
     # Łańcuch: kopia w pakiecie → oryginał stacji, potwierdzenie → odczyt zdjęcia.
     while (link := next(((k, current.value[k]) for k in _LINKS if isinstance(current.value.get(k), str)), None)) is not None:
@@ -551,8 +558,10 @@ def _show_source(ctx: ToolContext, args: SourceRefInput) -> ToolResult:
     if not found:
         raise ToolError(f"Nie ma zdarzenia ani wartości {args.ref} w dzienniku węzła {ctx.node}.")
     lines, ids = [], []
+    # Pochodzenie słowami tylko w gminie: placówka zna swoje dane, a mniejszy model placówki dostaje krótszy wynik.
+    prov = Provenance(ctx.store) if ctx.node == GMINA else None
     for event in found[:_MAX_MATCHES]:
-        more_lines, more_ids = _describe_event(ctx, event)
+        more_lines, more_ids = _describe_event(ctx, event, prov)
         lines += more_lines
         ids += [i for i in more_ids if i not in ids]
     if len(found) > _MAX_MATCHES:
@@ -590,9 +599,13 @@ FACILITY_TOOLS = [
     _SHOW_SOURCE,
 ]
 
+def _sourced(run: Callable[[ToolContext, Any], ToolResult]) -> Callable[[ToolContext, Any], ToolResult]:
+    return lambda ctx, args: with_origin(ctx.store, run(ctx, args))
+
+
 V2_TOOLS = [
     Tool("situation_overview", "Co jest teraz najpilniejsze w gminie: kolejka działań od przyczyn do skutków, z terminem, skutkiem i liczbą ludzi.",
-         NoInput, _situation, "read"),
+         NoInput, _sourced(_situation), "read"),
     Tool("impact_analysis", "Skutki w grafie zależności: kiedy każda placówka traci funkcję i przez co. Z co_jesli: co jeszcze padnie "
          "i ilu ludzi to dotknie, gdy podane węzły (np. SUW-1) stracą prąd teraz.",
          ImpactInput, _impact, "read"),
@@ -612,13 +625,13 @@ GMINA_TOOLS = [
          "Wymaga zgody operatora gminy.", PhotoInput, _read_photo, "edit"),
     Tool("import_bundle", "Importuje pakiet .golab ze stacji do dziennika gminy.", BundleInput, import_tool, "edit"),
     Tool("find_blocked_resources", "Stacje, które mają paliwo, ale dystrybutor nie działa (zablokowany zasób).", NoInput,
-         lambda ctx, _: blocked_resources_report(ctx.store), "search"),
+         _sourced(lambda ctx, _: blocked_resources_report(ctx.store)), "search"),
     Tool("forecast_generators", "Agregaty krytyczne według czasu do wyczerpania paliwa (najpilniejsze pierwsze).", NoInput,
-         lambda ctx, _: forecast_generators(ctx.store), "search"),
+         _sourced(lambda ctx, _: forecast_generators(ctx.store)), "search"),
     Tool("facilities_status", "Stan placówek z pakietów: prąd, paliwo na stacji (ON, PB, dystrybutor), zapasy z ilością "
          "i terminem wyczerpania, potrzeby. Dla jednej placówki albo wszystkich.", NodeInput, municipality_status, "search"),
     Tool("advise", "Porady na teraz z kodu: co zrobić najpierw, dlaczego, co jeśli nic, na co uważać i czego nie wiemy.", NoInput,
-         lambda ctx, _: advise(ctx.store), "think"),
+         _sourced(lambda ctx, _: advise(ctx.store)), "think"),
     Tool("propose_fuel_plan", "Liczy plan: agregat mobilny na stację i kolejkę tankowania agregatów krytycznych.", PlanInput,
          lambda ctx, a: fuel_plan_report(ctx.store, a.hours), "think"),
     Tool("approve_plan", "Zatwierdza plan paliwowy. Wymaga zgody operatora gminy.", PlanIdInput, _approve, "edit"),
@@ -628,6 +641,8 @@ GMINA_TOOLS = [
          lambda ctx, _: fuel_ledger(ctx.store), "read"),
     _AUDIT,
     _SHOW_SOURCE,
+    Tool("explain_event", "Wyjaśnia jeden wpis dziennika (id z cytatu albo z „Wyjaśnij wpis ev:…”): co to jest, skąd wiemy, "
+         "na ile pewne i co z tego wynika dla gminy.", ExplainInput, explain_event, "read"),
 ]
 
 

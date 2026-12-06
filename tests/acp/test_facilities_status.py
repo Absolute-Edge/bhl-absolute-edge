@@ -65,5 +65,17 @@ def test_only_gmina_has_the_tool():
 def test_registry_facility_without_bundle_gets_question_mark_and_radio_reports(gmina):
     text = municipality_status(gmina, NodeInput(node="szpital")).summary
     assert text.startswith("Brak pakietu z Szpital powiatowy (poza gminą) (szpital-pow): stan ?, kanał kontaktu: radio [ev:")
-    assert "prad_sieciowy=NIE" in text and "radio, dyżurny" in text
+    assert "prad_sieciowy=NIE" in text and "według meldunku szpitala szpital-pow przez radio, przekazał dyżurny" in text
     assert "łóżk" not in text
+
+
+def test_conflicting_reports_give_both_values_and_the_accepted_one(gmina):
+    line = next(x for x in municipality_status(gmina, NodeInput(node="szpital")).summary.splitlines() if "paliwo_l" in x)
+    assert line.startswith("Meldunek szpital-pow") and "paliwo_l=530 l" in line
+    assert "radio 530 l (dyżurny, pewność średnia) [ev:" in line and "telefon 600 l (administracja, pewność średnia) [ev:" in line
+    assert "przyjęliśmy 530 l" in line
+
+
+def test_package_state_says_where_it_came_from(gmina):
+    line = next(x for x in municipality_status(gmina, NodeInput(node="apteka")).summary.splitlines() if x.startswith("Stan "))
+    assert "z pakietu placówki apteka-lipowa (apteka-lipowa.golab)" in line and "pewność" in line and line.endswith("]")
