@@ -184,7 +184,7 @@ STANY_COLUMNS = ["pole", "wartosc", "jednostka", "czas_pomiaru"]
 ZAPASY_COLUMNS = ["zasob", "ilosc", "jm", "zuzycie_na_h", "autonomia_h", "krytyczny", "czas_pomiaru"]
 OFERTA_COLUMNS = ["zasob", "stan", "rezerwa_wlasna", "zobowiazania", "jm", "moc_kw", "dostepne_od", "dostepne_do",
                   "warunki"]
-POTRZEBY_COLUMNS = ["kategoria", "ilosc", "jm", "moc_kw_min", "termin", "uzasadnienie"]
+POTRZEBY_COLUMNS = ["kategoria", "ilosc", "jm", "moc_kw_min", "termin", "uzasadnienie", "czas_pomiaru"]
 POJAZDY_COLUMNS = ["id", "rodzaj", "ladownosc", "jm", "dostepny_od", "dostepny_do", "baza"]
 
 # Karta: arkusz → wiersze. Godziny jako "HH:MM" na dniu demo.
@@ -217,7 +217,9 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
             ("Z1", 168, "m3", 30, None, "TAK", "07:30"),
             ("Z2", None, "m3", 18, None, "TAK", "07:30"),
         ],
-        "Potrzeby": [("agregat", 1, "szt", 25, "12:00", "SUW-1 stoi od 23:10, odbiorcy z ul. Rynek dzwonią")],
+        "Potrzeby": [
+            ("agregat", 1, "szt", 25, "12:00", "SUW-1 stoi od 23:10, odbiorcy z ul. Rynek dzwonią", "07:30"),
+        ],
     },
     "dps-lesna": {
         # Ostatni meldunek z 01:15: o 08:15 to 7 h, więc DPS trafia do mapy niewiedzy.
@@ -226,7 +228,9 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
             ("ludzie", 86, "os.", "01:15"), ("ludzie_lezacy", 22, "os.", "01:15"),
             ("wolne_miejsca", 2, "miejsca", "01:15"), ("opiekunowie", 9, "os.", "01:15"),
         ],
-        "Potrzeby": [("ON", 40, "l", None, "12:00", "agregat AGR-DPS, pani Zofia z pokoju 4 na koncentratorze tlenu")],
+        "Potrzeby": [
+            ("ON", 40, "l", None, "12:00", "agregat AGR-DPS, pani Zofia z pokoju 4 na koncentratorze tlenu", "01:15"),
+        ],
     },
     "apteka-lipowa": {
         "Stany": [
@@ -238,7 +242,7 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
             ("chlod", None, None, None, 4.5, "TAK", "07:30"),
             ("insulina", 140, "op.", None, None, "NIE", "07:30"),
         ],
-        "Potrzeby": [("agregat", 1, "szt", 1, "12:00", "lodówka z insuliną dla 140 pacjentów")],
+        "Potrzeby": [("agregat", 1, "szt", 1, "12:00", "lodówka z insuliną dla 140 pacjentów", "07:30")],
     },
     "sklep-rynek": {
         "Stany": [("prad_z_sieci", "NIE", None, "07:30"), ("chlodnia_dziala", "NIE", None, "07:30"),
@@ -262,7 +266,7 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
             ("BECZ-1", "beczkowoz", 5000, "l", "08:30", None, "gosp-brzozowa"),
             ("CIAG-1", "ciagnik", 0, None, "08:30", None, "gosp-brzozowa"),
         ],
-        "Potrzeby": [("ON", 50, "l", None, "18:00", "ciągnik do beczkowozu, dopłaty ARiMR w toku")],
+        "Potrzeby": [("ON", 50, "l", None, "18:00", "ciągnik do beczkowozu, dopłaty ARiMR w toku", "07:30")],
     },
 }
 

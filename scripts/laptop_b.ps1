@@ -1,4 +1,4 @@
-﻿# Laptop B (gmina): tworzy klucze, ufa aptece, importuje rejestr gminy i pakiety z pendrive'a, pokazuje status.
+﻿# Laptop B (gmina): tworzy klucze, ufa aptece, importuje rejestr gminy (tylko w pierwszym przebiegu) i pakiety z pendrive'a, pokazuje status.
 # Użycie: scripts/laptop_b.ps1 -Pendrive <katalog_pendrive>
 # Kolejność: B (klucz gminy na pendrive), A (eksport), B (import). Opis: docs/test_2_laptopy.md
 param([Parameter(Mandatory)][string]$Pendrive)
@@ -30,12 +30,27 @@ if (-not (Test-Path "$KEYS/$NODE.key")) {
 }
 Copy-Item "$KEYS/$NODE.pub" $PEN
 
-# Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
-uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out "$BASE/gmina"
-Test-Uv
-foreach ($plik in 'placowki', 'agregaty', 'zaleznosci', 'drogi', 'meldunki', 'sluzby') {
-    uv run golab ingest --db $DB --node $NODE "$BASE/gmina/$plik.xlsx"
+# Rejestr gminy wczytujemy raz: --teraz daje nowe godziny, więc ponowne wczytanie dopisałoby te same rejestry jako nowe zdarzenia (#226).
+# Kod 0: rejestr jest, 3: brak rejestru. Każdy inny kod (np. uszkodzona baza) przerywa, żeby nie zdublować rejestru.
+$rejestr = 3
+if (Test-Path $DB) {
+    uv run python -c "import sys; from golab.events.store import EventStore; sys.exit(0 if EventStore(sys.argv[1], 'gmina').all(subject='placowka_rejestr') else 3)" $DB
+    $rejestr = $LASTEXITCODE
+}
+if ($rejestr -eq 0) {
+    Write-Host "Rejestr gminy jest już w ${DB}: pomijam generowanie i wczytanie, tylko trust i import pakietów."
+} elseif ($rejestr -eq 3) {
+    Write-Host "Pierwszy przebieg: generuję rejestr gminy i wczytuję go do $DB."
+    # Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
+    uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out "$BASE/gmina"
     Test-Uv
+    foreach ($plik in 'placowki', 'agregaty', 'zaleznosci', 'drogi', 'meldunki', 'sluzby') {
+        uv run golab ingest --db $DB --node $NODE "$BASE/gmina/$plik.xlsx"
+        Test-Uv
+    }
+} else {
+    [Console]::Error.WriteLine("Nie udało się sprawdzić bazy $DB (kod $rejestr). Przerywam, żeby nie zdublować rejestru gminy.")
+    exit 1
 }
 
 if (Test-Path "$PEN/apteka-lipowa.pub") {
