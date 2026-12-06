@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GołąbAI</title>
+<style>
+:root{--bg:#f6f7f5;--ink:#1d2320;--mut:#666f6b;--line:#dde2de;--ok:#1f8a4c;--ok-bg:#e3f2e9;--ok-bg2:#cfe8d8;--no:#b5534a;--no-bg:#f8ece9;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:18px/1.4 var(--font);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+header{display:flex;align-items:center;gap:22px;padding:14px 28px;background:#fff;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:32px;font-weight:700;letter-spacing:-.01em}
+.model{border:1px solid var(--line);border-radius:999px;padding:4px 14px;font:600 16px var(--mono);color:var(--mut)}
+.off{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;color:var(--ok)}
+.off .dot{width:12px;height:12px;border-radius:50%;background:var(--ok)}
+.plik{margin-left:auto;font-size:16px;color:var(--mut)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:3fr 2fr;gap:20px;padding:20px 28px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;min-height:0}
+.etykieta{margin:0 0 10px;font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.zakladki{display:flex;gap:6px;flex-wrap:wrap}
+.tab{font:600 16px var(--font);color:var(--mut);background:#f1f3f1;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;padding:7px 14px;cursor:pointer}
+.tab.on{background:#fff;color:var(--ink);box-shadow:inset 0 3px 0 var(--ok)}
+.siatka{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:0 8px 8px 8px}
+table{border-collapse:collapse;font-size:16px;width:max-content;min-width:100%}
+th,td{border:1px solid #e3e7e4;padding:5px 10px;height:34px;white-space:nowrap;text-align:left}
+th{background:#eef1ee;color:var(--mut);font-weight:600;position:sticky;top:0;z-index:2}
+th.corner,td.nr{position:sticky;left:0;z-index:1;text-align:center;color:var(--mut);background:#eef1ee;min-width:52px}
+th.corner{z-index:3}
+th.let{text-align:center}
+td.wy{background:var(--ok-bg)}
+td.zo{background:#fbf5f4;color:#8b918e}
+tr.hdr td{font-weight:700;color:var(--ink)}
+tr.hdr td.wy{background:var(--ok);color:#fff}
+tr.hdr td.zo{background:#e6cfcb;color:#5e332e}
+td svg{vertical-align:-2px;margin-right:6px}
+.ev{display:inline-block;float:right;margin-left:10px;font:600 13px var(--mono);color:var(--ok);border:2px solid var(--ok);border-radius:999px;padding:0 9px;line-height:20px;background:#fff}
+.legenda{display:flex;gap:28px;align-items:center;margin-top:12px;font-size:18px;color:var(--mut)}
+.sw{display:inline-block;width:24px;height:16px;border:2px solid var(--ok);background:var(--ok-bg);border-radius:4px;vertical-align:-3px;margin-right:8px}
+.zo-leg{color:var(--no);font-weight:600}
+.zo-leg svg{vertical-align:-3px;margin-right:4px}
+.prawa{display:flex;flex-direction:column;gap:16px;min-height:0;overflow:auto}
+.prawa>*{flex-shrink:0}
+.banner{padding:18px 22px;border-radius:14px;background:#fff;border:1px solid var(--line)}
+.bt{font-size:42px;font-weight:700;line-height:1.15}
+.bp{margin-top:6px;font-size:22px;color:var(--mut)}
+.banner.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.banner.ok .bp{color:#e8f6ee}
+.banner.no{background:var(--no-bg);border-color:#e2b8b2;color:var(--no)}
+.kroki{list-style:none;margin:0;padding:0 4px 0 0;overflow:auto;max-height:30vh}
+.krok{display:grid;grid-template-columns:104px 30px 1fr;align-items:center;gap:10px;padding:6px 0;font-size:21px;color:var(--mut)}
+.krok .czas{font:500 16px var(--mono)}
+.st{width:26px;height:26px;border-radius:50%;border:2.5px solid #bfc7c2;display:grid;place-items:center;color:#fff}
+.krok.completed{color:var(--ink)}
+.krok.completed .st{background:var(--ok);border-color:var(--ok)}
+.krok.in_progress{color:var(--ink);font-weight:700}
+.krok.in_progress .st{border-color:var(--ok);background:var(--ok-bg2);animation:pulse 1.2s infinite}
+.zgoda{border:2px solid var(--ok);box-shadow:0 10px 28px rgba(31,138,76,.12)}
+.zg-h{font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ok)}
+.zg-t{margin:4px 0 14px;font-size:30px;line-height:1.2}
+.dwie{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kol{border-radius:12px;padding:12px 14px}
+.kol.wy{background:var(--ok-bg)}
+.kol.zo{background:var(--no-bg)}
+.kol h4{margin:0 0 8px;font-size:18px;display:flex;align-items:center;gap:6px}
+.kol.wy h4{color:var(--ok)}
+.kol.zo h4{color:var(--no)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 16px var(--mono);border-radius:6px;padding:3px 8px;background:#fff;border:1px solid}
+.chip.wy{color:var(--ok);border-color:var(--ok)}
+.chip.zo{color:var(--no);border-color:#d7aaa4}
+.brak{color:var(--mut)}
+.sig{margin:12px 0 4px;font-size:19px;font-weight:600}
+.sig.ok{color:var(--ok)}
+.sig.no{color:var(--no)}
+details{margin-top:8px;font-size:16px}
+summary{cursor:pointer;color:var(--mut)}
+pre{white-space:pre-wrap;margin:8px 0 0;font:15px/1.45 var(--font)}
+.przyc{display:flex;gap:14px;margin-top:16px}
+.btn{flex:1;min-height:72px;font:700 26px var(--font);border-radius:14px;cursor:pointer;padding:0 24px}
+.btn.tak{background:var(--ok);color:#fff;border:0}
+.btn.nie{background:#fff;color:var(--no);border:3px solid var(--no)}
+.btn:disabled{opacity:.5;cursor:default}
+.wynik{margin:16px 0 0;font-size:26px;font-weight:700}
+.zapis{border:2px solid var(--ok);background:var(--ok-bg)}
+.zap-t{margin:0;font-size:32px;color:var(--ok)}
+.zap-m{margin:6px 0 0;font-size:20px;color:var(--mut)}
+.odp-tekst{max-height:22vh;overflow:auto;font-size:19px;margin:6px 0}
+.tura{margin:0;font-size:16px;color:var(--mut)}
+.note{position:fixed;right:16px;bottom:14px;background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;font-size:16px}
+.note.err{background:var(--no)}
+@keyframes sweep{from{box-shadow:inset 0 0 0 999px rgba(31,138,76,.4)}to{box-shadow:inset 0 0 0 999px rgba(31,138,76,0)}}
+@keyframes pop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(31,138,76,.45)}50%{box-shadow:0 0 0 9px rgba(31,138,76,0)}}
+tr.sweep td{animation:sweep .8s ease-out 1}
+.ev.in{animation:pop .35s ease-out 1}
+tr.rd td.nr{box-shadow:inset 5px 0 0 var(--ok)}
+@media (prefers-reduced-motion:reduce){tr.sweep td,.ev.in,.krok.in_progress .st{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="wezel">GołąbAI</h1>
+  <span class="model" id="model"></span>
+  <span class="off"><span class="dot"></span>OFFLINE · bez internetu</span>
+  <span class="plik" id="plik"></span>
+</header>
+<main>
+  <section class="card">
+    <h2 class="etykieta">Karta placówki (Excel)</h2>
+    <div class="zakladki" id="zakladki"></div>
+    <div class="siatka" id="siatka"></div>
+    <div class="legenda">
+      <span><span class="sw"></span>wychodzi do gminy</span>
+      <span class="zo-leg" data-ikona="zo">zostaje <b id="zostaje"></b></span>
+    </div>
+  </section>
+  <section class="prawa">
+    <div class="banner" id="baner"><div class="bt" id="banerTytul"></div><div class="bp" id="banerPod" hidden></div></div>
+    <section class="card">
+      <h2 class="etykieta">Tok pracy agenta</h2>
+      <ol class="kroki" id="kroki"></ol>
+    </section>
+    <section class="card zgoda" id="zgoda" hidden></section>
+    <section class="card zapis" id="zapis" hidden></section>
+    <section class="card" id="odp" hidden></section>
+  </section>
+</main>
+<div class="note" id="polaczenie" hidden>brak połączenia z agentem</div>
+<div class="note err" id="blad" hidden></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const FAZY = {start: "Uruchamiam agenta…", mysli: "Agent pracuje…", zgoda: "Czeka na Twoją zgodę",
+  zapisano: "Zapisano na pendrive", odmowa: "Odmowa – nic nie wyszło", koniec: "Gotowe"};
+const DECYZJE = {allow: "Zgoda udzielona", reject: "Odmowa", cancelled: "Zamknięte bez decyzji"};
+const IKONY = {
+  wy: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  zo: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+const ikona = (nazwa) => {
+  const t = document.createElement("template");
+  t.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IKONY[nazwa] + "</svg>";
+  return t.content.firstElementChild;
+};
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const klucz = (z) => [z.ev, z.arkusz, z.od, z.do].join("|");
+const nazwaKroku = (t, model) => (t.startsWith("Model") ? model + " · " + t : t);
+const gdyZmiana = (node, sig, buduj) => {
+  if (node.dataset.sig === sig) return;
+  node.dataset.sig = sig;
+  buduj();
+};
+
+let st = null;
+const ui = {arkusz: null, widok: null, wiersze: new Map(), pokazane: new Set(), kolejkowane: new Set(),
+  kolejka: [], skan: false, wybor: null, sigZak: "", sigKroki: ""};
+
+async function odswiez() {
+  try {
+    const r = await fetch("/stan", {cache: "no-store"});
+    $("polaczenie").hidden = r.ok;
+    if (r.ok) render(await r.json());
+  } catch (e) {
+    $("polaczenie").hidden = false;
+  } finally {
+    setTimeout(odswiez, 400);
+  }
+}
+
+function render(s) {
+  st = s;
+  document.title = "GołąbAI – " + s.nazwa;
+  $("wezel").textContent = s.nazwa;
+  $("model").textContent = s.model;
+  $("plik").textContent = "Plik: " + s.plik;
+  $("zostaje").textContent = s.zostaje_gdzie;
+  przebuduj();
+  zdarzenia(s);
+  baner(s);
+  kroki(s);
+  zgoda(s);
+  zapis(s);
+  odp(s);
+}
+
+function przebuduj() {
+  if (!ui.arkusz || !st.arkusze.some((a) => a.nazwa === ui.arkusz)) ui.arkusz = st.arkusze[0]?.nazwa ?? null;
+  zakladki();
+  siatka();
+  znaczniki();
+}
+
+function zakladki() {
+  const sig = st.arkusze.map((a) => a.nazwa).join("|") + "#" + ui.arkusz;
+  if (sig === ui.sigZak) return;
+  ui.sigZak = sig;
+  $("zakladki").replaceChildren(...st.arkusze.map((a) => {
+    const b = el("button", a.nazwa === ui.arkusz ? "tab on" : "tab", a.nazwa);
+    b.type = "button";
+    b.onclick = () => { ui.arkusz = a.nazwa; przebuduj(); };
+    return b;
+  }));
+}
+
+function siatka() {
+  const a = st.arkusze.find((x) => x.nazwa === ui.arkusz);
+  if (!a || ui.widok === a.nazwa) return;
+  ui.widok = a.nazwa;
+  ui.wiersze = new Map();
+  const thead = el("thead");
+  const naglowek = el("tr");
+  naglowek.append(el("th", "corner"));
+  a.kolumny.forEach((l) => naglowek.append(el("th", "let", l)));
+  thead.append(naglowek);
+  const tbody = el("tbody");
+  const klasaA1 = a.wiersze[0]?.komorki[0]?.k;
+  for (const w of a.wiersze) {
+    const tr = el("tr", w.nr === 1 ? "hdr" : "");
+    tr.dataset.nr = w.nr;
+    tr.append(el("td", "nr", String(w.nr)));
+    w.komorki.forEach((c, i) => {
+      const td = el("td", c.k, c.v);
+      // Arkusz pole/wartość ma neutralny nagłówek, więc ikonę dostaje nazwa pola w kolumnie A.
+      if (c.k && (w.nr === 1 || (i === 0 && !klasaA1))) td.prepend(ikona(c.k));
+      tr.append(td);
+    });
+    tbody.append(tr);
+    ui.wiersze.set(w.nr, tr);
+  }
+  const tabela = el("table");
+  tabela.append(thead, tbody);
+  $("siatka").replaceChildren(tabela);
+}
+
+function znaczniki() {
+  const pills = new Map();
+  const czytane = new Set();
+  for (const z of st.zdarzenia) {
+    if (z.arkusz !== ui.arkusz || !ui.pokazane.has(klucz(z))) continue;
+    for (let n = z.od; n <= z.do; n++) czytane.add(n);
+    pills.set(z.od, [...(pills.get(z.od) || []), z]);
+  }
+  for (const [nr, tr] of ui.wiersze) {
+    tr.classList.toggle("rd", czytane.has(nr));
+    const pierwsza = tr.children[1];
+    if (!pierwsza) continue;
+    const potrzebne = pills.get(nr) || [];
+    const mam = [...pierwsza.querySelectorAll(".ev")];
+    mam.forEach((p) => { if (!potrzebne.some((z) => klucz(z) === p.dataset.k)) p.remove(); });
+    for (const z of potrzebne) {
+      if (mam.some((p) => p.dataset.k === klucz(z))) continue;
+      const p = el("span", "ev in", z.ev);
+      p.dataset.k = klucz(z);
+      pierwsza.append(p);
+    }
+  }
+}
+
+function zdarzenia(s) {
+  for (const z of s.zdarzenia) {
+    const k = klucz(z);
+    if (!ui.kolejkowane.has(k)) {
+      ui.kolejkowane.add(k);
+      ui.kolejka.push(z);
+    }
+  }
+  if (!ui.skan && ui.kolejka.length) skanuj();
+}
+
+// Skanowanie po kolei: przełącz arkusz, przeciągnij zielony pas po wierszach, pokaż znacznik.
+async function skanuj() {
+  ui.skan = true;
+  while (ui.kolejka.length) {
+    const z = ui.kolejka.shift();
+    if (st.arkusze.some((a) => a.nazwa === z.arkusz)) {
+      ui.arkusz = z.arkusz;
+      przebuduj();
+      const krok = Math.min(120, 1500 / (z.do - z.od + 1));
+      for (let n = z.od; n <= z.do && !reduced; n++) {
+        ui.wiersze.get(n)?.classList.add("sweep");
+        await sleep(krok);
+      }
+    }
+    ui.pokazane.add(klucz(z));
+    przebuduj();
+    await sleep(reduced ? 0 : 300);
+  }
+  ui.skan = false;
+}
+
+function baner(s) {
+  $("baner").className = "banner " + (s.faza === "zapisano" ? "ok" : s.faza === "odmowa" ? "no" : "");
+  $("banerTytul").textContent = FAZY[s.faza] || s.faza;
+  const w = s.faza === "mysli" ? s.kroki.find((k) => k.status === "in_progress") : null;
+  $("banerPod").textContent = w ? nazwaKroku(w.tytul, s.model) : "";
+  $("banerPod").hidden = !w;
+}
+
+function kroki(s) {
+  const sig = JSON.stringify(s.kroki) + s.model;
+  if (sig === ui.sigKroki) return;
+  ui.sigKroki = sig;
+  const ol = $("kroki");
+  ol.replaceChildren(...s.kroki.map((k) => {
+    const li = el("li", "krok " + k.status);
+    const kolo = el("span", "st");
+    if (k.status === "completed") kolo.append(ikona("ok"));
+    li.append(el("span", "czas", k.start || ""), kolo, el("span", "", nazwaKroku(k.tytul, s.model)));
+    return li;
+  }));
+  ol.scrollTop = ol.scrollHeight;
+}
+
+function zgoda(s) {
+  const z = s.zgoda;
+  const box = $("zgoda");
+  box.hidden = !z;
+  if (!z) return;
+  if (z.decyzja) ui.wybor = null;
+  const dec = z.decyzja || ui.wybor;
+  gdyZmiana(box, JSON.stringify([z, dec, s.zostaje_gdzie]), () => {
+    const wiersz = el("div", "dwie");
+    wiersz.append(kolumna("wy", "Wychodzi do gminy", z.wychodzi), kolumna("zo", "Zostaje " + s.zostaje_gdzie, z.zostaje));
+    const braki = [!z.podpisany && "niepodpisany", !z.zaszyfrowany && "niezaszyfrowany"].filter(Boolean);
+    const podpis = braki.length ? el("p", "sig no", "Uwaga: " + braki.join(" i ")) : el("p", "sig ok", "Podpisany i zaszyfrowany");
+    const tresc = el("details");
+    tresc.append(el("summary", "", "Pokaż pełną treść"), el("pre", "", z.tresc));
+    // Po decyzji karta się zwija: miejsce na ekranie dostaje wynik zapisu i odpowiedź agenta.
+    if (z.decyzja) box.replaceChildren(el("div", "zg-h", "Zgoda operatora"), el("p", "wynik", "Decyzja: " + (DECYZJE[dec] || dec)));
+    else box.replaceChildren(el("div", "zg-h", "Zgoda operatora"), el("h2", "zg-t", z.tytul), wiersz, podpis, tresc,
+      dec ? el("p", "wynik", "Decyzja: " + (DECYZJE[dec] || dec)) : przyciski());
+  });
+}
+
+function kolumna(k, tytul, pola) {
+  const c = el("div", "kol " + k);
+  const h = el("h4");
+  h.append(ikona(k), document.createTextNode(tytul));
+  const lista = el("div", "chips");
+  if (!pola.length) lista.append(el("span", "brak", "nic"));
+  for (const p of pola) lista.append(el("span", "chip " + k, p));
+  c.append(h, lista);
+  return c;
+}
+
+function przyciski() {
+  const w = el("div", "przyc");
+  for (const [dec, tekst, cls] of [["allow", "Zgoda", "tak"], ["reject", "Odmowa", "nie"]]) {
+    const b = el("button", "btn " + cls, tekst);
+    b.type = "button";
+    b.onclick = () => wyslij(dec);
+    w.append(b);
+  }
+  return w;
+}
+
+async function wyslij(dec) {
+  ui.wybor = dec;
+  zgoda(st);
+  try {
+    const r = await fetch("/zgoda", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({decyzja: dec})});
+    if (!r.ok) throw new Error((await r.json()).blad || "HTTP " + r.status);
+    $("blad").hidden = true;
+  } catch (e) {
+    ui.wybor = null;
+    zgoda(st);
+    $("blad").textContent = "Nie udało się wysłać decyzji: " + e.message;
+    $("blad").hidden = false;
+  }
+}
+
+function zapis(s) {
+  const z = s.zapis;
+  $("zapis").hidden = !z;
+  if (!z) return;
+  gdyZmiana($("zapis"), JSON.stringify(z), () => {
+    $("zapis").replaceChildren(
+      el("h2", "zap-t", "Zapisano na pendrive: " + z.plik),
+      el("p", "zap-m", `(${z.bajty} B, ${z.podpisany ? "podpisany" : "niepodpisany"}, ${z.zaszyfrowany ? "zaszyfrowany" : "niezaszyfrowany"})`));
+  });
+}
+
+function odp(s) {
+  const box = $("odp");
+  box.hidden = s.odpowiedz == null;
+  if (s.odpowiedz == null) return;
+  gdyZmiana(box, JSON.stringify([s.odpowiedz, s.czas_s]), () => {
+    const czas = s.czas_s == null ? "" : `Czas tury: ${s.czas_s.toFixed(1)} s`;
+    box.replaceChildren(el("div", "zg-h", "Odpowiedź agenta"), el("pre", "odp-tekst", s.odpowiedz), el("p", "tura", czas));
+  });
+}
+
+document.querySelectorAll("[data-ikona]").forEach((e) => e.prepend(ikona(e.dataset.ikona)));
+// Stan wpisany przez serwer w stronę: pierwszy obraz od razu z danymi, bez pustego ekranu do pierwszego zapytania.
+const STAN0 = /*STAN*/null;
+if (STAN0) render(STAN0);
+odswiez();
+</script>
+</body>
+</html>

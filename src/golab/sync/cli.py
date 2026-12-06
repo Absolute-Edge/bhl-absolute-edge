@@ -30,7 +30,7 @@ from golab.sync.crypto import KEYS_DIR, NodeKeys, generate_keys, load_keys, load
 __all__ = ["COMMANDS", "add_commands", "run"]
 
 FUEL_COMMANDS = ("ingest", "blocked", "forecast", "plan", "approve", "deliver")
-COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", "status", "serve", *FUEL_COMMANDS)
+COMMANDS = ("keys", "trust", "export", "import", "ledger", "backup", "restore", "status", "serve", "placowka", *FUEL_COMMANDS)
 
 
 def add_commands(sub: argparse._SubParsersAction) -> None:
@@ -109,6 +109,18 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     _node_db(sv)
     sv.add_argument("--port", type=int, default=8765)
     sv.add_argument("--keys-dir", default=KEYS_DIR)
+
+    pc = sub.add_parser("placowka", help="Placówka bez Air: agent wczytuje kartę, pokazuje pakiet, pyta o zgodę i zapisuje go na pendrive")
+    pc.add_argument("--node", required=True)
+    pc.add_argument("--db", required=True)
+    pc.add_argument("--keys-dir", default=KEYS_DIR)
+    pc.add_argument("--source", help="Karta placówki (Excel) względem katalogu projektu; bez tego węzeł bierze swój domyślny plik")
+    pc.add_argument("--outbox", help="Katalog na pendrive; bez tego var/outbox")
+    pc.add_argument("--pytanie", help='Pytanie do agenta; domyślnie "Przygotuj pakiet dla gminy i zapisz go na pendrive."')
+    pc.add_argument("--operator", help='Kto zatwierdza, np. "kierowniczka"; domyślnie GOLAB_OPERATOR albo "operator"')
+    pc.add_argument("--okno", action="store_true", help="Pokaż przebieg w przeglądarce (127.0.0.1)")
+    pc.add_argument("--port", type=int, default=0, help="Port okna; 0 to dowolny wolny")
+    pc.add_argument("--nazwa", help='Nazwa placówki w nagłówku okna, np. "Stacja Orlen"; domyślnie z --node')
 
 
 def _node_db(p: argparse.ArgumentParser) -> None:
@@ -272,6 +284,11 @@ def run(args: argparse.Namespace) -> int:
             return _export(args)
         if args.command == "import":
             return _import(args)
+        if args.command == "placowka":
+            # W funkcji: placowka importuje acp.loop, a ten moduł nie jest potrzebny dla pozostałych komend.
+            from golab.sync.placowka import run as placowka
+
+            return placowka(args)
         if args.command == "serve":
             # W funkcji: api importuje ten moduł (cykl importów), a serwer nie potrzebuje store na poziomie run.
             from golab.sync.api import serve
