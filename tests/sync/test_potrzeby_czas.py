@@ -4,8 +4,6 @@ import importlib.util
 from datetime import datetime
 from pathlib import Path
 
-import pytest
-
 from golab.events.store import EventStore
 from golab.ingest.excel import ingest_source
 from golab.profiles import load_profiles
@@ -17,7 +15,6 @@ gen = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen)
 
 
-@pytest.mark.xfail(reason="czeka na card.py (Tomek)", strict=True)
 def test_need_carries_measurement_time_of_card(tmp_path):
     node = "apteka-lipowa"
     gen.generate_only(tmp_path, node, datetime.now().replace(second=0, microsecond=0))
