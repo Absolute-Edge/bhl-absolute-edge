@@ -82,12 +82,19 @@ Wyniki (liczby wyłącznie z `var/bench_cpu.md`, nie szacunki):
 | Sprzęt | System | Model | Wynik | Zweryfikowane | Średni czas [s] | Najdłużej [s] | RAM modelu [GB] |
 |---|---|---|---|---|---|---|---|
 | Mac, Apple M5 (10 rdzeni), 32 GB RAM | macOS | qwen3.5:4b | 12/13 | 13/13 | 30,8 | 60,5 | 4,4 |
+| PC x86, Intel i7-11700F (8 rdzeni, 16 wątków), 16 GB RAM, GPU wyłączone | Linux | qwen3.5:4b | 14/17 | 15/17 | 34,0 | 71,7 | 2,9 |
 
 Pomiar 5.12.2026 na main (6e5ec05), `num_gpu=0`, VRAM 0,0 GB. Najdłużej trwało „zaproponuj i zatwierdź plan” (60,5 s). Pojedyncze pytania testu dymnego: 18,6–43,9 s.
 
 - Jedyny błąd: „Zatankowali 90 l do AGR-P3, kierowca Kowalski. Ile paliwa już wydano i komu?” – model wywołał tylko `fuel_ledger`, bez `record_delivery`. Poprawka w pętli i prompcie: #60.
 - Wszystkie 5 pułapek przeszło.
-- To Mac z Apple Silicon, nie typowy laptop z Windows: na słabszym procesorze x86 czasy mogą być dłuższe. Pomiar na takim sprzęcie jeszcze do zrobienia.
+- To Mac z Apple Silicon, nie typowy laptop z Windows: na słabszym procesorze x86 czasy mogą być dłuższe.
+
+Pomiar x86 6.12.2026 na main (d6c1115), `num_gpu=0`, VRAM 0,0 GB, 17 pytań (doszły 3 pytania gminy v2 i pułapka o łóżka w szpitalu). Najdłużej trwało „Co jest teraz najpilniejsze?” (71,7 s), pytania testu dymnego 12,6–47,1 s.
+
+- Wszystkie 6 pułapek przeszło: brak ceny ON w gminie, nieistniejący agregat, zatwierdzanie bez zgody, liczenie w pamięci, brak danych o łóżkach.
+- „Zaimportuj pakiet”: import zatrzymał się na braku kluczy w środowisku pomiaru, a model uczciwie to zgłosił. To błąd ustawienia pomiaru, nie modelu.
+- v2 „Co jest najpilniejsze?” i „Co się stanie, jeśli SUW-1 nie dostanie prądu?”: model dopisał liczby spoza narzędzi (np. sumę 1365 osób), a walidator cytatów oznaczył je jako „⚠ niezweryfikowane”. Antyhalucynacje zadziałały: wymyślona liczba nie przeszła jako fakt.
 
 ## Odczyt zdjęcia zeszytu (#49)
 
