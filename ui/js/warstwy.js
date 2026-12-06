@@ -6,7 +6,6 @@
 const LAYERS_DEFAULT = {
   paliwo: true, woda: true, prad: true, chlod: true, // powiązania
   patrol: false, pojazd: false, drogi: false, // trasy.js
-  sluzby: true, // mapa.js: bazy służb (#192)
 };
 const LAYERS = { ...LAYERS_DEFAULT };
 for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem('golab-mapa-warstwy') || '{}'))) if (k in LAYERS) LAYERS[k] = !!v;

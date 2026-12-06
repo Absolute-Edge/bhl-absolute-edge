@@ -148,7 +148,7 @@ function renderDetail(detal, c) {
   img.style.cssText = `width:${w / c.w * 100}%;height:${hgt / c.h * 100}%;left:${(x - c.x) / c.w * 100}%;top:${(y - c.y) / c.h * 100}%`;
 }
 
-// Bazy służb (#192): kwadrat z literą rodzaju (P, S, R, W), inny niż pinezka placówki. Służba, która jest też
+// Baza służby (#192), tylko po kliknięciu karty w Jednostki › Służby: kwadrat z literą rodzaju (P, S, R, W). Służba, która jest też
 // placówką rejestru (szpital), ma już pinezkę. Położenie: punkt bazy z podkładu, bez podkładu pinezka placówki-bazy.
 function servicePoint(r, pos, onMap) {
   if (!onMap) return pos[r.baza] || null;
@@ -158,7 +158,7 @@ function servicePoint(r, pos, onMap) {
 
 function drawServices(pins, s, P, pos, onMap) {
   for (const r of s.sluzby || []) {
-    if (!LAYERS.sluzby && state.svc !== r.id) continue; // warstwy.js; wybraną z karty Służby pokazujemy zawsze
+    if (state.svc !== r.id) continue; // bazy służb nie zaśmiecają mapy: tylko wybrana z karty Jednostki › Służby
     const xy = !P[r.id] && servicePoint(r, pos, onMap);
     if (!xy) continue;
     const o = ORIGIN[originKind(r.id)] || ORIGIN.sluzba, sel = state.svc === r.id;

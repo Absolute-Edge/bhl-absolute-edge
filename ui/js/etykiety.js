@@ -29,6 +29,7 @@ const POLA = {
   moc_przylacza_kw: { l: 'moc przyłącza', jm: 'kW' },
   moc_wymagana_kw: { l: 'potrzebna moc', jm: 'kW' },
   moc_kw: { l: 'moc', jm: 'kW' },
+  pojazdy_dostepne: { l: 'pojazdy do dyspozycji', jm: 'szt.' },
   moc_kw_min: { l: 'moc co najmniej', jm: 'kW' },
   agregat_kw: { l: 'agregat do dyspozycji', jm: 'kW' },
   transport_paliwa_l: { l: 'może przewieźć paliwa', jm: 'l' },
@@ -132,7 +133,7 @@ function sentence(e) {
     case 'stan_stacji': case 'stan_placowki': return upper(fieldsText(v)) || 'Stan bez wartości';
     case 'stan_szpitala': case 'zasoby_sluzby': case 'kurier':
       return upper(fieldText(v.pole, v.wartosc, v.jm) || 'inne dane');
-    case 'zapas': return `Zapas: ${resName(v.zasob)}${v.ilosc == null && v.autonomia_h != null ? '' : ` ${fmtValue(v.ilosc, v.jm)}`}${v.autonomia_h != null ? `, wystarczy na ${num(v.autonomia_h, 'h')}` : ''}`;
+    case 'zapas': return `Zapas: ${resName(v.zasob)}${v.ilosc == null && v.autonomia_h != null ? '' : v.ilosc == null ? ': poziom nieznany (brak odczytu)' : ` ${fmtValue(v.ilosc, v.jm)}`}${v.autonomia_h != null ? `, wystarczy na ${num(v.autonomia_h, 'h')}` : ''}`;
     case 'potrzeba': return `Potrzebuje: ${resName(v.kategoria)} ${fmtValue(v.ilosc, v.jm)}${v.moc_kw_min ? `, co najmniej ${num(v.moc_kw_min, 'kW')}` : ''}${v.termin ? `, do ${hhmm(v.termin)}` : ''}`;
     case 'oferta': return `Oferuje: ${resName(v.zasob)} ${fmtValue(v.ilosc_oferowana ?? v.ilosc, v.jm)}${v.moc_kw ? `, ${num(v.moc_kw, 'kW')}` : ''}${between(v.dostepne_od, v.dostepne_do)}`;
     case 'pojazd': return `Pojazd: ${resName(v.rodzaj)}${v.ladownosc ? `, ładowność ${fmtValue(v.ladownosc, v.jm)}` : ''}${between(v.dostepny_od, v.dostepny_do)}`;
