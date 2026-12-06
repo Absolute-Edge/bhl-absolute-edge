@@ -313,7 +313,7 @@ async function poll() {
   try {
     const r = await fetch(`${API}/api/snapshot`, { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const snap = await r.json();
+    const snap = namesInTexts(await r.json());
     const changed = snap.wersja !== state.wersja || Date.now() - state.rendered > 60000 || state.online !== true;
     state.online = true;
     if (changed) await loadAirPatrol(); // trasy.js: patrol zatwierdzony w Air
