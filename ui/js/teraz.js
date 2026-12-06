@@ -263,7 +263,7 @@ function renderQueue() {
       qSym(k.poziom),
       h('span', {}, h('span', { class: 't' }, k.termin_min ? `do ${span(k.termin_min, k.termin_max)}` : 'bez terminu'), ' ', h('b', {}, k.czynnosc),
         h('span', { class: 's' }, k.skutek),
-        h('span', { class: 'src' }, id ? [originBadge(id), ` ${nameOf(id)} · `] : null, `${(k.zrodla || []).join(', ')} · dane ${age(k.wiek_min)}`))));
+        h('span', { class: 'src' }, id ? [originBadge(id), ' '] : null, `${(k.zrodla || []).join(', ')} · dane ${age(k.wiek_min)}`))));
   }
   const inQueue = new Set(kol.filter((k) => k.poziom === 'BRAK_DANYCH').map((k) => k.node));
   const nie = (s.niewiedza || []).filter((n) => !inQueue.has(n.node));

@@ -127,7 +127,7 @@ function drawRoutes(svg, pins, s, P, pos, onMap) {
     svgLine(svg, pts, { stroke: st.color, 'stroke-width': st.width + bold, 'stroke-dasharray': st.dash, opacity: dim ? 0.25 : 1 }, name);
     if (dim) continue;
     const g = geoNode(t.baza);
-    if (base && g?.skrot && !P[t.baza] && !(LAYERS.sluzby && (s.sluzby || []).some((r) => r.id === t.baza))) { // bazę służby rysuje drawServices
+    if (base && g?.skrot && !P[t.baza] && state.svc !== t.baza) { // wybraną bazę służby rysuje drawServices
       pins.append(h('span', { class: 'route-base', style: `left:${base.x / 10}%;top:${base.y / 6}%;--c:${st.color}`, title: g.nazwa }, g.skrot));
     }
     for (const p of stops) {

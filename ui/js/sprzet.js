@@ -18,7 +18,7 @@ const eqRealId = (id) => !!id && !id.includes(':') && !id.startsWith('patrol ');
 function sprzetAvail(r) {
   if (r.dostepny === false) return h('span', { class: 'bad-txt' }, 'niedostępny');
   const okno = [r.dostepny_od && `od ${hhmm(r.dostepny_od)}`, r.dostepny_do && `do ${hhmm(r.dostepny_do)}`].filter(Boolean).join(' ');
-  return okno || (r.dostepny === true ? 'tak' : '?');
+  return okno || (r.dostepny === true ? 'tak' : h('span', { class: 'muted' }, 'brak danych'));
 }
 
 const sprzetCols = [
