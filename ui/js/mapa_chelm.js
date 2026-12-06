@@ -29,4 +29,13 @@ const BASEMAP = {
     'os-rynek': { nazwa: 'Żółtańce (mieszkańcy)', lat: 51.1070, lon: 23.4280, miejsce: 'Żółtańce' },
     'szkola-2': { nazwa: 'SP w Żółtańcach (punkt pomocy)', lat: 51.12067, lon: 23.44294, miejsce: 'Żółtańce-Kolonia, Szkoła Podstawowa im. ks. J. Dąbrowskiego' },
   },
+  // Węzły dróg bez pinezki placówki (#179): bazy służb i skrzyżowania W1–W3 z data/gmina_v2/drogi.xlsx.
+  // Na nich zaczynają się i kończą odcinki (scripts/mapa_odcinki.py → mapa_odcinki.js) i trasy patroli.
+  wezly: {
+    kpp: { nazwa: 'Komenda Miejska Policji w Chełmie', skrot: 'KPP', lat: 51.1304, lon: 23.48533 },
+    'osp-lesna': { nazwa: 'OSP Krzywice', skrot: 'OSP', lat: 51.07343, lon: 23.48054 },
+    W1: { nazwa: 'skrzyżowanie Metalowa / Ogrodowa (Chełm)', lat: 51.12845, lon: 23.44577 },
+    W2: { nazwa: 'skrzyżowanie Jagiellońska / Rolnicza (Chełm)', lat: 51.13128, lon: 23.50515 },
+    W3: { nazwa: 'skrzyżowanie na DW812 (Ludwinów)', lat: 51.12795, lon: 23.37125 },
+  },
 };

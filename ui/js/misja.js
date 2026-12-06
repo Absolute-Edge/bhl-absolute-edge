@@ -3,11 +3,12 @@
 // (gdzie trzeba odebrać pakiet) z migawki; dostępne pojazdy i patrole z dziennika (GET /api/zdarzenia?typ=resource).
 // Trasy liczy kod (logistics/routes.py), nie przeglądarka.
 
-const nazwa = (id) => places()[id]?.nazwa || id;
+const nazwa = (id) => places()[id]?.nazwa || geoNode(id)?.nazwa || id;
 
 function routeCard(t) {
   return h('div', { class: 'card' },
-    h('h3', {}, `${t.pojazd}: wyjazd ${hhmm(t.wyjazd)} z ${nazwa(t.baza)} · ${t.czas_min} min`),
+    h('h3', {}, `${routeName(t)}: wyjazd ${hhmm(t.wyjazd)} z ${nazwa(t.baza)} · ${t.czas_min} min `,
+      h('button', { class: 'btn', onclick: () => showRoute(t) }, 'Pokaż na mapie')),
     table([
       { label: 'Przyjazd', get: (p) => h('b', {}, hhmm(p.przyjazd)) },
       { label: 'Dokąd', get: (p) => nazwa(p.node) },
@@ -44,7 +45,7 @@ async function loadMisja() {
   $('misja-summary').textContent = `${trasy.length} kursów w planie · ${nie.length} miejsc bez świeżych danych · ${roads.length} dróg nieprzejezdnych`;
   fill(body,
     h('h3', { class: 'sec' }, 'Kursy z zatwierdzonego planu'),
-    trasy.length ? trasy.map(routeCard) : h('p', { class: 'empty' }, 'Brak kursów: karty tras powstają po zatwierdzeniu planu w Air.'),
+    trasy.length ? trasy.map(routeCard) : h('p', { class: 'empty' }, 'Brak kursów: karty tras powstają, gdy asystent zaproponuje plan (zatwierdza się go w Air).'),
     h('h3', { class: 'sec' }, 'Po pakiety: gdzie brakuje danych'),
     table([
       { label: 'Jednostka', get: (n) => h('b', {}, nazwa(n.node)) },

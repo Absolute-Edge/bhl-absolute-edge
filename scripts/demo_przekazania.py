@@ -56,7 +56,7 @@ def main() -> None:
     store = EventStore(args.db, args.node)
     try:
         out = seed(store)
-        print(f"Plan {out['plan']} zatwierdzony: {out['dostarczone']} przekazań dostarczonych, {out['w_drodze']} w drodze.")
+        print(f"Plan {out['plan']} zatwierdzony. Przekazania dostarczone: {out['dostarczone']}, w drodze: {out['w_drodze']}.")
         print(issue_ledger(store).summary)
     finally:
         store.close()
