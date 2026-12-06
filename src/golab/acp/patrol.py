@@ -37,7 +37,6 @@ def propose_patrol_route(ctx: ToolContext, args, now: datetime | None = None) ->
         raise ToolError(f"Nie ma trasy patrolu do zatwierdzenia: {preview.summary}.")
     route_id = _route_id(data["trasy"], preview.event_ids)
     card = _card(data, now)
-    text = "\n".join([f"Trasa patrolu po pakiety {route_id}:", *card])
 
     def allow() -> ToolResult:
         auto_backup(ctx.store, "zaproponuj_trase_patrolu")
@@ -61,7 +60,7 @@ def propose_patrol_route(ctx: ToolContext, args, now: datetime | None = None) ->
 
     return Approval(
         title=f"Wysłać patrol po pakiety ({route_id})?",
-        text=text,
+        text="\n".join(card),
         details={"route_id": route_id, "patrole": [t["pojazd"] for t in data["trasy"]],
                  "przystanki": [s["node"] for t in data["trasy"] for s in t["przystanki"]]},
         on_allow=allow,
