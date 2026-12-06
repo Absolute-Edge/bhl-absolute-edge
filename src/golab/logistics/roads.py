@@ -93,6 +93,18 @@ class Roads:
             odcinki.append(odcinek)
         return odcinki[::-1]
 
+    def legs(self, od: str, do: str) -> list[dict[str, str]] | None:
+        """Odcinki najkrótszej drogi w kolejności jazdy z kierunkiem: [{"odcinek", "od", "do"}]; None bez dojazdu."""
+        dist, prev = self._dijkstra(od)
+        if do not in dist:
+            return None
+        legs, node = [], do
+        while node != od:
+            u, odcinek = prev[node]
+            legs.append({"odcinek": odcinek, "od": u, "do": node})
+            node = u
+        return legs[::-1]
+
 
 def _cite(event_id: str) -> str:
     return "ev:" + event_id[:8]

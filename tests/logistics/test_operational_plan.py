@@ -282,6 +282,25 @@ def test_patrol_preview_writes_no_event(store):
     assert len(store.all()) == before
 
 
+def test_route_card_has_directed_segments(store):
+    _stale_station(store)
+    _kurier(store)
+
+    [card] = patrol_preview(store, NOW).data["trasy"]
+
+    [stop] = card["przystanki"]
+    assert stop["node"] == "dps-lesna"
+    assert stop["odcinki"] == [
+        {"odcinek": "D-18", "od": "kpp", "do": "gmina"},
+        {"odcinek": "D-1", "od": "gmina", "do": "W1"},
+        {"odcinek": "D-6", "od": "W1", "do": "wodociag"},
+        {"odcinek": "D-9", "od": "wodociag", "do": "dps-lesna"},
+    ]
+    assert stop["przez"] == ["D-18", "D-1", "D-6", "D-9"]
+    assert [(o["od"], o["do"]) for o in card["powrot"]["odcinki"]] == [
+        ("dps-lesna", "wodociag"), ("wodociag", "W1"), ("W1", "gmina"), ("gmina", "kpp")]
+
+
 def test_describe_has_sections_and_cited_przydzial(store):
     need(store, "wodociag", 4, moc_kw_min=25)
     offer(store, "budowlana-polna", moc_kw=30, dostepne_do=(NOW + timedelta(hours=8)).isoformat())
