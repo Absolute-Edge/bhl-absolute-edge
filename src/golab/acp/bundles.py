@@ -40,7 +40,7 @@ def keys_dir(ctx: ToolContext) -> Path:
 
 
 def _shown(ctx: ToolContext, path: Path) -> str:
-    return str(path.relative_to(ctx.root)) if path.is_relative_to(ctx.root) else str(path)
+    return path.relative_to(ctx.root).as_posix() if path.is_relative_to(ctx.root) else path.as_posix()
 
 
 def _node_keys(ctx: ToolContext) -> NodeKeys | None:
@@ -117,7 +117,7 @@ def export_tool(ctx: ToolContext, args: NoInput) -> Approval:
 
     def allow() -> ToolResult:
         path = write_bundle(bundle, ctx.root / "var/outbox", keys=keys, recipient=recipient)
-        return preview.model_copy(update={"summary": f"Zapisano {path.relative_to(ctx.root)}.\n{preview.summary}"})
+        return preview.model_copy(update={"summary": f"Zapisano {path.relative_to(ctx.root).as_posix()}.\n{preview.summary}"})
 
     def reject() -> ToolResult:
         return ToolResult(
@@ -145,7 +145,7 @@ def _newest_bundle(ctx: ToolContext) -> str:
     found = [p for d in BUNDLE_DIRS for p in (ctx.root / d).glob(f"*__{ctx.node}__*.golab")]
     if not found:
         raise ToolError(f"Brak pakietów dla węzła {ctx.node} w {' ani '.join(BUNDLE_DIRS)}")
-    return str(max(found, key=lambda p: p.stat().st_mtime).relative_to(ctx.root))
+    return max(found, key=lambda p: p.stat().st_mtime).relative_to(ctx.root).as_posix()
 
 
 def import_tool(ctx: ToolContext, args: BundleInput) -> Approval:

@@ -19,7 +19,11 @@ POST /api/import, octet-stream (surowy .golab, opcjonalnie ?plik=nazwa.golab) al
   → 400 {"blad": "...", "odrzucony": true} (baza nietknięta)
 POST /api/zapytaj, json {"pytanie": "Ile paliwa ma stacja?"} (1–2000 znaków)
   → 200 {"odpowiedz": "**Wniosek:** ...", "zweryfikowana": true,
-         "cytaty": [{"id": "276c154d...", "plik": "data/stacja_orlik/stany.xlsx", "miejsce": "Stany!A2", "wezel": "stacja-orlik"}]}
+         "cytaty": [{"id": "276c154d...", "plik": "data/stacja_orlik/stany.xlsx", "miejsce": "Stany!A2", "wezel": "stacja-orlik"}],
+         "zrodla": ["ev:276c154d"] (skróty jak w tekście, w kolejności cytowania),
+         "narzedzia": [{"nazwa": "facilities_status", "tytul": "Sprawdzam stan placówek", "argumenty": {...}, "czas_ms": 12,
+                        "blad": null}],
+         "walidacja": {"zweryfikowana": true, "problemy": []}}
   API nie zatwierdza niczego: okno zgody zamyka się bez decyzji, nic nie jest wykonywane.
 
 Błędy: 400 zły JSON / brak pola / odrzucony pakiet, 403 obcy Host lub Origin, 404 nieznany adres,
@@ -42,7 +46,6 @@ from urllib.parse import parse_qs, urlsplit
 from golab.acp.loop import CANCELLED, run_turn
 from golab.acp.tools import ToolContext, operator_name, tools_for
 from golab.audit.blackbox import BlackBox, audit_log
-from golab.audit.citations import numbers_in, validate_answer
 from golab.events.backup import backup_dir, list_backups
 from golab.events.ledger import fuel_ledger
 from golab.events.store import EventStore
@@ -323,17 +326,21 @@ class _Handler(BaseHTTPRequestHandler):
                 turn = run_turn(srv.llm, tools_for(srv.node), ctx, box, "api-" + uuid.uuid4().hex[:8], [], pytanie, _ApiEmitter())
             except LLMUnavailable as exc:
                 raise _HttpError(503, f"Model językowy niedostępny: {str(exc).rstrip('.')}. Sprawdź też golab doctor.") from exc
-            v = validate_answer(turn.reply, turn.results, store, numbers_in(pytanie))
-            ids = v.cited_ids or list(dict.fromkeys(eid for r in turn.results for eid in r.event_ids))
             cytaty = []
-            for eid in ids:
+            for eid in turn.cited_ids:
                 ev = store.get(eid)  # przed zamknięciem store
                 if ev is not None:
                     cytaty.append({"id": ev.id, "plik": ev.source.file, "miejsce": ev.source.locator, "wezel": ev.node})
         finally:
             box.close()
             store.close()
-        self._send(200, {"odpowiedz": turn.text, "zweryfikowana": turn.verified, "cytaty": cytaty})
+        self._send(200, {
+            "odpowiedz": turn.text, "zweryfikowana": turn.verified, "cytaty": cytaty,
+            "zrodla": [f"ev:{eid[:8]}" for eid in turn.cited_ids],
+            "narzedzia": [{"nazwa": c.name, "tytul": c.title, "argumenty": c.args, "czas_ms": c.ms, "blad": c.error}
+                          for c in turn.calls],
+            "walidacja": {"zweryfikowana": turn.verified, "problemy": turn.problems},
+        })
 
 
 def make_server(db, node: str, *, port: int = PORT, keys_dir: str = KEYS_DIR, llm=None, root=None) -> ThreadingHTTPServer:

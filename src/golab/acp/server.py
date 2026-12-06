@@ -261,6 +261,8 @@ class GolabAgent(Agent):
 
     async def _ask(self, session_id: str, call_id: str, approval: Approval) -> str:
         assert self._conn is not None
+        # Air pokazuje w oknie zgody tylko tytuł, bez treści, a operator musi widzieć, co zatwierdza.
+        await self._say(session_id, f"**{approval.title}**\n\n{approval.text}\n\n")
         response = await self._conn.request_permission(
             session_id=session_id,
             tool_call=ToolCallUpdate(tool_call_id=call_id, status="pending", title=approval.title, content=[_text(approval.text)]),

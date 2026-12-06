@@ -124,3 +124,27 @@ def test_without_listener_turn_works_as_before(ctx):
     finally:
         box.close()
     assert rec.started == ["fuel_ledger"] and result.verified
+
+
+def test_turn_result_lists_calls_problems_and_cited_sources(ctx):
+    eid = ctx.store.all(subject="agregat")[0].id
+    reply = f"**Wniosek:** tankuj AGR-P3.\n- AGR-P3: 3.75 h [ev:{eid[:8]}]"
+    llm = ScriptedLLM([_call("forecast_generators"), _call("propose_fuel_plan", hours=-1), Reply(reply)])
+    result, _ = _plans(llm, ctx)
+
+    assert [(c.name, c.args, c.title, c.error is None) for c in result.calls] == [
+        ("forecast_generators", {}, "Liczę, kiedy agregatom skończy się paliwo", True),
+        ("propose_fuel_plan", {"hours": -1}, "Liczę plan paliwowy (-1 h)", False),
+    ]
+    assert "Złe argumenty" in result.calls[1].error
+    assert all(c.ms >= 0 for c in result.calls)
+    assert result.verified and result.problems == []
+    assert result.cited_ids == [eid]
+
+
+def test_unverified_turn_reports_problems(ctx):
+    llm = ScriptedLLM([_call("forecast_generators"), Reply("AGR-P3 ma 999 l."), Reply("AGR-P3 ma 999 l.")])
+    result, _ = _plans(llm, ctx)
+
+    assert not result.verified
+    assert any("999" in p for p in result.problems)

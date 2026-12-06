@@ -24,6 +24,7 @@ _TITLES: dict[str, str] = {
     "propose_operational_plan": "Liczę plan operacyjny gminy",
     "propose_fuel_plan": "Liczę plan paliwowy ({hours:g} h)",
     "approve_plan": "Zatwierdzenie planu {plan_id}",
+    "zaproponuj_trase_patrolu": "Liczę trasę patrolu po pakiety",
     "record_delivery": "Zapis tankowania {generator_id}: {liters:g} l",
     "fuel_ledger": "Sprawdzam ewidencję tankowań",
     "preview_export": "Pokazuję, co wyjdzie do gminy",

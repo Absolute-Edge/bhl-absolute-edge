@@ -183,6 +183,25 @@ def test_zapytaj_citations_come_from_tool_results(tmp_path, start):
     for c in data["cytaty"]:
         assert {"id", "plik", "miejsce", "wezel"} <= c.keys()
     assert data["cytaty"][0]["wezel"] == "stacja-orlik"
+    assert data["zrodla"] == [f"ev:{c['id'][:8]}" for c in data["cytaty"]]
+    assert data["zrodla"][0] in data["odpowiedz"]
+
+
+def test_zapytaj_lists_tools_and_validation(start):
+    llm = ScriptedLLM([Reply("", [ToolCall("fuel_ledger", {})]), Reply("", [ToolCall("propose_fuel_plan", {"hours": -1})]),
+                       Reply("Wydano 999 l."), Reply("Wydano 999 l.")])
+    port = _port(start(llm=llm))
+
+    status, _, data = _post_json(port, "/api/zapytaj", {"pytanie": "Ile wydano?"})
+
+    assert status == 200
+    ledger, plan = data["narzedzia"][-2:]
+    assert ledger == {"nazwa": "fuel_ledger", "tytul": "Sprawdzam ewidencję tankowań", "argumenty": {},
+                      "czas_ms": ledger["czas_ms"], "blad": None}
+    assert isinstance(ledger["czas_ms"], int) and ledger["czas_ms"] >= 0
+    assert plan["argumenty"] == {"hours": -1} and "Złe argumenty" in plan["blad"]
+    assert data["walidacja"]["zweryfikowana"] is False is data["zweryfikowana"]
+    assert any("999" in p for p in data["walidacja"]["problemy"])
 
 
 def test_zapytaj_returns_503_when_model_is_down(start):

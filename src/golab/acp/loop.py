@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -13,7 +14,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from golab.acp.plan import ALLOW, CANCELLED, REJECT, Emitter, Step, TurnPlan
+from golab.acp.plan import ALLOW, CANCELLED, REJECT, Emitter, Step, TurnPlan, tool_title
 from golab.acp.tools import Approval, Tool, ToolContext, ToolError, node_source
 from golab.audit.citations import finalize_answer, numbers_in
 from golab.ingest.excel import source_file
@@ -103,6 +104,15 @@ class BlackBoxLike(Protocol):
 
 
 @dataclass
+class ToolCall:
+    name: str
+    args: dict[str, Any]
+    title: str
+    ms: int
+    error: str | None = None
+
+
+@dataclass
 class TurnResult:
     text: str
     stop_reason: str
@@ -110,6 +120,9 @@ class TurnResult:
     verified: bool = False
     reply: str = ""  # sama odpowiedź modelu, bez stopki ze źródłami: do historii rozmowy
     history: list[dict[str, Any]] = field(default_factory=list)
+    calls: list[ToolCall] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+    cited_ids: list[str] = field(default_factory=list)
 
 
 def _tool_message(name: str, result: ToolResult | None, error: str | None) -> dict[str, Any]:
@@ -245,13 +258,16 @@ def run_turn(
     schemas = [t.schema() for t in tools.values()]
     messages: list[dict[str, Any]] = [{"role": "system", "content": _system_prompt(ctx, tools)}, *history]
     results: list[ToolResult] = []
+    calls: list[ToolCall] = []
     box.prompt(session, text)
 
     def call(name: str, args: dict[str, Any], *, show_model: bool = True) -> None:
         tool = tools.get(name)
         call_id = f"{name}-{uuid.uuid4().hex[:8]}"
         emit.tool_started(call_id, tool, name, args)
+        started = time.perf_counter()
         result, error = _execute(tool, name, args, call_id, ctx, box, session, emit)
+        calls.append(ToolCall(name, args, tool_title(name, args), round((time.perf_counter() - started) * 1000), error))
         emit.tool_finished(call_id, result, error)
         if result is not None:
             results.append(result)
@@ -284,7 +300,7 @@ def run_turn(
     try:
         for _ in range(MAX_STEPS):
             if cancelled.is_set():
-                return TurnResult("", "cancelled", results)
+                return TurnResult("", "cancelled", results, calls=calls)
             reply = ask(lambda: _chat_step(llm, messages, schemas))
             if not reply.tool_calls:
                 # Z historią model odpowiadał z pamięci rozmowy: zmyślał liczby i cytaty albo pisał „brak wpisów” bez audit_log.
@@ -302,7 +318,7 @@ def run_turn(
             )
             for c in reply.tool_calls:
                 if cancelled.is_set():
-                    return TurnResult("", "cancelled", results)
+                    return TurnResult("", "cancelled", results, calls=calls)
                 called.append((c.name, c.arguments))
                 call(c.name, c.arguments)
         else:
@@ -332,15 +348,15 @@ def run_turn(
         return last[-1]
 
     if cancelled.is_set():
-        return TurnResult("", "cancelled", results)
+        return TurnResult("", "cancelled", results, calls=calls)
     plan.checking()
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
     answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
     if cancelled.is_set():
-        return TurnResult("", "cancelled", results)
+        return TurnResult("", "cancelled", results, calls=calls)
     plan.checked(answer.verified)
     box.response(session, answer.text, answer.verified, answer.problems)
     reply_text = last[-1].strip()
     # Szablonu nie dajemy do historii: model zacząłby go naśladować zamiast wołać narzędzia.
     entry = _history_entry(text, called, "" if from_template else reply_text, answer.verified and not from_template)
-    return TurnResult(answer.text, stop_reason, results, answer.verified, reply_text, entry)
+    return TurnResult(answer.text, stop_reason, results, answer.verified, reply_text, entry, calls, answer.problems, answer.cited_ids)
