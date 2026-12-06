@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Decyzje: plan paliwa na rano</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F1EC}
+a{color:#1E4A7A}a:hover{color:#142A47}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #1E3A5F;outline-offset:2px}
+.serif{font-family:'Lexend',system-ui,sans-serif;letter-spacing:-0.01em}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #F3F1EC; font-family: 'Lexend', system-ui, sans-serif; color: #1F1E1B; font-size: 16px">
+
+<header style="font-family: 'Lexend', system-ui, sans-serif; display: flex; align-items: stretch; height: 54px; background: #1f2326; color: #ffffff; border-bottom: 3px solid #17191b; white-space: nowrap">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 0 16px 0 12px; background: #141618">
+    <svg width="36" height="36" viewBox="0 0 100 100" role="img" aria-label="Logo gołąb.ai"><path d="M50 4C29 4 14 20 14 40C14 63 50 96 50 96C50 96 86 63 86 40C86 20 71 4 50 4Z" fill="#ffffff"></path><path d="M84 29L98 36L84 42Z" fill="#ffffff"></path><circle cx="64" cy="29" r="5" fill="#141618"></circle><path d="M26 46C36 58 54 61 72 52" fill="none" stroke="#141618" stroke-width="7" stroke-linecap="round"></path></svg>
+    <div style="display: flex; flex-direction: column; line-height: 1.05">
+      <span style="font-size: 20px; font-weight: 700; letter-spacing: -0.03em">gołąb.ai</span>
+      <span style="font-size: 11px; color: #b0b5ba">Sztab kryzysowy</span>
+    </div>
+  </div>
+  <nav aria-label="Widoki" style="display: flex; align-items: stretch; border-left: 1px solid #0b0c0d">
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Mapa <span style="font-size: 11px; color: #8c9298; font-weight: 400">F1</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Jednostki <span style="font-size: 11px; color: #8c9298; font-weight: 400">F2</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Baza danych <span style="font-size: 11px; color: #8c9298; font-weight: 400">F3</span></a>
+    <a href="#" aria-current="page" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; background: #ffffff; color: #17191b; text-decoration: none; font-weight: 600; font-size: 13px; box-shadow: inset 0 -3px 0 #1E3A5F">Decyzje <span style="background: #e53935; color: #ffffff; font-weight: 700; font-size: 11px; padding: 0 6px; border-radius: 9px">3</span> <span style="font-size: 11px; color: #8c9298; font-weight: 400">F4</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Misja <span style="font-size: 11px; color: #8c9298; font-weight: 400">F5</span></a>
+  </nav>
+  <div style="flex: 1; min-width: 0"></div>
+  <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #c62828; color: #ffffff; text-decoration: none">
+    <span style="width: 18px; height: 16px; background: #ffffff; clip-path: polygon(50% 0, 100% 100%, 0 100%); display: flex; align-items: flex-end; justify-content: center; color: #c62828; font-weight: 800; font-size: 10px; line-height: 1.4">!</span>
+    <span style="display: flex; flex-direction: column; line-height: 1.1"><span style="font-size: 11px; color: #ffd9d6">Najpilniejsze</span><span style="font-size: 13px; font-weight: 600">Pompownia wody za 2 h 21 min</span></span>
+  </a>
+  <div style="display: flex; flex-direction: column; justify-content: center; line-height: 1.1; padding: 0 14px; border-left: 1px solid #3a3f44">
+    <span style="font-size: 11px; color: #b0b5ba">Świeże dane</span>
+    <span style="font-size: 13px; font-weight: 600">9 z 12 miejsc</span>
+  </div>
+  <div style="display: flex; flex-direction: column; justify-content: center; line-height: 1.1; padding: 0 14px; border-left: 1px solid #3a3f44">
+    <span style="font-size: 11px; color: #b0b5ba">Ostatnia wiadomość</span>
+    <span style="font-size: 13px; font-weight: 600">08:05 · patrol straży</span>
+  </div>
+  <div style="display: flex; align-items: baseline; gap: 7px; padding: 0 14px; background: #141618">
+    <span style="align-self: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1">08:15</span>
+    <span style="align-self: center; font-size: 12px; color: #b0b5ba">sob. 5.12</span>
+  </div>
+  <button aria-label="Tryb nocny" style="width: 50px; display: grid; place-items: center; background: #141618; border: 0; border-left: 1px solid #3a3f44">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eef0f1" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>
+  </button>
+</header>
+
+<div style="background: #E6ECF4; border-bottom: 1px solid #CBD6E5">
+  <div style="max-width: 1240px; margin: 0 auto; padding: 20px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+    <span style="width: 10px; height: 34px; border-radius: 4px; background: #1E3A5F"></span>
+    <div style="flex: 1; min-width: 240px">
+      <p style="margin: 0; font-size: 14px; color: #1E3A5F; font-weight: 600">Decyzja czeka na Ciebie od 8:12</p>
+      <h1 class="serif" style="margin: 2px 0 0; font-size: 24px; font-weight: 600; line-height: 1.15">Plan paliwa na rano</h1>
+    </div>
+    <a href="#" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 6px; border: 1px solid #B8C6D9; background: #FFFFFF; color: #1F1E1B; text-decoration: none; font-weight: 600">Wróć do listy</a>
+  </div>
+</div>
+
+<main style="max-width: 1240px; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+    <section style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 14px 18px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+      <span style="width: 12px; height: 12px; border-radius: 50%; background: #C8361D; flex: none"></span>
+      <p style="margin: 0; font-size: 18px; line-height: 1.35; flex: 1; min-width: 240px"><b>Jeśli nic nie zrobimy,</b> o 10:36 pompownia wody stanie i osiedle Leśne zostanie bez wody.</p>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 16px 18px">
+      <h2 style="margin: 0 0 4px; font-size: 18px; font-weight: 600">Co proponuje plan</h2>
+      <p style="margin: 0 0 14px; color: #6B675E">Cztery kroki, po kolei. Najpierw tam, gdzie paliwo skończy się najszybciej.</p>
+      <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+        <li style="display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border-radius: 6px; background: #F8F6F1">
+          <span style="width: 30px; height: 30px; border-radius: 50%; background: #1E3A5F; color: #FFFFFF; display: grid; place-items: center; font-weight: 600; flex: none">1</span>
+          <span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 18px">Agregat z zakładu komunalnego jedzie na stację Orlik</b><span style="color: #4A4740">Na 2 godziny, żeby dało się zatankować z dystrybutora.</span></span>
+        </li>
+        <li style="display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border-radius: 6px; background: #FFFFFF; border: 1px solid #E4DFD4">
+          <span style="width: 30px; height: 30px; border-radius: 50%; background: #C8361D; color: #FFFFFF; display: grid; place-items: center; font-weight: 600; flex: none">2</span>
+          <span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 18px">Paliwo do pompowni wody</b><span style="color: #4A4740">Najpilniejsze: bez tego osiedle Leśne straci wodę o 10:36.</span></span>
+        </li>
+        <li style="display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border-radius: 6px; background: #F8F6F1">
+          <span style="width: 30px; height: 30px; border-radius: 50%; background: #1E3A5F; color: #FFFFFF; display: grid; place-items: center; font-weight: 600; flex: none">3</span>
+          <span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 18px">Paliwo do sztabu w urzędzie gminy</b><span style="color: #4A4740">Starczy mu do 11:36.</span></span>
+        </li>
+        <li style="display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border-radius: 6px; background: #F8F6F1">
+          <span style="width: 30px; height: 30px; border-radius: 50%; background: #1E3A5F; color: #FFFFFF; display: grid; place-items: center; font-weight: 600; flex: none">4</span>
+          <span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 18px">Paliwo do domu opieki Leśna</b><span style="color: #4A4740">Starczy mu do 12:30. Mieszkają tam 64 osoby.</span></span>
+        </li>
+      </ol>
+      <div style="margin-top: 16px; padding: 14px 16px; border-radius: 6px; background: #EEF5F0; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+        <span style="font-weight: 600; color: #1F5A34">Paliwa wystarczy</span>
+        <span style="color: #2F4A38">zużyjemy tylko małą część tego, co jest na stacji</span>
+        <span style="flex: 1 1 160px; height: 10px; border-radius: 4px; background: #D4E6DA; overflow: hidden"><span style="display: block; width: 4%; height: 100%; background: #2F7D4A"></span></span>
+      </div>
+    </section>
+
+    <details style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 12px 18px">
+      <summary style="cursor: pointer; font-weight: 600">Szczegóły techniczne (litry, kody agregatów, pliki źródłowe)</summary>
+      <p style="margin: 10px 0 0; color: #4A4740; line-height: 1.5">P3 90 l, SZTAB 60 l, DPS 42 l, razem 192 z 8000 l ON. Spalanie ±20%, dojazd 30 min. Źródła: stany.xlsx, agregaty.xlsx.</p>
+    </details>
+  </div>
+
+  <aside aria-label="Twoja decyzja" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="margin: 0; font-size: 18px; font-weight: 600">Twoja decyzja</h2>
+    <p style="margin: 0; color: #4A4740; line-height: 1.45">Zatwierdzasz jako J. Kowalska, w imieniu wójta. Przez 10 sekund możesz cofnąć.</p>
+    <button style="min-height: 56px; border: 0; border-radius: 6px; background: #1E3A5F; color: #FFFFFF; font-weight: 600; font-size: 18px">Zatwierdzam plan</button>
+    <button style="min-height: 48px; border: 1px solid #D9D3C6; border-radius: 6px; background: #FFFFFF; color: #1F1E1B; font-weight: 600">Zapytaj asystenta, dlaczego tak</button>
+    <button style="min-height: 48px; border: 1px solid #E8B4A8; border-radius: 6px; background: #FFFFFF; color: #9B2C17; font-weight: 600">Odrzucam</button>
+    <p style="margin: 4px 0 0; font-size: 14px; color: #6B675E">Plan policzony automatycznie, nie przez AI. Dane sprawdzone 45 minut temu.</p>
+  </aside>
+</main>
+<footer style="font-family: 'Lexend', system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding: 8px 16px; background: #FFFFFF; border-top: 1px solid #E4DFD4; color: #4A4740; font-size: 14px">
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C8361D" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"></path><path d="M3 3l18 18"></path></svg>Sieć: <b style="color: #1F1E1B">brak łączności</b></span>
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="22" height="20" viewBox="0 0 26 24" fill="none" stroke="#4A4740" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="19" height="12" rx="2"></rect><path d="M24 10v4"></path><rect x="4.5" y="8.5" width="9" height="7" fill="#4A4740" stroke="none"></rect></svg>Bateria: <b style="color: #1F1E1B">64%</b>, ok. 3 h 10 min</span>
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A4740" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h13l3 3v13H4z"></path><path d="M8 4v5h8V4M8 20v-6h8v6"></path></svg>Kopia zapasowa: <b style="color: #1F1E1B">07:58</b>, 17 min temu, pendrive sztabu</span>
+  <span style="flex: 1"></span>
+  <span>Dyżur: <b style="color: #1F1E1B">J. Kowalska</b></span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

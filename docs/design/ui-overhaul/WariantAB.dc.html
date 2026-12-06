@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Widok z mapą z nowym panelem</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F1EC}
+a{color:#1E4A7A}a:hover{color:#142A47}
+.serif{font-family:'Lexend',system-ui,sans-serif;letter-spacing:-0.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #1E3A5F;outline-offset:2px}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 640px; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #F3F1EC; color: #1F1E1B; font-family: 'Lexend', system-ui, sans-serif; font-size: 14px; line-height: 1.35">
+
+<header style="display: flex; align-items: stretch; height: 54px; background: #1f2326; color: #ffffff; border-bottom: 3px solid #17191b; white-space: nowrap">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 0 16px 0 12px; background: #141618">
+    <svg width="36" height="36" viewBox="0 0 100 100" role="img" aria-label="Logo gołąb.ai"><path d="M50 4C29 4 14 20 14 40C14 63 50 96 50 96C50 96 86 63 86 40C86 20 71 4 50 4Z" fill="#ffffff"></path><path d="M84 29L98 36L84 42Z" fill="#ffffff"></path><circle cx="64" cy="29" r="5" fill="#141618"></circle><path d="M26 46C36 58 54 61 72 52" fill="none" stroke="#141618" stroke-width="7" stroke-linecap="round"></path></svg>
+    <div style="display: flex; flex-direction: column; line-height: 1.05">
+      <span style="font-size: 20px; font-weight: 700; letter-spacing: -0.03em">gołąb.ai</span>
+      <span style="font-size: 11px; color: #b0b5ba">Sztab kryzysowy</span>
+    </div>
+  </div>
+  <nav aria-label="Widoki" style="display: flex; align-items: stretch; border-left: 1px solid #0b0c0d">
+    <a href="#" aria-current="page" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; background: #ffffff; color: #17191b; text-decoration: none; font-weight: 600; font-size: 13px; box-shadow: inset 0 -3px 0 #2E6F8E">Mapa <span style="font-size: 11px; color: #777; font-weight: 400">F1</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Jednostki <span style="font-size: 11px; color: #8c9298; font-weight: 400">F2</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Baza danych <span style="font-size: 11px; color: #8c9298; font-weight: 400">F3</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Decyzje <span style="background: #e53935; color: #ffffff; font-weight: 700; font-size: 11px; padding: 0 6px; border-radius: 9px">3</span> <span style="font-size: 11px; color: #8c9298; font-weight: 400">F4</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Misja <span style="font-size: 11px; color: #8c9298; font-weight: 400">F5</span></a>
+  </nav>
+  <div style="flex: 1; min-width: 0"></div>
+  <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #c62828; color: #ffffff; text-decoration: none">
+    <span style="width: 18px; height: 16px; background: #ffffff; clip-path: polygon(50% 0, 100% 100%, 0 100%); display: flex; align-items: flex-end; justify-content: center; color: #c62828; font-weight: 800; font-size: 10px; line-height: 1.4">!</span>
+    <span style="display: flex; flex-direction: column; line-height: 1.1"><span style="font-size: 11px; color: #ffd9d6">Najpilniejsze</span><span style="font-size: 13px; font-weight: 600">Pompownia wody za 2 h 21 min</span></span>
+  </a>
+  <div style="display: flex; flex-direction: column; justify-content: center; line-height: 1.1; padding: 0 14px; border-left: 1px solid #3a3f44">
+    <span style="font-size: 11px; color: #b0b5ba">Świeże dane</span>
+    <span style="font-size: 13px; font-weight: 600">9 z 12 miejsc</span>
+  </div>
+  <div style="display: flex; flex-direction: column; justify-content: center; line-height: 1.1; padding: 0 14px; border-left: 1px solid #3a3f44">
+    <span style="font-size: 11px; color: #b0b5ba">Ostatnia wiadomość</span>
+    <span style="font-size: 13px; font-weight: 600">08:05 · patrol straży</span>
+  </div>
+  <div style="display: flex; align-items: baseline; gap: 7px; padding: 0 14px; background: #141618">
+    <span style="align-self: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1">08:15</span>
+    <span style="align-self: center; font-size: 12px; color: #b0b5ba">sob. 5.12</span>
+  </div>
+  <button aria-label="Tryb nocny" style="width: 50px; display: grid; place-items: center; background: #141618; border: 0; border-left: 1px solid #3a3f44">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eef0f1" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>
+  </button>
+</header>
+
+<main style="min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 29vw, 400px); gap: 14px; padding: 14px 16px">
+
+  <section aria-label="Mapa gminy" style="min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border: 1px solid #E4DFD4; border-radius: 8px; overflow: hidden; background: #FFFFFF">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 14px; border-bottom: 1px solid #E4DFD4; background: #FFFFFF">
+      <h2 style="margin: 0; font-size: 18px; font-weight: 600">Mapa gminy Lipnica</h2>
+      <span style="color: #6B675E; font-size: 14px">12 miejsc na mapie</span>
+      <span style="flex: 1"></span>
+      <button style="min-height: 30px; padding: 0 10px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 6px; font-size: 14px; min-height: 44px; padding: 0 14px">Warstwy</button>
+      <button style="min-height: 30px; padding: 0 10px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 6px; font-size: 14px; min-height: 44px; padding: 0 14px">Pokaż wszystkie</button>
+    </div>
+
+    <div style="position: relative; overflow: hidden; background: #f2efe9; min-height: 0; container-type: size; display: grid; place-items: center">
+      <div style="position: relative; width: min(100cqw, 166.67cqh); height: min(100cqh, 60cqw)">
+<svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block">
+<rect width="1000" height="600" fill="#f2efe9"></rect>
+<g fill="#eef0d5" stroke="#d6d9b8" stroke-width="1"><path d="M720 0H1000V140C900 140 800 110 735 30Z"></path><path d="M900 330C950 345 980 335 1000 330V600H720C700 560 680 520 700 500C760 470 840 420 900 330Z"></path><path d="M560 470C600 540 640 570 680 600H430C440 540 460 480 480 470Z"></path><path d="M0 270C60 262 120 258 180 262C170 300 150 330 120 360H0Z"></path><path d="M300 0H700C680 60 650 120 630 150C560 150 470 150 400 120C360 90 330 50 300 0Z"></path><path d="M880 230C930 240 970 240 1000 230V320C960 330 930 320 900 300Z"></path></g>
+<path d="M760 60L960 120M800 30L830 130M880 50L900 135M760 520L1000 400M820 560L1000 470M900 380L940 600M500 520L680 560M560 470L520 600M0 300L150 310M60 262L70 360M420 40L640 110M520 10L560 140" fill="none" stroke="#d6d9b8" stroke-width="1"></path>
+<path d="M0 0H300C330 50 300 90 260 70C200 40 140 50 110 70C100 120 90 190 120 250H0Z" fill="#add19e"></path>
+<path d="M0 420C40 400 120 400 160 430C230 455 260 470 290 520C300 560 300 580 290 600H0Z" fill="#add19e"></path>
+<path d="M250 600C270 560 290 530 330 520" fill="none" stroke="#9cc28d" stroke-width="1"></path>
+<path d="M700 0H1000V60C940 80 880 70 820 40C780 25 740 15 700 0Z" fill="#add19e"></path>
+<path d="M20 340C60 330 130 340 150 370C160 410 130 450 90 455C40 460 10 430 10 400Z" fill="#cdebb0"></path>
+<path d="M30 380C60 365 110 368 125 390C135 410 115 430 80 432C45 434 25 415 30 380Z" fill="#aad3df"></path>
+<g fill="#e0dfdf"><path d="M370 230C450 215 560 210 700 230C760 250 780 320 770 380C740 440 680 480 600 490C520 495 440 470 400 420C370 370 355 300 370 230Z"></path><path d="M125 75C170 70 230 80 280 110C300 140 290 170 250 185C200 195 150 180 125 150Z"></path><path d="M160 470C200 455 260 440 330 440C350 470 330 510 290 530C240 540 190 520 160 500Z"></path><path d="M800 250C830 230 880 240 900 270C905 310 880 335 850 335C815 330 795 300 800 250Z"></path><path d="M800 90C830 80 860 90 865 120C860 150 830 160 805 150C790 130 790 105 800 90Z"></path></g>
+<path d="M530 330H600V380H530Z" fill="#ffffe5" stroke="#c6a389" stroke-width="1"></path>
+<path d="M300 395H375V445H300Z" fill="#ffffe5" stroke="#c6a389" stroke-width="1"></path>
+<path d="M595 160H650V200H595Z" fill="#eeeeee" stroke="#c8c3bb" stroke-width="1"></path>
+<path d="M1000 380C930 420 920 530 820 565C760 585 700 595 620 600" fill="none" stroke="#aad3df" stroke-width="16"></path>
+<path d="M150 370C180 330 230 300 300 290" fill="none" stroke="#aad3df" stroke-width="3"></path>
+<path d="M720 0C760 120 900 140 1000 150 M770 460C860 430 920 360 1000 330 M560 440C600 520 640 560 700 600 M240 262C260 330 300 380 340 420 M0 520C60 500 120 505 170 500" fill="none" stroke="#ac8327" stroke-width="1.4" stroke-dasharray="5 3" opacity=".8"></path>
+<path d="M460 300C470 400 440 510 420 600 M330 170C380 220 420 270 460 300 M560 290C600 240 615 200 620 180C650 110 700 50 720 0 M640 275C650 300 655 320 660 330C700 400 740 430 770 460 M170 500C250 460 290 440 340 420C390 400 430 380 455 360 M110 320C150 300 200 270 240 262 M170 110C230 120 280 140 330 170 M870 300C860 270 850 240 840 226 M830 110C835 150 838 190 840 226 M462 340C520 370 555 400 560 440 M120 80C150 95 160 100 170 110C175 140 190 165 215 175" fill="none" stroke="#c8c3bb" stroke-width="7.5" stroke-linecap="round"></path>
+<path d="M0 255C200 245 380 300 460 300C620 290 800 210 1000 220" fill="none" stroke="#b9b07a" stroke-width="11" stroke-linecap="round"></path>
+<path d="M460 300C470 400 440 510 420 600 M330 170C380 220 420 270 460 300 M560 290C600 240 615 200 620 180C650 110 700 50 720 0 M640 275C650 300 655 320 660 330C700 400 740 430 770 460 M170 500C250 460 290 440 340 420C390 400 430 380 455 360 M110 320C150 300 200 270 240 262 M170 110C230 120 280 140 330 170 M870 300C860 270 850 240 840 226 M830 110C835 150 838 190 840 226 M462 340C520 370 555 400 560 440 M120 80C150 95 160 100 170 110C175 140 190 165 215 175" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"></path>
+<path d="M0 255C200 245 380 300 460 300C620 290 800 210 1000 220" fill="none" stroke="#f7fabf" stroke-width="8.5" stroke-linecap="round"></path>
+<g fill="#d9d0c9" stroke="#c4b6ab" stroke-width=".8"><rect x="367.2" y="302.4" width="12.9" height="7.3" transform="rotate(9.3 373.6 306.1)"></rect><rect x="374.2" y="269.4" width="9.3" height="9.0" transform="rotate(9.3 378.9 273.9)"></rect><rect x="392.3" y="274.0" width="9.5" height="8.7" transform="rotate(8.8 397.1 278.3)"></rect><rect x="404.7" y="306.7" width="10.3" height="9.5" transform="rotate(7.9 409.9 311.4)"></rect><rect x="408.8" y="272.8" width="11.4" height="10.9" transform="rotate(7.9 414.5 278.3)"></rect><rect x="429.9" y="278.4" width="9.9" height="7.5" transform="rotate(6.0 434.8 282.1)"></rect><rect x="480.3" y="311.5" width="11.2" height="9.2" transform="rotate(-5.5 485.9 316.1)"></rect><rect x="530.6" y="303.6" width="10.9" height="9.3" transform="rotate(-9.1 536.1 308.2)"></rect><rect x="523.8" y="270.1" width="13.8" height="9.8" transform="rotate(-9.1 530.7 275.0)"></rect><rect x="548.1" y="264.6" width="14.3" height="9.9" transform="rotate(-10.5 555.2 269.5)"></rect><rect x="574.3" y="298.8" width="9.7" height="8.7" transform="rotate(-11.2 579.1 303.1)"></rect><rect x="566.2" y="264.6" width="11.9" height="7.2" transform="rotate(-11.2 572.2 268.1)"></rect><rect x="589.9" y="293.3" width="12.4" height="10.5" transform="rotate(-11.8 596.1 298.5)"></rect><rect x="582.2" y="257.4" width="12.6" height="9.3" transform="rotate(-11.8 588.5 262.0)"></rect><rect x="606.1" y="290.7" width="14.7" height="8.9" transform="rotate(-12.2 613.5 295.2)"></rect><rect x="599.6" y="256.7" width="13.2" height="9.6" transform="rotate(-12.2 606.2 261.5)"></rect><rect x="625.5" y="287.0" width="10.7" height="8.5" transform="rotate(-12.6 630.8 291.2)"></rect><rect x="617.5" y="254.0" width="11.8" height="7.7" transform="rotate(-12.6 623.4 257.8)"></rect><rect x="659.9" y="275.6" width="10.5" height="8.6" transform="rotate(-12.9 665.1 279.9)"></rect><rect x="652.3" y="245.0" width="11.7" height="9.2" transform="rotate(-12.9 658.2 249.6)"></rect><rect x="676.4" y="275.1" width="14.2" height="8.1" transform="rotate(-12.9 683.5 279.2)"></rect><rect x="668.4" y="238.8" width="14.3" height="10.8" transform="rotate(-12.9 675.5 244.2)"></rect><rect x="731.6" y="262.6" width="10.6" height="7.0" transform="rotate(-12.3 736.9 266.1)"></rect><rect x="723.3" y="226.7" width="12.4" height="10.8" transform="rotate(-12.3 729.5 232.1)"></rect><rect x="748.5" y="257.0" width="12.7" height="9.7" transform="rotate(-11.9 754.9 261.9)"></rect><rect x="766.2" y="254.4" width="14.2" height="10.2" transform="rotate(-11.3 773.3 259.5)"></rect><rect x="761.4" y="219.5" width="9.6" height="9.5" transform="rotate(-11.3 766.3 224.3)"></rect><rect x="823.3" y="242.2" width="9.0" height="7.6" transform="rotate(-9.2 827.8 246.0)"></rect><rect x="839.3" y="238.4" width="14.2" height="9.5" transform="rotate(-8.2 846.4 243.1)"></rect><rect x="856.3" y="203.8" width="9.7" height="10.4" transform="rotate(-7.2 861.1 209.0)"></rect><rect x="878.3" y="237.1" width="11.9" height="7.3" transform="rotate(-6.1 884.2 240.8)"></rect><rect x="474.7" y="335.7" width="9.9" height="9.2" transform="rotate(89.6 479.6 340.3)"></rect><rect x="474.4" y="356.7" width="14.2" height="9.8" transform="rotate(91.9 481.5 361.6)"></rect><rect x="469.4" y="378.1" width="13.6" height="9.1" transform="rotate(94.1 476.2 382.7)"></rect><rect x="436.8" y="395.4" width="10.3" height="10.2" transform="rotate(95.9 442.0 400.5)"></rect><rect x="470.8" y="399.1" width="13.8" height="10.3" transform="rotate(95.9 477.7 404.2)"></rect><rect x="434.0" y="416.6" width="12.1" height="8.4" transform="rotate(97.5 440.0 420.8)"></rect><rect x="463.1" y="462.1" width="11.7" height="10.7" transform="rotate(100.1 468.9 467.5)"></rect><rect x="420.6" y="476.6" width="11.2" height="7.9" transform="rotate(101.1 426.2 480.5)"></rect><rect x="346.8" y="218.5" width="14.0" height="8.9" transform="rotate(46.9 353.8 222.9)"></rect><rect x="377.2" y="191.8" width="9.5" height="9.6" transform="rotate(46.9 381.9 196.6)"></rect><rect x="360.9" y="232.4" width="13.5" height="8.9" transform="rotate(47.1 367.6 236.9)"></rect><rect x="375.4" y="243.9" width="13.8" height="10.9" transform="rotate(46.8 382.3 249.4)"></rect><rect x="399.5" y="221.4" width="14.7" height="9.9" transform="rotate(46.8 406.9 226.3)"></rect><rect x="428.2" y="245.5" width="9.9" height="10.3" transform="rotate(45.1 433.1 250.6)"></rect><rect x="413.7" y="284.7" width="11.1" height="9.2" transform="rotate(43.5 419.3 289.3)"></rect><rect x="578.9" y="280.8" width="10.5" height="8.2" transform="rotate(-53.5 584.2 284.9)"></rect><rect x="588.9" y="266.6" width="11.5" height="7.5" transform="rotate(-55.9 594.6 270.4)"></rect><rect x="561.4" y="247.2" width="11.7" height="9.3" transform="rotate(-55.9 567.2 251.9)"></rect><rect x="598.3" y="250.2" width="14.5" height="9.0" transform="rotate(-58.8 605.6 254.7)"></rect><rect x="571.3" y="232.3" width="9.1" height="8.8" transform="rotate(-58.8 575.9 236.7)"></rect><rect x="616.8" y="214.5" width="11.8" height="9.9" transform="rotate(-65.7 622.7 219.5)"></rect><rect x="587.0" y="201.5" width="12.1" height="9.2" transform="rotate(-65.7 593.1 206.1)"></rect><rect x="637.6" y="166.4" width="14.5" height="8.8" transform="rotate(-64.5 644.9 170.8)"></rect><rect x="606.0" y="150.3" width="12.1" height="9.8" transform="rotate(-64.5 612.1 155.2)"></rect><rect x="623.7" y="292.2" width="11.9" height="10.8" transform="rotate(70.4 629.6 297.5)"></rect><rect x="657.2" y="281.1" width="14.7" height="8.0" transform="rotate(70.4 664.5 285.1)"></rect><rect x="626.2" y="310.6" width="14.0" height="7.5" transform="rotate(71.6 633.2 314.4)"></rect><rect x="678.9" y="332.9" width="14.4" height="7.6" transform="rotate(58.1 686.1 336.7)"></rect><rect x="659.9" y="366.9" width="9.9" height="10.5" transform="rotate(55.7 664.8 372.2)"></rect><rect x="685.9" y="348.5" width="14.7" height="8.6" transform="rotate(55.7 693.3 352.8)"></rect><rect x="668.9" y="386.4" width="14.0" height="7.6" transform="rotate(52.9 675.9 390.3)"></rect><rect x="700.3" y="363.7" width="11.0" height="7.8" transform="rotate(52.9 705.8 367.6)"></rect><rect x="684.6" y="400.1" width="9.1" height="9.2" transform="rotate(50.2 689.2 404.8)"></rect><rect x="709.6" y="378.4" width="11.0" height="9.5" transform="rotate(50.2 715.1 383.2)"></rect><rect x="696.2" y="411.2" width="14.9" height="10.2" transform="rotate(47.8 703.6 416.2)"></rect><rect x="721.2" y="391.9" width="10.6" height="7.2" transform="rotate(47.8 726.5 395.5)"></rect><rect x="711.5" y="426.7" width="9.8" height="8.7" transform="rotate(45.4 716.4 431.1)"></rect><rect x="736.3" y="402.4" width="10.6" height="7.6" transform="rotate(45.4 741.6 406.2)"></rect><rect x="721.6" y="441.1" width="13.2" height="7.4" transform="rotate(43.8 728.2 444.8)"></rect><rect x="737.8" y="451.9" width="9.4" height="10.8" transform="rotate(43.3 742.5 457.3)"></rect><rect x="762.5" y="425.8" width="9.5" height="10.4" transform="rotate(43.3 767.2 431.0)"></rect><rect x="191.4" y="465.0" width="9.7" height="7.6" transform="rotate(-26.5 196.2 468.8)"></rect><rect x="236.1" y="478.1" width="13.6" height="8.2" transform="rotate(-26.2 242.9 482.2)"></rect><rect x="223.0" y="449.6" width="11.1" height="7.1" transform="rotate(-26.2 228.5 453.1)"></rect><rect x="271.4" y="462.8" width="10.1" height="8.9" transform="rotate(-25.4 276.5 467.3)"></rect><rect x="255.2" y="432.9" width="13.9" height="8.7" transform="rotate(-25.4 262.2 437.2)"></rect><rect x="288.9" y="455.9" width="11.4" height="9.0" transform="rotate(-24.7 294.6 460.4)"></rect><rect x="272.7" y="419.7" width="11.1" height="10.3" transform="rotate(-24.7 278.2 424.9)"></rect><rect x="305.2" y="447.7" width="11.4" height="8.4" transform="rotate(-23.9 311.0 451.9)"></rect><rect x="343.1" y="391.1" width="13.0" height="8.1" transform="rotate(-22.7 349.6 395.1)"></rect><rect x="361.3" y="385.8" width="9.9" height="8.8" transform="rotate(-23.8 366.3 390.2)"></rect><rect x="376.1" y="376.1" width="12.3" height="8.0" transform="rotate(-25.4 382.2 380.1)"></rect><rect x="408.9" y="401.2" width="11.1" height="7.0" transform="rotate(-27.2 414.4 404.7)"></rect><rect x="392.9" y="370.6" width="12.0" height="7.8" transform="rotate(-27.2 398.9 374.5)"></rect><rect x="425.6" y="390.4" width="10.6" height="7.4" transform="rotate(-29.7 430.9 394.1)"></rect><rect x="411.4" y="363.7" width="9.1" height="8.2" transform="rotate(-29.7 415.9 367.8)"></rect><rect x="421.9" y="352.4" width="13.5" height="9.6" transform="rotate(-32.8 428.7 357.2)"></rect><rect x="458.5" y="373.3" width="11.3" height="8.3" transform="rotate(-37.3 464.2 377.4)"></rect><rect x="436.2" y="344.7" width="13.3" height="9.6" transform="rotate(-37.3 442.9 349.5)"></rect><rect x="185.2" y="89.3" width="12.8" height="9.9" transform="rotate(11.5 191.6 94.2)"></rect><rect x="195.1" y="127.9" width="12.1" height="9.0" transform="rotate(13.7 201.1 132.4)"></rect><rect x="202.4" y="94.1" width="14.0" height="9.3" transform="rotate(13.7 209.4 98.7)"></rect><rect x="209.9" y="135.4" width="13.2" height="7.9" transform="rotate(16.1 216.5 139.4)"></rect><rect x="235.7" y="107.4" width="14.0" height="9.2" transform="rotate(18.4 242.7 112.1)"></rect><rect x="243.3" y="146.0" width="13.1" height="9.0" transform="rotate(21.0 249.9 150.4)"></rect><rect x="261.0" y="153.6" width="12.0" height="9.1" transform="rotate(23.6 267.0 158.2)"></rect><rect x="273.9" y="123.0" width="13.4" height="8.0" transform="rotate(23.6 280.7 127.0)"></rect><rect x="839.7" y="285.7" width="12.0" height="8.5" transform="rotate(-108.7 845.7 290.0)"></rect><rect x="869.0" y="255.4" width="13.6" height="9.5" transform="rotate(-109.8 875.8 260.2)"></rect><rect x="839.1" y="267.6" width="9.9" height="8.0" transform="rotate(-109.8 844.0 271.6)"></rect><rect x="861.1" y="239.7" width="12.4" height="7.0" transform="rotate(-112.3 867.3 243.2)"></rect><rect x="821.7" y="238.0" width="13.1" height="8.2" transform="rotate(-118.2 828.2 242.0)"></rect><rect x="810.6" y="142.1" width="14.9" height="10.7" transform="rotate(84.4 818.1 147.5)"></rect><rect x="809.2" y="160.9" width="14.8" height="8.8" transform="rotate(85.0 816.6 165.3)"></rect><rect x="846.8" y="176.1" width="12.5" height="7.6" transform="rotate(85.6 853.1 179.9)"></rect><rect x="813.7" y="194.5" width="9.8" height="10.3" transform="rotate(86.1 818.6 199.7)"></rect><rect x="851.1" y="193.0" width="13.2" height="7.9" transform="rotate(86.1 857.7 197.0)"></rect><rect x="817.5" y="214.5" width="9.1" height="7.0" transform="rotate(86.6 822.1 218.0)"></rect><rect x="851.3" y="212.1" width="10.8" height="7.6" transform="rotate(86.6 856.7 215.9)"></rect><rect x="463.6" y="360.0" width="14.0" height="7.0" transform="rotate(29.2 470.6 363.5)"></rect><rect x="483.2" y="326.9" width="9.7" height="10.7" transform="rotate(29.2 488.1 332.3)"></rect><rect x="478.3" y="370.4" width="10.7" height="8.5" transform="rotate(31.8 483.7 374.7)"></rect><rect x="498.3" y="336.9" width="12.5" height="8.4" transform="rotate(31.8 504.5 341.1)"></rect><rect x="495.8" y="378.4" width="9.3" height="7.4" transform="rotate(35.7 500.4 382.1)"></rect><rect x="512.2" y="351.5" width="14.6" height="8.0" transform="rotate(35.7 519.5 355.5)"></rect><rect x="528.6" y="362.3" width="11.2" height="10.8" transform="rotate(40.5 534.2 367.7)"></rect><rect x="516.7" y="400.3" width="12.8" height="10.7" transform="rotate(47.7 523.1 405.6)"></rect><rect x="543.6" y="377.3" width="13.3" height="7.2" transform="rotate(47.7 550.3 380.9)"></rect><rect x="526.4" y="411.1" width="13.5" height="9.6" transform="rotate(56.7 533.2 415.9)"></rect><rect x="553.1" y="394.3" width="14.6" height="7.5" transform="rotate(56.7 560.3 398.1)"></rect><rect x="565.8" y="411.9" width="14.9" height="8.0" transform="rotate(68.9 573.2 415.9)"></rect><rect x="154.4" y="75.5" width="10.3" height="10.6" transform="rotate(29.5 159.6 80.8)"></rect><rect x="162.7" y="147.5" width="10.4" height="8.0" transform="rotate(61.5 167.9 151.5)"></rect><rect x="191.8" y="130.6" width="13.5" height="8.7" transform="rotate(61.5 198.5 134.9)"></rect><rect x="172.7" y="165.9" width="11.3" height="8.4" transform="rotate(48.6 178.3 170.1)"></rect><rect x="207.1" y="151.7" width="12.0" height="9.5" transform="rotate(33.6 213.1 156.5)"></rect></g>
+<g font-family="'Lexend', sans-serif" text-anchor="middle" paint-order="stroke" stroke="#f2efe9" stroke-width="3" stroke-linejoin="round">
+<text x="565" y="262" font-size="24" font-weight="600" fill="#3a3a3a" letter-spacing="1">Lipnica</text>
+<text x="70" y="40" font-size="13" font-style="italic" fill="#4f6b3f">Las Brzozowy</text>
+<text x="230" y="590" font-size="13" font-style="italic" fill="#4f6b3f">Las Dębina</text>
+<text x="78" y="408" font-size="12" font-style="italic" fill="#3d7a95">Zalew</text>
+<text x="905" y="530" font-size="13" font-style="italic" fill="#3d7a95" transform="rotate(-38 905 530)">Kępianka</text>
+<text x="880" y="208" font-size="12" fill="#555" transform="rotate(3 880 208)">ul. Główna</text>
+<text x="215" y="252" font-size="12" fill="#555" transform="rotate(2 215 252)">ul. Główna</text>
+<text x="482" y="470" font-size="11" fill="#555" transform="rotate(-80 482 470)">ul. Szkolna</text>
+<text x="252" y="458" font-size="11" fill="#555" transform="rotate(-20 252 458)">ul. Leśna</text>
+<text x="662" y="120" font-size="11" fill="#555" transform="rotate(-62 662 120)">ul. Stacyjna</text>
+<text x="868" y="355" font-size="12" fill="#666">Kępa</text>
+<text x="205" y="205" font-size="12" fill="#666">Osiedle Leśne</text>
+<text x="925" y="78" font-size="12" fill="#666">Zalesie</text>
+</g>
+</svg>
+<svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none">
+<g fill="none" stroke-linecap="round">
+<path d="M620 180Q480 150 330 170" stroke="#8A5A2B" stroke-width="3" opacity=".75"></path>
+<path d="M620 180Q560 250 460 300" stroke="#8A5A2B" stroke-width="3" opacity=".75"></path>
+<path d="M620 180Q330 330 170 500" stroke="#8A5A2B" stroke-width="2.5" opacity=".5"></path>
+<path d="M110 320Q200 230 330 170" stroke="#2E6F8E" stroke-width="3"></path>
+<path d="M330 170Q250 120 170 110" stroke="#2E6F8E" stroke-width="3"></path>
+<path d="M870 300Q500 60 170 110" stroke="#2E6F8E" stroke-width="2" stroke-dasharray="3 6" opacity=".55"></path>
+<path d="M770 460Q660 470 560 440" stroke="#17191b" stroke-width="2.5" stroke-dasharray="9 6"></path>
+<path d="M560 440Q380 520 170 500" stroke="#8A4B7A" stroke-width="2.5" stroke-dasharray="2 6" opacity=".8"></path>
+<path d="M560 440Q620 380 660 330" stroke="#8A4B7A" stroke-width="2.5" stroke-dasharray="2 6" opacity=".8"></path>
+<path d="M460 300L110 320L170 500L460 300" stroke="#1E3A5F" stroke-width="3" stroke-dasharray="1 8"></path>
+</g>
+<g transform="translate(250 312)"><circle r="11" fill="#1E3A5F" stroke="#ffffff" stroke-width="2"></circle><path d="M-6 2c3-1 4-5 8-5c2 0 4 1 5 3l-3 1c0 3-3 5-7 5l-3 2z" fill="#ffffff"></path></g>
+<text x="250" y="342" text-anchor="middle" font-family="'Lexend', sans-serif" font-size="12" font-weight="600" fill="#1E3A5F" paint-order="stroke" stroke="#ffffff" stroke-width="3">Patrol strażaków</text>
+</svg>
+        <sc-for list="{{ pins }}" as="p" hint-placeholder-count="12">
+          <button onClick="{{ p.pick }}" aria-label="{{ p.aria }}" style="{{ p.pos }}">
+            <sc-if value="{{ p.mark }}" hint-placeholder-val="{{ true }}">
+              <span style="display: block; filter: drop-shadow(0 0 1.5px #ffffff) drop-shadow(0 0 1.5px #ffffff) drop-shadow(0 2px 3px #00000066)"><span style="{{ p.tri }}">{{ p.sym }}</span></span>
+            </sc-if>
+            <span style="{{ p.dot }}"></span>
+            <span style="font-weight: 600; font-size: 12px; white-space: nowrap; background: #FFFFFF; border: 1px solid #E4DFD4; padding: 1px 6px; border-radius: 4px">{{ p.name }}</span>
+            <span style="{{ p.tagStyle }}">{{ p.tag }}</span>
+          </button>
+        </sc-for>
+
+        <div style="position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; border: 1px solid #D9D3C6; border-radius: 6px; overflow: hidden; background: #FFFFFF">
+          <button aria-label="Przybliż" style="width: 44px; height: 44px; border: 0; border-bottom: 1px solid #E4DFD4; background: #FFFFFF; font-size: 18px; font-weight: 600">+</button>
+          <button aria-label="Oddal" style="width: 44px; height: 44px; border: 0; background: #ffffff; font-size: 18px; font-weight: 600">−</button>
+        </div>
+        <div style="position: absolute; left: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #333">
+          <span>500 m</span>
+          <span style="width: 90px; height: 6px; border: 2px solid #333; border-top: 0"></span>
+        </div>
+        <span style="position: absolute; right: 0; bottom: 0; background: #ffffffcc; padding: 1px 6px; font-size: 12px; color: #444">Mapa poglądowa, kopia offline z 01.12</span>
+
+        <sc-if value="{{ sel.show }}" hint-placeholder-val="{{ true }}">
+          <div style="{{ sel.pos }}">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between">
+              <span style="{{ sel.badge }}">{{ sel.sym }} {{ sel.word }}</span>
+              <button onClick="{{ close }}" aria-label="Zamknij" style="width: 44px; height: 44px; border: 0; background: none; font-size: 18px; color: #6B675E">×</button>
+            </div>
+            <h3 style="margin: 4px 0 0; font-size: 18px; font-weight: 600; line-height: 1.1">{{ sel.name }}</h3>
+            <p style="margin: 0 0 6px; color: #6B675E; font-size: 12px">{{ sel.kind }} · {{ sel.age }}</p>
+            <p style="margin: 0 0 6px; font-size: 14px">{{ sel.line }}</p>
+            <sc-for list="{{ sel.links }}" as="l" hint-placeholder-count="2">
+              <div style="display: flex; gap: 8px; padding: 4px 0; border-top: 1px solid #E4DFD4; font-size: 12px"><span style="color: #6B675E; min-width: 52px">{{ l.type }}</span><span>{{ l.text }}</span></div>
+            </sc-for>
+            <p style="margin: 4px 0 0; color: #6B675E; font-size: 12px">Ostatnia wiadomość: {{ sel.pk }}</p>
+            <sc-if value="{{ sel.hasAct }}" hint-placeholder-val="{{ true }}">
+              <button style="margin-top: 8px; width: 100%; min-height: 36px; background: #1E3A5F; color: #FFFFFF; border: 0; border-radius: 6px; font-weight: 600; font-size: 14px; min-height: 44px">{{ sel.act }}</button>
+            </sc-if>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 14px; border-top: 1px solid #E4DFD4; background: #F8F6F1; font-size: 12px">
+      <span style="font-weight: 600">Legenda mapy</span>
+      <span style="display: flex; align-items: center; gap: 7px"><span style="width: 20px; height: 18px; background: #C8361D; clip-path: polygon(50% 0, 100% 100%, 0 100%)"></span>Pilne</span>
+      <span style="display: flex; align-items: center; gap: 7px"><span style="width: 20px; height: 18px; background: #D99A00; clip-path: polygon(50% 0, 100% 100%, 0 100%)"></span>Uwaga</span>
+      <span style="display: flex; align-items: center; gap: 7px"><span style="width: 20px; height: 18px; background: #2F7D4A; clip-path: polygon(50% 0, 100% 100%, 0 100%)"></span>W porządku</span>
+      <span style="display: flex; align-items: center; gap: 7px"><span style="width: 16px; height: 16px; border-radius: 50%; border: 3px solid #C8361D; background: #ffffff"></span>Skutek awarii</span>
+      <span style="display: flex; align-items: center; gap: 7px"><span style="width: 16px; height: 16px; border-radius: 50%; border: 2px dashed #8A857A; background: #ffffff"></span>Brak danych</span>
+      <span style="width: 1px; height: 22px; background: #D9D3C6"></span>
+      <span style="display: flex; align-items: center; gap: 7px; color: #4A4740"><span style="width: 26px; height: 3px; background: #8A5A2B"></span>paliwo</span>
+      <span style="display: flex; align-items: center; gap: 7px; color: #4A4740"><span style="width: 26px; height: 3px; background: #2E6F8E"></span>woda</span>
+      <span style="display: flex; align-items: center; gap: 7px; color: #4A4740"><span style="width: 26px; border-top: 3px dashed #17191b"></span>prąd</span>
+      <span style="display: flex; align-items: center; gap: 7px; color: #4A4740"><span style="width: 26px; border-top: 3px dotted #8A4B7A"></span>leki</span>
+      <span style="display: flex; align-items: center; gap: 7px; color: #4A4740"><span style="width: 26px; border-top: 3px dotted #1E3A5F"></span>trasa patrolu</span>
+    </div>
+  </section>
+
+  <aside aria-label="Asystent i lista spraw" style="color: #1F1E1B; font-size: 14px; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px">
+    <div style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 14px 16px">
+      <label for="ask" class="serif" style="display: block; font-size: 18px; font-weight: 600; margin-bottom: 8px">Zapytaj asystenta</label>
+      <div style="display: flex; align-items: center; gap: 8px; border: 1px solid #D9D3C6; border-radius: 6px; padding: 4px 4px 4px 14px; background: #FDFCFA">
+        <input id="ask" placeholder="Np. co zależy od stacji Orlen?" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14px; min-height: 44px; outline: none">
+        <button aria-label="Wyślij pytanie" style="width: 44px; height: 44px; border-radius: 6px; border: 0; background: #1E3A5F; display: grid; place-items: center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+      </div>
+    </div>
+
+    <div style="min-height: 0; background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: baseline; gap: 10px; padding: 14px 16px 10px">
+        <h2 class="serif" style="margin: 0; font-size: 18px; font-weight: 600">Co robić teraz</h2>
+        <span style="background: #FBE9E4; color: #9B2C17; font-weight: 600; font-size: 14px; padding: 2px 9px; border-radius: 4px">2 pilne</span>
+        <span style="flex: 1"></span>
+        <span style="font-size: 14px; color: #6B675E">z 9 · od najpilniejszej</span>
+      </div>
+
+      <div style="flex: 1; min-height: 0; overflow: auto; padding: 0 14px 12px; display: flex; flex-direction: column; gap: 10px">
+        <article style="border: 1px solid #E4DFD4; background: #FFFFFF; border-radius: 6px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #9B2C17; font-size: 14px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #C8361D"></span>Najpóźniej o 10:36</span>
+            <span style="flex: 1"></span>
+            <span style="background: #F0EEE9; color: #4A4740; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 4px">Paliwo</span>
+          </div>
+          <h3 class="serif" style="margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25">Zatwierdź plan paliwa ze stacji Orlik</h3>
+          <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #3D3A33">Stacja ma paliwo, ale dystrybutor nie ma prądu. Bez planu o 10:36 stanie pompownia i osiedle Leśne zostanie bez wody.</p>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+            <button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #1E3A5F; color: #FFFFFF; font-weight: 600; font-size: 14px">Otwórz decyzję</button>
+            <a href="#" style="font-size: 14px">Skąd to wiem?</a>
+            <span style="flex: 1"></span>
+            <span style="font-size: 12px; color: #6B675E">sprawdzone 45 min temu</span>
+          </div>
+        </article>
+        <article style="border: 1px solid #E4DFD4; background: #FFFFFF; border-radius: 6px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #7A5200; font-size: 14px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #D99A00"></span>Najpóźniej o 11:36</span>
+            <span style="flex: 1"></span>
+            <span style="background: #F0EEE9; color: #4A4740; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 4px">Sztab</span>
+          </div>
+          <h3 class="serif" style="margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25">Paliwo dla agregatu w sztabie</h3>
+          <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #3D3A33">Sztab ma prąd do 11:36. Dowóz z Orlika jest w tym samym planie.</p>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+            <button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #1E3A5F; color: #FFFFFF; font-weight: 600; font-size: 14px">Pokaż w planie</button>
+            <a href="#" style="font-size: 14px">Skąd to wiem?</a>
+            <span style="flex: 1"></span>
+            <span style="font-size: 12px; color: #6B675E">sprawdzone 45 min temu</span>
+          </div>
+        </article>
+        <article style="border: 1px solid #E4DFD4; background: #FFFFFF; border-radius: 6px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #6B675E; font-size: 14px"><span style="width: 10px; height: 10px; border-radius: 50%; border: 2px dashed #8A857A; box-sizing: border-box"></span>Brak danych</span>
+            <span style="flex: 1"></span>
+            <span style="background: #F0EEE9; color: #4A4740; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 4px">Opieka</span>
+          </div>
+          <h3 class="serif" style="margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25">Sprawdź dom opieki Leśna</h3>
+          <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #3D3A33">Sam nie przysłał danych. Patrol strażaków będzie tam o 8:50. Mieszkają tam 64 osoby.</p>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+            <a href="#" style="font-size: 14px">Skąd to wiem?</a>
+            <span style="flex: 1"></span>
+            <span style="font-size: 12px; color: #6B675E">brak danych</span>
+          </div>
+        </article>
+      </div>
+      <a href="#" style="padding: 10px 16px 14px; border-top: 1px solid #ECE7DC; font-size: 14px">Pokaż 6 kolejnych spraw</a>
+    </div>
+  </aside>
+</main>
+
+<footer style="font-family: 'Lexend', system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding: 8px 16px; background: #FFFFFF; border-top: 1px solid #E4DFD4; color: #4A4740; font-size: 14px">
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C8361D" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"></path><path d="M3 3l18 18"></path></svg>Sieć: <b style="color: #1F1E1B">brak łączności</b></span>
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="22" height="20" viewBox="0 0 26 24" fill="none" stroke="#4A4740" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="19" height="12" rx="2"></rect><path d="M24 10v4"></path><rect x="4.5" y="8.5" width="9" height="7" fill="#4A4740" stroke="none"></rect></svg>Bateria: <b style="color: #1F1E1B">64%</b>, ok. 3 h 10 min</span>
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A4740" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h13l3 3v13H4z"></path><path d="M8 4v5h8V4M8 20v-6h8v6"></path></svg>Kopia zapasowa: <b style="color: #1F1E1B">07:58</b>, 17 min temu, pendrive sztabu</span>
+  <span style="flex: 1"></span>
+  <span>Dyżur: <b style="color: #1F1E1B">J. Kowalska</b></span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: null }; }
+  renderVals() {
+    const C = { red: '#C8361D', wait: '#D99A00', ok: '#2F7D4A' };
+    const INK = { red: '#FFFFFF', wait: '#1F1E1B', ok: '#FFFFFF' };
+    const S = { red: ['!', 'Pilne'], wait: ['…', 'Uwaga'], ok: ['✓', 'W porządku'], hit: ['○', 'Skutek awarii'], unk: ['?', 'Brak danych'], none: ['○', 'Bez zgłoszeń'] };
+    const U = [
+      { id: 'p3', n: 'Pompownia wody', k: 'Woda', x: 330, y: 170, st: 'red', tag: 'paliwo do 10:36', line: 'Paliwa wystarczy do 10:36. Potem osiedle Leśne zostanie bez wody.', age: 'sprawdzone 45 min temu', pk: '7:58, patrol strażaków', act: 'Otwórz decyzję', links: [['woda', 'bierze z: wodociąg'], ['woda', 'daje: osiedle Leśne, ok. 1200 osób'], ['paliwo', 'dowóz: stacja Orlik, w planie']] },
+      { id: 'orlik', n: 'Stacja Orlik', k: 'Paliwo', x: 620, y: 180, st: 'red', tag: 'stacja bez prądu', line: 'Paliwa jest dużo, ale dystrybutor nie działa bez prądu.', age: 'sprawdzone 45 min temu', pk: '7:58, patrol strażaków', act: 'Otwórz decyzję', links: [['paliwo', 'czekają: pompownia, sztab, dom opieki']] },
+      { id: 'sztab', n: 'Sztab, urząd gminy', k: 'Sztab', x: 460, y: 300, st: 'wait', tag: 'prąd do 11:36', line: 'Agregat sztabu ma paliwo do 11:36. Dowóz jest w planie.', age: 'sprawdzone 45 min temu', pk: 'na miejscu', links: [['paliwo', 'dowóz: stacja Orlik, w planie']] },
+      { id: 'dps', n: 'Dom opieki Leśna', k: 'Opieka, 64 osoby', x: 170, y: 500, st: 'wait', tag: 'patrol w drodze', line: 'Sam nie przysłał danych. Według arkusza gminy paliwa do 12:30. Patrol strażaków będzie o 8:50.', age: 'nie odzywa się', pk: 'brak', links: [['paliwo', 'dowóz: stacja Orlik, w planie'], ['leki', 'insulina: apteka Pod Lipą']] },
+      { id: 'szkola', n: 'Szkoła, punkt ciepła', k: 'Schronienie', x: 340, y: 420, st: 'wait', tag: '42 osoby, zimno', line: '42 osoby w sali, 14°C. Poprosili o 30 koców o 7:45.', age: 'sprawdzone 30 min temu', pk: '7:45, goniec', links: [] },
+      { id: 'suw', n: 'Wodociąg', k: 'Woda', x: 110, y: 320, st: 'unk', tag: 'brak danych od 1:15', line: 'Ostatnia wiadomość o 1:15. Nie wiemy, ile jest wody i paliwa.', age: 'sprawdzone 7 h temu', pk: '1:15, goniec', act: 'Wyślij patrol po dane', links: [['woda', 'daje: pompownia wody']] },
+      { id: 'apteka', n: 'Apteka Pod Lipą', k: 'Leki', x: 560, y: 440, st: 'ok', tag: 'insulina ma prąd', line: 'Lodówka z insuliną ma prąd od strażaków do 14:20.', age: 'sprawdzone 17 min temu', pk: '7:58, patrol strażaków', links: [['prąd', 'z: remiza w Starej Woli'], ['leki', 'dla: dom opieki, ośrodek zdrowia']] },
+      { id: 'osp', n: 'Remiza Stara Wola', k: 'Straż pożarna', x: 770, y: 460, st: 'ok', tag: 'prąd do 14:20', line: 'Agregat zatankowany z zapasu remizy o 6:50. Zasila też aptekę.', age: 'sprawdzone 17 min temu', pk: '7:58, patrol strażaków', links: [['prąd', 'dla: apteka Pod Lipą']] },
+      { id: 'zdrowie', n: 'Ośrodek zdrowia', k: 'Zdrowie', x: 660, y: 330, st: 'ok', tag: 'prąd do 15:10', line: 'Agregat zatankowany, wystarczy do 15:10. Trzech pacjentów na tlenie.', age: 'sprawdzone 1,5 h temu', pk: '6:40, patrol strażaków', links: [['leki', 'z: apteka Pod Lipą']] },
+      { id: 'osiedle', n: 'Osiedle Leśne', k: 'Mieszkańcy, ok. 1200 osób', x: 170, y: 110, st: 'hit', tag: 'bez wody od 10:36', line: 'Wodę daje tylko pompownia. Zapas: woda w butelkach w sklepie w Kępie.', age: 'sprawdzone godzinę temu', pk: '7:15, goniec', links: [['woda', 'z: pompownia wody'], ['woda', 'zapas: sklep w Kępie']] },
+      { id: 'sklep', n: 'Sklep w Kępie', k: 'Zaopatrzenie', x: 870, y: 300, st: 'none', tag: 'woda w butelkach', line: 'Ma wodę w butelkach i chleb do 10:00. Kasy nie działają.', age: 'sprawdzone godzinę temu', pk: '7:00, goniec', links: [['woda', 'zapas dla: osiedle Leśne']] },
+      { id: 'policja', n: 'Posterunek policji', k: 'Porządek', x: 830, y: 110, st: 'none', tag: '2 radiowozy', line: 'Dwa radiowozy na chodzie. Patrol o 8:40.', age: 'sprawdzone 50 min temu', pk: '7:25, radio', links: [] }
+    ];
+    const tri = (st, sz) => `width: ${sz}px; height: ${Math.round(sz * .88)}px; background: ${C[st]}; clip-path: polygon(50% 0, 100% 100%, 0 100%); display: flex; align-items: flex-end; justify-content: center; color: ${INK[st]}; font-weight: 600; font-size: ${Math.round(sz * .46)}px; line-height: 1.35`;
+    const pins = U.map(u => {
+      const on = u.id === this.state.sel;
+      const ring = u.st === 'hit' ? '4px solid #C8361D' : u.st === 'unk' ? '2px dashed #8A857A' : '2px solid #4A4740';
+      const loud = u.st === 'red' || u.st === 'hit';
+      return {
+        name: u.n, tag: u.tag, sym: S[u.st][0], mark: !!C[u.st], aria: `${u.n}: ${S[u.st][1]}`,
+        pick: () => this.setState({ sel: u.id }),
+        pos: `position: absolute; left: ${u.x / 10}%; top: ${u.y / 6}%; transform: translate(-50%, -48px); display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 3px; color: #17191b; border-radius: 6px; ${on ? 'outline: 3px solid #1E3A5F; outline-offset: 1px; background: #ffffff99;' : ''}`,
+        tri: C[u.st] ? tri(u.st, 38) : '',
+        dot: `width: 18px; height: 18px; border-radius: 50%; background: #ffffff; border: ${ring}; ${C[u.st] ? '' : 'margin-top: 36px;'}`,
+        tagStyle: `font-size: 12px; white-space: nowrap; background: #FFFFFF; padding: 0 6px; border-radius: 4px; color: ${loud ? '#9B2C17' : '#4A4740'}; font-weight: ${loud ? 600 : 400}`
+      };
+    });
+    const s = U.find(u => u.id === this.state.sel);
+    const sel = { show: !!s };
+    if (s) {
+      const right = s.x < 640;
+      const cy = Math.min(Math.max(s.y, 150), 450);
+      const bc = C[s.st];
+      Object.assign(sel, {
+        name: s.n, kind: s.k, line: s.line, pk: s.pk, age: s.age, sym: S[s.st][0], word: S[s.st][1],
+        pos: `position: absolute; left: ${s.x / 10}%; top: ${cy / 6}%; transform: translate(${right ? '26px' : 'calc(-100% - 26px)'}, -50%); width: 250px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 8px; padding: 10px 14px 12px; box-shadow: 0 4px 14px #1F1E1B1f`,
+        badge: `font-weight: 600; font-size: 12px; padding: 1px 8px; border-radius: 4px; ${bc ? `background: ${bc}; color: ${INK[s.st]};` : `border: 2px ${s.st === 'unk' ? 'dashed #8A857A' : 'solid #C8361D'}; color: ${s.st === 'unk' ? '#4A4740' : '#9B2C17'};`}`,
+        links: s.links.map(([type, text]) => ({ type, text })), hasAct: !!s.act, act: s.act || ''
+      });
+    }
+    return { pins, sel, close: () => this.setState({ sel: null }) };
+  }
+}
+</script>
+</body>
+</html>

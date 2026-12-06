@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Słownik: z kodu na ludzki</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.serif{font-family:'Lexend',system-ui,sans-serif;letter-spacing:-0.01em}
+.code{font-family:ui-monospace,Consolas,monospace;font-size:14px;color:#1E3A5F;background:#EEF1F6;padding:1px 6px;border-radius:4px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1.15fr) minmax(0,.9fr);gap:12px;align-items:center;padding:11px 0;border-top:1px solid #ECE7DC;font-size:14px}
+.arr{color:#B4AC9C;text-align:center}
+.where{font-size:14px;color:#6B675E}
+</style>
+</helmet>
+<div style="width: 1240px; min-height: 1080px; box-sizing: border-box; padding: 44px; background: #F3F1EC; font-family: 'Lexend', system-ui, sans-serif; color: #1F1E1B; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 32px; align-items: start">
+
+<section style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 24px 26px">
+  <h1 class="serif" style="margin: 0 0 4px; font-size: 24px; font-weight: 600">Słownik: z kodu na ludzki</h1>
+  <p style="margin: 0 0 16px; color: #6B675E; font-size: 16px">Każdy tekst w apce przechodzi przez ten filtr. Kod zostaje w danych, na ekran idzie zdanie.</p>
+  <div class="row" style="border-top: 0; font-size: 14px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #6B675E"><span>Dziś w apce</span><span></span><span>Zamiast tego</span><span>Oryginał zostaje</span></div>
+  <div class="row"><span><span class="code">AGR-SZTAB</span> <span class="code">AGR-P3</span></span><span class="arr">→</span><span>agregat w sztabie, agregat pompowni wody</span><span class="where">pod „Skąd to wiem?”</span></div>
+  <div class="row"><span><span class="code">AGR-SZP-POW</span> <span class="code">AGR-DPS</span></span><span class="arr">→</span><span>agregat szpitala, agregat domu opieki</span><span class="where">pod „Skąd to wiem?”</span></div>
+  <div class="row"><span><span class="code">SUW-1</span> (zasila <span class="code">Z1</span>)</span><span class="arr">→</span><span>stacja uzdatniania wody dla Żółtańc</span><span class="where">nazwa miejsca zamiast numeru strefy</span></div>
+  <div class="row"><span>etykieta <b>Placówka</b></span><span class="arr">→</span><span>rodzaj z ikoną: Paliwo, Woda, Prąd, Szpital, Opieka, Leki</span><span class="where">„placówka” znika z ekranu</span></div>
+  <div class="row"><span>do 06:15–07:51</span><span class="arr">→</span><span><b>Najpóźniej o 6:15</b></span><span class="where">widełki w szczegółach</span></div>
+  <div class="row"><span>25000 l ON i 18000 l PB</span><span class="arr">→</span><span>paliwa jest dużo (ok. 43 tys. litrów)</span><span class="where">rozbicie ON/PB w szczegółach</span></div>
+  <div class="row"><span>przyłącze 20 kW</span><span class="arr">→</span><span style="color: #6B675E">nie pokazujemy</span><span class="where">tylko w trybie technicznym</span></div>
+  <div class="row"><span><span class="code">ev:79f51044</span> · dane 54 min temu</span><span class="arr">→</span><span>sprawdzone godzinę temu</span><span class="where">identyfikator pod „Skąd to wiem?”</span></div>
+  <div class="row"><span>KOLEJKA (LICZY KOD, PRZYCZYNY PRZED SKUTKAMI)</span><span class="arr">→</span><span>Od najpilniejszej. Kolejność liczy program, nie AI.</span><span class="where">—</span></div>
+  <div class="row"><span><span class="code">PLAN-74ce09d5b477</span> · liczył kod, nie asystent</span><span class="arr">→</span><span>Plan policzony automatycznie</span><span class="where">numer planu w historii</span></div>
+  <div class="row"><span>Uruchom dystrybutor (agregat → stacja)</span><span class="arr">→</span><span>Wyślij agregat na stację</span><span class="where">—</span></div>
+  <div class="row"><span>Horodyszcze (mieszkańcy)</span><span class="arr">→</span><span>mieszkańcy Horodyszcza</span><span class="where">—</span></div>
+  <div class="row"><span><span class="code">OSP-1</span>, DPS, SP</span><span class="arr">→</span><span>patrol strażaków, dom opieki, szkoła</span><span class="where">skróty tylko na mapie, z legendą</span></div>
+  <div class="row"><span>1450 osób między 06:54 a 09:18</span><span class="arr">→</span><span>około 1450 osób, najpóźniej o 6:54</span><span class="where">—</span></div>
+</section>
+
+<aside style="display: flex; flex-direction: column; gap: 16px">
+  <div style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 22px 22px">
+    <h2 class="serif" style="margin: 0 0 12px; font-size: 18px; font-weight: 600">5 zasad dla każdej karty</h2>
+    <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.4">
+      <li><b>Tytuł mówi, co zrobić.</b> Czasownik na początku, pełne nazwy miejsc.</li>
+      <li><b>Najwyżej jedna godzina i jedna liczba</b> na kartę. Liczba to zwykle ludzie.</li>
+      <li><b>Kody, numery i źródła</b> tylko pod „Skąd to wiem?”.</li>
+      <li><b>Zaokrąglaj:</b> „około 750 osób”, „godzinę temu”.</li>
+      <li><b>Kolor znaczy tylko stan:</b> pilne, uwaga, w porządku. Nigdy rodzaj.</li>
+    </ol>
+  </div>
+  <div style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 22px">
+    <h2 class="serif" style="margin: 0 0 8px; font-size: 18px; font-weight: 600">Tryb techniczny</h2>
+    <p style="margin: 0 0 14px; font-size: 16px; line-height: 1.45; color: #3D3A33">Dla informatyka gminy: jeden przełącznik w Ustawieniach przywraca kody i widełki. Domyślnie wyłączony.</p>
+    <label style="display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600">
+      <span style="width: 46px; height: 28px; border-radius: 4px; background: #D9D3C6; position: relative; flex: none"><span style="position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px #0003"></span></span>
+      Pokaż kody i szczegóły
+    </label>
+  </div>
+  <div style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; padding: 22px">
+    <p style="margin: 0 0 6px; font-weight: 600; font-size: 14px">Rozwinięte „Skąd to wiem?”</p>
+    <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #3D3A33">Agregaty: <span class="code">AGR-P3</span> <span class="code">AGR-SZTAB</span><br>Termin: 6:15 (najgorzej) – 7:51 (najlepiej)<br>Źródło: [plik lub meldunek]<br>Ślad: <span class="code">ev:79f51044</span></p>
+  </div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

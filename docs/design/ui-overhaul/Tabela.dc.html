@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Jednostki: tabela w stylu arkusza</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F1EC}
+a{color:#1E4A7A}a:hover{color:#142A47}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #5A55A6;outline-offset:2px}
+.serif{font-family:'Lexend',system-ui,sans-serif;letter-spacing:-0.01em}
+.sh th,.sh td{border-right:1px solid #E4DFD4;border-bottom:1px solid #E4DFD4;padding:0 12px;height:44px;text-align:left;white-space:nowrap}
+.sh .col th{height:22px;font-size:12px;font-weight:600;color:#8A857A;text-align:center;background:#F1EEE7;padding:0}
+.sh .hd th{background:#F8F6F1;font-size:14px;font-weight:600;color:#3D3A33;position:sticky;top:0}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #F3F1EC; font-family: 'Lexend', system-ui, sans-serif; color: #1F1E1B; font-size: 16px">
+
+<header style="font-family: 'Lexend', system-ui, sans-serif; display: flex; align-items: stretch; height: 54px; background: #1f2326; color: #ffffff; border-bottom: 3px solid #17191b; white-space: nowrap">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 0 16px 0 12px; background: #141618">
+    <svg width="36" height="36" viewBox="0 0 100 100" role="img" aria-label="Logo gołąb.ai"><path d="M50 4C29 4 14 20 14 40C14 63 50 96 50 96C50 96 86 63 86 40C86 20 71 4 50 4Z" fill="#ffffff"></path><path d="M84 29L98 36L84 42Z" fill="#ffffff"></path><circle cx="64" cy="29" r="5" fill="#141618"></circle><path d="M26 46C36 58 54 61 72 52" fill="none" stroke="#141618" stroke-width="7" stroke-linecap="round"></path></svg>
+    <div style="display: flex; flex-direction: column; line-height: 1.05">
+      <span style="font-size: 20px; font-weight: 700; letter-spacing: -0.03em">gołąb.ai</span>
+      <span style="font-size: 11px; color: #b0b5ba">Sztab kryzysowy</span>
+    </div>
+  </div>
+  <nav aria-label="Widoki" style="display: flex; align-items: stretch; border-left: 1px solid #0b0c0d">
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Mapa <span style="font-size: 11px; color: #8c9298; font-weight: 400">F1</span></a>
+    <a href="#" aria-current="page" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; background: #ffffff; color: #17191b; text-decoration: none; font-weight: 600; font-size: 13px; box-shadow: inset 0 -3px 0 #5A55A6">Jednostki <span style="font-size: 11px; color: #8c9298; font-weight: 400">F2</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Baza danych <span style="font-size: 11px; color: #8c9298; font-weight: 400">F3</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Decyzje <span style="background: #e53935; color: #ffffff; font-weight: 700; font-size: 11px; padding: 0 6px; border-radius: 9px">3</span> <span style="font-size: 11px; color: #8c9298; font-weight: 400">F4</span></a>
+    <a href="#" style="display: flex; align-items: center; gap: 5px; padding: 0 10px; color: #eef0f1; text-decoration: none; font-weight: 500; font-size: 13px; border-right: 1px solid #3a3f44">Misja <span style="font-size: 11px; color: #8c9298; font-weight: 400">F5</span></a>
+  </nav>
+  <div style="flex: 1; min-width: 0"></div>
+  <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #c62828; color: #ffffff; text-decoration: none">
+    <span style="width: 18px; height: 16px; background: #ffffff; clip-path: polygon(50% 0, 100% 100%, 0 100%); display: flex; align-items: flex-end; justify-content: center; color: #c62828; font-weight: 800; font-size: 10px; line-height: 1.4">!</span>
+    <span style="display: flex; flex-direction: column; line-height: 1.1"><span style="font-size: 11px; color: #ffd9d6">Najpilniejsze</span><span style="font-size: 13px; font-weight: 600">Pompownia wody za 2 h 21 min</span></span>
+  </a>
+  <div style="display: flex; flex-direction: column; justify-content: center; line-height: 1.1; padding: 0 14px; border-left: 1px solid #3a3f44">
+    <span style="font-size: 11px; color: #b0b5ba">Świeże dane</span>
+    <span style="font-size: 13px; font-weight: 600">9 z 12 miejsc</span>
+  </div>
+  <div style="display: flex; flex-direction: column; justify-content: center; line-height: 1.1; padding: 0 14px; border-left: 1px solid #3a3f44">
+    <span style="font-size: 11px; color: #b0b5ba">Ostatnia wiadomość</span>
+    <span style="font-size: 13px; font-weight: 600">08:05 · patrol straży</span>
+  </div>
+  <div style="display: flex; align-items: baseline; gap: 7px; padding: 0 14px; background: #141618">
+    <span style="align-self: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1">08:15</span>
+    <span style="align-self: center; font-size: 12px; color: #b0b5ba">sob. 5.12</span>
+  </div>
+  <button aria-label="Tryb nocny" style="width: 50px; display: grid; place-items: center; background: #141618; border: 0; border-left: 1px solid #3a3f44">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eef0f1" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>
+  </button>
+</header>
+
+<div style="background: #EEEDF7; border-bottom: 1px solid #DCD9EE">
+  <div style="max-width: 1240px; margin: 0 auto; padding: 20px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+    <span style="width: 10px; height: 34px; border-radius: 4px; background: #5A55A6"></span>
+    <div style="flex: 1; min-width: 240px">
+      <h1 class="serif" style="margin: 0; font-size: 24px; font-weight: 600">Jednostki</h1>
+      <p style="margin: 2px 0 0; color: #4A4766">Wszystkie miejsca w gminie, które przysyłają dane albo powinny.</p>
+    </div>
+  </div>
+</div>
+
+<main style="max-width: 1240px; margin: 0 auto; padding: 20px 24px 28px; display: flex; flex-direction: column; gap: 12px">
+
+  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+    <label style="display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-height: 44px; padding: 0 14px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 6px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B675E" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Szukaj jednostki</span>
+      <input placeholder="Szukaj, np. apteka" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; outline: none">
+    </label>
+    <button style="min-height: 44px; padding: 0 14px; border: 1px solid #D9D3C6; border-radius: 6px; background: #FFFFFF">Najpilniejsze na górze ▾</button>
+    <button style="min-height: 44px; padding: 0 14px; border: 1px solid #D9D3C6; border-radius: 6px; background: #FFFFFF">Pobierz do Excela</button>
+  </div>
+
+  <div style="background: #FFFFFF; border: 1px solid #E4DFD4; border-radius: 8px; overflow: hidden">
+    <div style="display: flex; align-items: stretch; border-bottom: 1px solid #D9D3C6; min-height: 44px">
+      <span style="display: flex; align-items: center; padding: 0 14px; background: #F1EEE7; border-right: 1px solid #D9D3C6; font-size: 14px; font-weight: 600; color: #4A4766; white-space: nowrap">Wiersz {{ selNo }}</span>
+      <span style="display: flex; align-items: center; padding: 8px 14px; font-size: 14px; line-height: 1.35"><b style="margin-right: 6px">{{ selName }}:</b> {{ selLine }}</span>
+    </div>
+
+    <div style="overflow-x: auto">
+      <table class="sh" style="width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums">
+        <thead>
+          <tr class="col"><th style="width: 44px"></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th></tr>
+          <tr class="hd"><th style="background: #F1EEE7"></th><th>Jednostka</th><th>Rodzaj</th><th>Stan</th><th style="min-width: 220px">Paliwa starczy do</th><th style="text-align: right">Ludzie</th><th>Ostatni kontakt</th></tr>
+        </thead>
+        <tbody>
+          <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+            <tr onClick="{{ r.pick }}" style="{{ r.tr }}">
+              <td style="{{ r.num }}">{{ r.no }}</td>
+              <td style="{{ r.first }}"><button onClick="{{ r.pick }}" aria-pressed="{{ r.on }}" style="width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-align: left">{{ r.n }}</button></td>
+              <td style="color: #4A4740">{{ r.kind }}</td>
+              <td style="{{ r.stCell }}"><span style="{{ r.stDot }}"></span>{{ r.stWord }}</td>
+              <td>
+                <span style="display: flex; align-items: center; gap: 10px">
+                  <span style="flex: 1; height: 18px; background: #F3F1EC; border-radius: 3px; overflow: hidden"><span style="{{ r.bar }}"></span></span>
+                  <span style="{{ r.untilStyle }}">{{ r.until }}</span>
+                </span>
+              </td>
+              <td style="text-align: right">{{ r.ppl }}</td>
+              <td style="{{ r.contactStyle }}">{{ r.contact }}</td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="display: flex; align-items: stretch; flex-wrap: wrap; border-top: 1px solid #D9D3C6; background: #F8F6F1">
+      <sc-for list="{{ sheets }}" as="s" hint-placeholder-count="5">
+        <button onClick="{{ s.pick }}" style="{{ s.st }}">{{ s.label }}</button>
+      </sc-for>
+      <span style="flex: 1"></span>
+      <span style="display: flex; align-items: center; padding: 0 14px; font-size: 14px; color: #6B675E; white-space: nowrap">{{ status }}</span>
+    </div>
+  </div>
+</main>
+<footer style="font-family: 'Lexend', system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding: 8px 16px; background: #FFFFFF; border-top: 1px solid #E4DFD4; color: #4A4740; font-size: 14px">
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C8361D" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"></path><path d="M3 3l18 18"></path></svg>Sieć: <b style="color: #1F1E1B">brak łączności</b></span>
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="22" height="20" viewBox="0 0 26 24" fill="none" stroke="#4A4740" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="19" height="12" rx="2"></rect><path d="M24 10v4"></path><rect x="4.5" y="8.5" width="9" height="7" fill="#4A4740" stroke="none"></rect></svg>Bateria: <b style="color: #1F1E1B">64%</b>, ok. 3 h 10 min</span>
+  <span style="display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A4740" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h13l3 3v13H4z"></path><path d="M8 4v5h8V4M8 20v-6h8v6"></path></svg>Kopia zapasowa: <b style="color: #1F1E1B">07:58</b>, 17 min temu, pendrive sztabu</span>
+  <span style="flex: 1"></span>
+  <span>Dyżur: <b style="color: #1F1E1B">J. Kowalska</b></span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":960}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 'dps', sheet: 'all' }; }
+  renderVals() {
+    const D = [
+      { id: 'p3', n: 'Pompownia P3', kind: 'Woda', st: 'red', until: 'do 10:36', h: 2.35, ppl: '1 200', contact: '45 min temu', line: 'paliwa do 10:36. Od niej zależy woda na osiedlu Leśnym.', tags: ['woda'] },
+      { id: 'orlik', n: 'Stacja Orlik', kind: 'Paliwo', st: 'red', until: 'stacja bez prądu', h: null, ppl: '—', contact: '45 min temu', line: 'ma dużo paliwa, ale dystrybutor nie działa bez prądu.', tags: ['paliwo'] },
+      { id: 'sztab', n: 'Sztab, urząd gminy', kind: 'Sztab', st: 'wait', until: 'do 11:36', h: 3.35, ppl: '—', contact: 'na miejscu', line: 'paliwa do 11:36, w planie dowóz z Orlika.', tags: ['paliwo'] },
+      { id: 'dps', n: 'DPS Leśna', kind: 'Opieka', st: 'wait', until: 'do 12:30', h: 4.25, ppl: '64', contact: 'nie odzywa się', line: 'sam nie przysłał danych. Według arkusza gminy paliwa do 12:30. Pojechał patrol strażaków.', tags: ['opieka'] },
+      { id: 'suw', n: 'Wodociąg SUW', kind: 'Woda', st: 'unk', until: 'brak danych', h: null, ppl: '—', contact: 'brak', line: 'brak danych, trzeba zapytać.', tags: ['woda'] },
+      { id: 'apt', n: 'Apteka Pod Lipą', kind: 'Leki', st: 'unk', until: 'brak danych', h: null, ppl: '—', contact: 'brak', line: 'brak danych, trzeba zapytać.', tags: ['opieka'] }
+    ];
+    const ST = {
+      red: { w: 'Pilne', bg: '#FBE9E4', ink: '#9B2C17', dot: '#C8361D', bar: '#E07A63' },
+      wait: { w: 'Uwaga', bg: '#FFF4DB', ink: '#7A5200', dot: '#D99A00', bar: '#E9BE5C' },
+      unk: { w: 'Brak danych', bg: '#FFFFFF', ink: '#6B675E', dot: null, bar: '#D9D3C6' }
+    };
+    const sheet = this.state.sheet;
+    const vis = D.filter((d) => sheet === 'all' || (sheet === 'red' ? d.st === 'red' : d.tags.indexOf(sheet) >= 0));
+    const rows = vis.map((d, i) => {
+      const s = ST[d.st];
+      const on = d.id === this.state.sel;
+      const pct = d.h == null ? 0 : Math.min(100, Math.round(d.h / 6 * 100));
+      return {
+        no: i + 1, n: d.n, on: on ? 'true' : 'false', kind: d.kind, until: d.until, ppl: d.ppl, contact: d.contact, stWord: s.w,
+        pick: () => this.setState({ sel: d.id }),
+        tr: 'cursor: pointer; background: ' + (on ? '#F4F3FB' : '#FFFFFF') + (on ? '; outline: 2px solid #5A55A6; outline-offset: -2px' : ''),
+        num: 'text-align: center; font-size: 12px; color: ' + (on ? '#FFFFFF' : '#8A857A') + '; background: ' + (on ? '#5A55A6' : '#F1EEE7') + '; padding: 0',
+        first: 'font-weight: 600; position: sticky; left: 0; background: inherit',
+        stCell: 'background: ' + s.bg + '; color: ' + s.ink + '; font-weight: 600; font-size: 14px',
+        stDot: s.dot ? 'display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; background: ' + s.dot : 'display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; border: 2px dashed #8A857A; box-sizing: border-box',
+        bar: 'display: block; height: 100%; width: ' + pct + '%; background: ' + s.bar,
+        untilStyle: 'min-width: 112px; font-size: 14px; ' + (d.h == null ? 'color: #6B675E; font-style: italic' : 'font-weight: 600'),
+        contactStyle: d.contact === 'nie odzywa się' || d.contact === 'brak' ? 'color: #9B2C17' : 'color: #4A4740'
+      };
+    });
+    const cur = D.find((d) => d.id === this.state.sel) || D[0];
+    const idx = vis.findIndex((d) => d.id === cur.id);
+    const SH = [['all', 'Wszystkie'], ['red', 'Pilne'], ['woda', 'Woda'], ['paliwo', 'Paliwo'], ['opieka', 'Opieka']];
+    const sheets = SH.map(([k, label]) => ({
+      label, pick: () => this.setState({ sheet: k }),
+      st: 'min-height: 44px; padding: 0 16px; border: 0; border-right: 1px solid #D9D3C6; font-size: 14px; ' + (k === sheet ? 'background: #FFFFFF; font-weight: 600; color: #1F1E1B; box-shadow: inset 0 3px 0 #5A55A6' : 'background: transparent; color: #6B675E')
+    }));
+    const red = vis.filter((d) => d.st === 'red').length;
+    const unk = vis.filter((d) => d.st === 'unk').length;
+    return {
+      rows, sheets,
+      selNo: idx >= 0 ? idx + 1 : '–', selName: cur.n, selLine: cur.line,
+      status: 'Jednostek: ' + vis.length + ' · pilne: ' + red + ' · bez danych: ' + unk
+    };
+  }
+}
+</script>
+</body>
+</html>
