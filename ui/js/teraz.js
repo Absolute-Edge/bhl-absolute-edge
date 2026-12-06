@@ -3,7 +3,7 @@
 // i stopka są wspólne). Terminy, kolejkę i stany liczy kod GołąbAI (docs/wersja_v2.md §10.2), nie przeglądarka.
 
 const POLL_MS = 5000;
-const CHIPS = ['Co jest najpilniejsze?', 'Który agregat zgaśnie pierwszy?', 'Co zależy od stacji Orlik?'];
+const CHIPS = ['Co jest najpilniejsze?', 'Który agregat zgaśnie pierwszy?', 'Co zależy od stacji Orlen?'];
 
 const LINE = {
   paliwo: { color: 'var(--paliwo)', dash: '' }, woda: { color: 'var(--woda)', dash: '' },
