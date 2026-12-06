@@ -31,14 +31,15 @@ if (-not (Test-Path "$KEYS/$NODE.key")) {
 Copy-Item "$KEYS/$NODE.pub" $PEN
 
 # Rejestr gminy wczytujemy raz: --teraz daje nowe godziny, więc ponowne wczytanie dopisałoby te same rejestry jako nowe zdarzenia (#226).
-$maRejestr = $false
+# Kod 0: rejestr jest, 3: brak rejestru. Każdy inny kod (np. uszkodzona baza) przerywa, żeby nie zdublować rejestru.
+$rejestr = 3
 if (Test-Path $DB) {
-    uv run python -c "import sys; from golab.events.store import EventStore; sys.exit(0 if EventStore(sys.argv[1], 'gmina').all(subject='placowka_rejestr') else 1)" $DB
-    $maRejestr = ($LASTEXITCODE -eq 0)
+    uv run python -c "import sys; from golab.events.store import EventStore; sys.exit(0 if EventStore(sys.argv[1], 'gmina').all(subject='placowka_rejestr') else 3)" $DB
+    $rejestr = $LASTEXITCODE
 }
-if ($maRejestr) {
+if ($rejestr -eq 0) {
     Write-Host "Rejestr gminy jest już w ${DB}: pomijam generowanie i wczytanie, tylko trust i import pakietów."
-} else {
+} elseif ($rejestr -eq 3) {
     Write-Host "Pierwszy przebieg: generuję rejestr gminy i wczytuję go do $DB."
     # Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
     uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out "$BASE/gmina"
@@ -47,6 +48,9 @@ if ($maRejestr) {
         uv run golab ingest --db $DB --node $NODE "$BASE/gmina/$plik.xlsx"
         Test-Uv
     }
+} else {
+    [Console]::Error.WriteLine("Nie udało się sprawdzić bazy $DB (kod $rejestr). Przerywam, żeby nie zdublować rejestru gminy.")
+    exit 1
 }
 
 if (Test-Path "$PEN/apteka-lipowa.pub") {
