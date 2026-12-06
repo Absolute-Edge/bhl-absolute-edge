@@ -60,3 +60,10 @@ def test_stale_state_is_flagged(gmina):
 def test_only_gmina_has_the_tool():
     assert "facilities_status" in tools_for("gmina")
     assert "facilities_status" not in tools_for("apteka-lipowa") and "facilities_status" not in tools_for("stacja-orlik")
+
+
+def test_registry_facility_without_bundle_gets_question_mark_and_radio_reports(gmina):
+    text = municipality_status(gmina, NodeInput(node="szpital")).summary
+    assert text.startswith("Brak pakietu z Szpital powiatowy (poza gminą) (szpital-pow): stan ?, kanał kontaktu: radio [ev:")
+    assert "prad_sieciowy=NIE" in text and "radio, dyżurny" in text
+    assert "łóżk" not in text
