@@ -77,6 +77,9 @@ EXPLAIN_HINT = (
     "co to znaczy, skąd to wiemy i na ile to pewne (pochodzenie przepisz z linii „Skąd”), co z tego wynika dla gminy. "
     "Przy sprzecznych meldunkach podaj obie wartości i tę, którą przyjęliśmy.\n"
 )
+_LAYOUT = "Układ odpowiedzi: "
+EXPLAIN_LAYOUT = ("Po explain_event napisz tylko 2–3 zwykłe zdania (bez „**Wniosek:**”, nagłówków i listy) z cytatem [ev:…]. "
+                  "Układ każdej innej odpowiedzi: ")
 HINTS = {"facility_status": FACILITY_HINT, "facilities_status": FACILITIES_HINT, "advise": ADVISE_HINT,
          "explain_event": EXPLAIN_HINT}
 
@@ -240,7 +243,9 @@ def _template(results: list[ToolResult], reason: str) -> str:
 
 def _system_prompt(ctx: ToolContext, tools: dict[str, Tool]) -> str:
     hints = "".join(hint for name, hint in HINTS.items() if name in tools)
-    return SYSTEM_PROMPT.format(node=ctx.node).replace(_PREVIEW_RULE, _PREVIEW_RULE + hints)
+    prompt = SYSTEM_PROMPT.format(node=ctx.node).replace(_PREVIEW_RULE, _PREVIEW_RULE + hints)
+    # Sama podpowiedź nie wystarczała: Bielik przy „Wyjaśnij” trzymał się układu „Wniosek + lista” z końca promptu.
+    return prompt.replace(_LAYOUT, EXPLAIN_LAYOUT) if "explain_event" in tools else prompt
 
 
 def _claims_data(reply: str, allowed: list[float]) -> bool:
