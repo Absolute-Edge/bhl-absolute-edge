@@ -11,6 +11,7 @@ import pytest
 from acp import PROTOCOL_VERSION, Client, RequestError, spawn_agent_process
 from acp.schema import (
     AgentMessageChunk,
+    AgentPlanUpdate,
     AllowedOutcome,
     DeniedOutcome,
     McpServerStdio,
@@ -21,6 +22,7 @@ from acp.schema import (
 )
 
 from golab.acp.loop import MAX_STEPS
+from golab.acp.plan import ANSWERED, CHECK_AHEAD, CHECKED, CHECKING, THINK_FIRST, THINK_NEXT, UNVERIFIED
 from golab.acp.server import THINKING, GolabAgent, tool_title
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.sync.bundle import MAGIC
@@ -35,6 +37,7 @@ class RecordingClient(Client):
         self.tool_calls: list[ToolCallStart] = []
         self.tool_updates: list[ToolCallProgress] = []
         self.permissions: list[tuple[Any, list[Any]]] = []
+        self.plans: list[AgentPlanUpdate] = []
         self.choose = choose
 
     async def request_permission(self, session_id: str, tool_call: Any, options: list[Any], **kwargs: Any) -> RequestPermissionResponse:
@@ -48,6 +51,8 @@ class RecordingClient(Client):
             self.tool_calls.append(update)
         elif isinstance(update, ToolCallProgress):
             self.tool_updates.append(update)
+        elif isinstance(update, AgentPlanUpdate):
+            self.plans.append(update)
 
 
 async def _roundtrip(
@@ -75,8 +80,9 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
 
     assert init.agent_info.title == "GołąbAI – gmina"
     assert stop_reason == "end_turn"
-    assert [c.title for c in client.tool_calls] == ["Wczytuję Excel węzła", "Liczę, kiedy agregatom skończy się paliwo"]
-    assert [u.status for u in client.tool_updates] == ["completed", "completed"]
+    assert [c.title for c in client.tool_calls] == ["Wczytuję Excel węzła", "Liczę, kiedy agregatom skończy się paliwo", CHECKING]
+    assert [u.status for u in client.tool_updates] == ["completed", "completed", "completed"]
+    assert client.tool_updates[-1].title in (CHECKED, UNVERIFIED)
     assert {c.tool_call_id for c in client.tool_calls} == {u.tool_call_id for u in client.tool_updates}
     forecast = client.tool_updates[1].raw_output
     assert [g["id"] for g in forecast["data"]["generators"]] == ["AGR-P3", "AGR-SZTAB", "AGR-DPS"]
@@ -86,6 +92,9 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
     assert "3.75 h" in reply
     assert "Źródła:" in reply
     assert "data/gmina/agregaty.xlsx" in reply
+    steps = [e.content for e in client.plans[-1].entries if e.content not in (THINK_FIRST, THINK_NEXT, ANSWERED)]
+    assert steps == [c.title for c in client.tool_calls[:2]] + [client.tool_updates[-1].title]
+    assert all(e.status == "completed" for e in client.plans[-1].entries)
 
 
 def _station_root(tmp_path) -> Path:
@@ -113,7 +122,7 @@ def test_export_asks_owner_over_stdio(tmp_path):
     assert tool_call.status == "pending"
     assert "cena_on" in tool_call.content[0].content.text.split("Zostają w placówce")[1]
     assert [o.kind for o in options] == ["allow_once", "reject_once"]
-    assert [u.status for u in client.tool_updates] == ["completed", "in_progress", "completed"]
+    assert [u.status for u in client.tool_updates] == ["completed", "in_progress", "completed", "completed"]
     assert len(list((root / "var/outbox").glob("*.golab"))) == 1
 
 
@@ -198,7 +207,9 @@ def test_cancel_during_llm_call_returns_without_waiting_for_model(tmp_path):
     stop_reason, client = asyncio.run(scenario())
 
     assert stop_reason == "cancelled"
-    assert [u.content.text for u in client.updates] == [THINKING]
+    thinking, plan = client.updates
+    assert thinking.content.text == THINKING
+    assert [(e.content, e.status) for e in plan.entries] == [(THINK_FIRST, "in_progress"), (CHECK_AHEAD, "pending")]
 
 
 def test_cancel_at_permission_closes_open_tool_call(tmp_path):

@@ -21,18 +21,21 @@ from acp import (
 from acp.interfaces import Client
 from acp.schema import (
     AgentMessageChunk,
+    AgentPlanUpdate,
     AgentThoughtChunk,
     AllowedOutcome,
     ContentToolCallContent,
     Implementation,
     PermissionOption,
+    PlanEntry,
     TextContentBlock,
     ToolCallProgress,
     ToolCallStart,
     ToolCallUpdate,
 )
 
-from golab.acp.loop import ALLOW, CANCELLED, REJECT, run_turn
+from golab.acp.loop import run_turn
+from golab.acp.plan import ALLOW, CANCELLED, REJECT, Step, tool_title
 from golab.acp.tools import Approval, Tool, ToolContext, operator_name, tools_for
 from golab.audit.blackbox import BlackBox
 from golab.events.store import EventStore
@@ -46,43 +49,6 @@ INTERRUPTED = "Przerwane przez operatora."
 
 
 THINKING = "Liczę… Model działa na tym komputerze, bez internetu; na słabym sprzęcie odpowiedź może potrwać do minuty."
-
-# Operator pod presją czasu nie powinien czytać „propose_fuel_plan(hours=2.0)”.
-_TITLES: dict[str, str] = {
-    "ingest_source": "Wczytuję Excel {path}",
-    "import_bundle": "Importuję pakiet {path}",
-    "find_blocked_resources": "Szukam paliwa, którego nie da się wydać",
-    "forecast_generators": "Liczę, kiedy agregatom skończy się paliwo",
-    "advise": "Układam porady z danych",
-    "facilities_status": "Sprawdzam stan placówek",
-    "situation_overview": "Sprawdzam, co jest najpilniejsze",
-    "impact_analysis": "Liczę skutki awarii",
-    "propose_operational_plan": "Liczę plan operacyjny gminy",
-    "propose_fuel_plan": "Liczę plan paliwowy ({hours:g} h)",
-    "approve_plan": "Zatwierdzenie planu {plan_id}",
-    "record_delivery": "Zapis tankowania {generator_id}: {liters:g} l",
-    "fuel_ledger": "Sprawdzam ewidencję tankowań",
-    "preview_export": "Pokazuję, co wyjdzie do gminy",
-    "export_bundle": "Pakiet do gminy",
-    "audit_log": "Sprawdzam czarną skrzynkę",
-    "show_source": "Szukam źródła: {ref}",
-    "facility_status": "Sprawdzam stan placówki",
-    "read_photo": "Czytam zdjęcie {path}",
-}
-_TITLE_DEFAULTS: dict[str, Any] = {"path": "węzła", "plan_id": "(ostatni zaproponowany)", "hours": 2.0}
-
-
-def tool_title(name: str, args: dict[str, Any]) -> str:
-    template = _TITLES.get(name)
-    if template is None:
-        shown = ", ".join(f"{k}={v}" for k, v in args.items())
-        return f"{name}({shown})"
-    values = {**_TITLE_DEFAULTS, **{k: v for k, v in args.items() if v is not None}}
-    try:
-        return template.format(**values)
-    except (KeyError, ValueError):
-        # Model potrafi podać argument złego typu; tytuł nie może przez to wywrócić tury.
-        return template.split(" {")[0].split(" (")[0]
 
 
 def _prompt_text(blocks: list[Any]) -> str:
@@ -105,6 +71,7 @@ class _AcpEmitter:
         self._agent, self._session, self._loop = agent, session_id, loop
         self._open: set[str] = set()
         self._closed = False
+        self._check_call: str | None = None
 
     def _run(self, coro: Any) -> Any:
         return asyncio.run_coroutine_threadsafe(coro, self._loop).result()
@@ -116,7 +83,7 @@ class _AcpEmitter:
             return
         if isinstance(update, ToolCallStart):
             self._open.add(update.tool_call_id)
-        elif update.status in ("completed", "failed"):
+        elif isinstance(update, ToolCallProgress) and update.status in ("completed", "failed"):
             self._open.discard(update.tool_call_id)
         await self._agent._update(self._session, update)
 
@@ -139,6 +106,21 @@ class _AcpEmitter:
 
     def request_permission(self, call_id: str, approval: Approval) -> str:
         return self._run(self._ask(call_id, approval))
+
+    def plan(self, steps: list[Step]) -> None:
+        entries = [PlanEntry(content=s.content, priority=s.priority, status=s.status) for s in steps]
+        self._run(self._send(AgentPlanUpdate(session_update="plan", entries=entries)))
+        # Air chowa listę kroków po turze, a wynik walidatora cytatów ma zostać w historii czatu: dublujemy go wpisem narzędzia.
+        check = steps[-1]
+        if check.status == "in_progress" and self._check_call is None:
+            self._check_call = f"citations-{uuid.uuid4().hex[:8]}"
+            start = ToolCallStart(
+                session_update="tool_call", tool_call_id=self._check_call, title=check.content, kind="think", status="in_progress"
+            )
+            self._run(self._send(start))
+        elif check.status == "completed" and self._check_call is not None:
+            done = ToolCallProgress(session_update="tool_call_update", tool_call_id=self._check_call, status="completed", title=check.content)
+            self._run(self._send(done))
 
     def tool_started(self, call_id: str, tool: Tool | None, name: str, args: dict[str, Any]) -> None:
         self._run(
@@ -263,7 +245,7 @@ class GolabAgent(Agent):
                 store=store, node=self.node, root=root, operator=self.operator, box=box, keys_dir=self.keys_dir, source=self.source,
             )
             history = [m for t in self._history.get(session_id, []) for m in t]
-            return run_turn(self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled)
+            return run_turn(self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled, on_plan=emitter.plan)
         finally:
             box.close()
             store.close()

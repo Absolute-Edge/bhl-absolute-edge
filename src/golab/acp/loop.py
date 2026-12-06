@@ -7,11 +7,13 @@ import logging
 import re
 import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from golab.acp.plan import ALLOW, CANCELLED, REJECT, Emitter, Step, TurnPlan
 from golab.acp.tools import Approval, Tool, ToolContext, ToolError, node_source
 from golab.audit.citations import finalize_answer, numbers_in
 from golab.ingest.excel import source_file
@@ -71,7 +73,6 @@ FACILITIES_HINT = (
 )
 HINTS = {"facility_status": FACILITY_HINT, "facilities_status": FACILITIES_HINT, "advise": ADVISE_HINT}
 
-ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
 NO_SOURCES = "brak – nie dopisuj żadnego cytatu [ev:...]"
 NO_TOOL = (
@@ -87,16 +88,6 @@ BAD_OUTPUT = (
 TEMPLATE_NOTE = "poniżej są wyniki narzędzi z tej tury, bez komentarza modelu"
 _CITATION = re.compile(r"\s*\[ev:[^\]]*\]")
 _MODEL_SOURCES = re.compile(r"^[ \t#*_]*źródła\b.*", re.M | re.S | re.I)
-
-
-class Emitter(Protocol):
-    def tool_started(self, call_id: str, tool: Tool | None, name: str, args: dict[str, Any]) -> None: ...
-
-    def tool_finished(self, call_id: str, result: ToolResult | None, error: str | None) -> None: ...
-
-    def request_permission(self, call_id: str, approval: Approval) -> str:
-        """Blokuje do decyzji operatora: ALLOW, REJECT albo CANCELLED."""
-        ...
 
 
 class BlackBoxLike(Protocol):
@@ -247,8 +238,10 @@ def run_turn(
     text: str,
     emit: Emitter,
     cancelled: threading.Event | None = None,
+    on_plan: Callable[[list[Step]], None] | None = None,
 ) -> TurnResult:
     cancelled = cancelled or threading.Event()
+    emit = plan = TurnPlan(emit, on_plan)
     schemas = [t.schema() for t in tools.values()]
     messages: list[dict[str, Any]] = [{"role": "system", "content": _system_prompt(ctx, tools)}, *history]
     results: list[ToolResult] = []
@@ -272,6 +265,16 @@ def run_turn(
     messages.append({"role": "user", "content": text})
     preloaded = len(results)
 
+    def ask(chat: Callable[[], Reply]) -> Reply:
+        step = plan.thinking(first=len(results) == preloaded)
+        try:
+            out = chat()
+        except LLMUnavailable:
+            plan.thought(step, failed=True)
+            raise
+        plan.thought(step, answered=not out.tool_calls)
+        return out
+
     allowed = numbers_in(text)
     called: list[tuple[str, dict[str, Any]]] = []
     nudged = False
@@ -282,7 +285,7 @@ def run_turn(
         for _ in range(MAX_STEPS):
             if cancelled.is_set():
                 return TurnResult("", "cancelled", results)
-            reply = _chat_step(llm, messages, schemas)
+            reply = ask(lambda: _chat_step(llm, messages, schemas))
             if not reply.tool_calls:
                 # Z historią model odpowiadał z pamięci rozmowy: zmyślał liczby i cytaty albo pisał „brak wpisów” bez audit_log.
                 if not nudged and len(results) == preloaded and (history or _claims_data(reply.content, allowed)):
@@ -304,7 +307,7 @@ def run_turn(
                 call(c.name, c.arguments)
         else:
             stop_reason = "max_turn_requests"
-            reply = llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}])
+            reply = ask(lambda: llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}]))
     except LLMUnavailable as exc:
         # Bez wyników narzędzi nie ma z czego złożyć odpowiedzi: serwer pokaże operatorowi sam komunikat błędu.
         if len(results) == preloaded:
@@ -330,10 +333,12 @@ def run_turn(
 
     if cancelled.is_set():
         return TurnResult("", "cancelled", results)
+    plan.checking()
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
     answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
     if cancelled.is_set():
         return TurnResult("", "cancelled", results)
+    plan.checked(answer.verified)
     box.response(session, answer.text, answer.verified, answer.problems)
     reply_text = last[-1].strip()
     # Szablonu nie dajemy do historii: model zacząłby go naśladować zamiast wołać narzędzia.
