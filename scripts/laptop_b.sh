@@ -27,7 +27,7 @@ cp "$KEYS/$NODE.pub" "$PEN/"
 
 # Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
 uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out "$BASE/gmina"
-for PLIK in placowki agregaty zaleznosci drogi meldunki; do
+for PLIK in placowki agregaty zaleznosci drogi meldunki sluzby; do
   uv run golab ingest --db "$DB" --node "$NODE" "$BASE/gmina/$PLIK.xlsx"
 done
 
