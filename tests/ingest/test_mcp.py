@@ -93,3 +93,27 @@ def test_mcp_read_never_leaves_the_pharmacy(tmp_path):
     bundle = preview_export(store, load_profiles()[NODE], "gmina")
     assert "cena_zl" not in str(bundle) and "odczyt_systemu" not in str(bundle)
     store.close()
+
+
+def test_golab_mcp_adds_client_tools_to_facility_only(tmp_path, monkeypatch):
+    import shlex
+
+    from golab.acp.tools import MCP_ENV, NoInput, ToolContext, tools_for  # noqa: F401
+
+    monkeypatch.setenv(MCP_ENV, shlex.join(_cmd(tmp_path)))
+    tool = tools_for(NODE)["mcp_stan_magazynu"]
+    assert "MCP" in tool.description and tool.schema()["function"]["parameters"]["properties"]["nazwa"]
+    assert "mcp_stan_magazynu" not in tools_for("gmina")
+
+    store = EventStore(tmp_path / "apteka.db", NODE)
+    ctx = ToolContext(store=store, node=NODE, root=tmp_path, operator="kierowniczka")
+    result = tool.run(ctx, tool.input(nazwa="insulina"))
+    assert "insulina: 140 op." in result.summary and result.event_ids
+    store.close()
+
+
+def test_without_golab_mcp_facility_tools_are_unchanged(monkeypatch):
+    from golab.acp.tools import MCP_ENV, tools_for
+
+    monkeypatch.delenv(MCP_ENV, raising=False)
+    assert not [n for n in tools_for(NODE) if n.startswith("mcp_")]
