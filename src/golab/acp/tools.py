@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,7 @@ from golab.events.ledger import fuel_ledger, record_delivery
 from golab.events.wydania import PLAN_SUBJECT as OPERATIONAL_SUBJECT
 from golab.ingest.card import STATION_TYPE, profile_for
 from golab.ingest.excel import PHOTO_SUFFIXES, ingest_source
+from golab.ingest.mcp_client import call_once, discover, input_model
 from golab.ingest.photo import confirm_reading, ingest_photo
 from golab.llm.vision import read_image
 from golab.logistics.plan import (
@@ -56,6 +58,8 @@ LOW_CONFIDENCE = 0.8
 REJECTED_READING = "odczyt_zeszytu_odrzucony"
 # Narzędzia gminy v2 (#104) włączone tylko z GOLAB_V2_TOOLS=1, po zielonym benchu na qwen3.5:4b.
 V2_TOOLS_ENV = "GOLAB_V2_TOOLS"
+# Komenda serwera MCP systemu klienta (#249), np. "python -m golab.ingest.system_apteki_mcp".
+MCP_ENV = "GOLAB_MCP"
 
 
 @dataclass(frozen=True)
@@ -647,13 +651,27 @@ GMINA_TOOLS = [
 ]
 
 
+def _mcp_tools() -> list[Tool]:
+    """Narzędzia z serwera MCP systemu klienta (GOLAB_MCP); każde wywołanie startuje serwer na chwilę."""
+    if not (command := shlex.split(os.environ.get(MCP_ENV, ""))):
+        return []
+
+    def tool(spec: dict[str, Any]) -> Tool:
+        def run(ctx: ToolContext, args: BaseModel) -> ToolResult:
+            return call_once(command, spec["name"], args.model_dump(exclude_none=True), ctx.store, ctx.operator)
+        return Tool(f"mcp_{spec['name']}", f"System klienta ({spec['server']}, przez MCP): {spec.get('description', '')}",
+                    input_model(spec), run, "read")
+
+    return [tool(spec) for spec in discover(command)]
+
+
 def tools_for(node: str) -> dict[str, Tool]:
     if node == GMINA:
         # V2_TOOLS na końcu: ich approve_plan zastępuje w słowniku ten z MVP na tym samym miejscu.
         tools = GMINA_TOOLS + V2_TOOLS if os.environ.get(V2_TOOLS_ENV) == "1" else GMINA_TOOLS
     else:
         profile = profile_for(node)
-        tools = FACILITY_TOOLS if profile is not None and profile.typ != STATION_TYPE else STATION_TOOLS
+        tools = (FACILITY_TOOLS if profile is not None and profile.typ != STATION_TYPE else STATION_TOOLS) + _mcp_tools()
     return {t.name: t for t in tools}
 
 
