@@ -30,6 +30,11 @@ class Table:
     key: str
     columns: dict[str, str]
     gmina_only: bool = False
+    # Kolumna z zamkniętej listy: (kolumna, dozwolone wartości). Wartość spoza listy = wiersz pominięty z ostrzeżeniem.
+    choices: tuple[str, tuple[str, ...]] | None = None
+
+
+SERVICE_KINDS = ("policja", "psp", "osp", "sar", "wojsko", "szpital")
 
 
 TABLES = (
@@ -52,6 +57,10 @@ TABLES = (
     Table("Drogi", EventType.status, "droga", ("od", "do", "odcinek"), "odcinek",
           {"od": TEXT, "do": TEXT, "odcinek": TEXT, "czas_min": NUMBER, "stan": TEXT, "czas_pomiaru": TIME,
            "zrodlo": TEXT}, gmina_only=True),
+    # Rejestr służb (#189): kanał kontaktu odróżnia go od arkusza Pojazdy (też id, rodzaj, baza).
+    Table("Sluzby", EventType.status, "sluzba_rejestr", ("id", "rodzaj", "baza", "kanal_kontaktu"), "id",
+          {"id": TEXT, "nazwa": TEXT, "rodzaj": TEXT, "baza": TEXT, "kanal_kontaktu": TEXT}, gmina_only=True,
+          choices=("rodzaj", SERVICE_KINDS)),
 )
 
 
@@ -122,6 +131,14 @@ def parse_table(table: Table, store, ws, file: str, header_row: int, header: lis
                 value[name] = _convert(kind, raw)
             except Unreadable as e:
                 out.warnings.append(f"{locator} ({label}.{name}): {e}, pole pominięte")
+        if table.choices:
+            col, allowed = table.choices
+            if col in value:
+                value[col] = value[col].lower()
+            if value.get(col) not in allowed:
+                out.warnings.append(f"{locator} ({label}): {col} {value.get(col, 'pusty')!r} spoza listy "
+                                    f"{' | '.join(allowed)}, wiersz pominięty")
+                continue
         out.warnings.extend(outside_whitelist(store.node, value, locator))
         out.events.append(store.new_event(table.type, table.subject, value, Source(file=file, locator=locator), "ingest_source"))
 

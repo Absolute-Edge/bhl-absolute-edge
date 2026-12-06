@@ -14,7 +14,7 @@ from golab.sync.status import render_status
 # „Teraz” z prawdziwego zegara: czas pomiaru z przyszłości jest odrzucany (#76).
 NOW = datetime.now(UTC).replace(microsecond=0)
 SRC = Source(file="karta.xlsx", locator="A2")
-CONTRACT_KEYS = {"teraz", "swiezosc", "kolejka", "placowki", "zaleznosci", "drogi", "niewiedza", "plan", "trasy"}
+CONTRACT_KEYS = {"teraz", "swiezosc", "kolejka", "placowki", "zaleznosci", "drogi", "sluzby", "niewiedza", "plan", "trasy"}
 
 
 def add(store, node, subject, value, type="status", measured=NOW - timedelta(hours=1)):
