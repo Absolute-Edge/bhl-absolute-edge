@@ -110,6 +110,7 @@ def _card(pojazd, order, przyjazdy, koniec, baza, start, roads, terminy, powrot,
             "zapas_min": None if termin is None else math.floor((termin - t).total_seconds() / 60),
             "co": _co(stop),
             "przez": przez,
+            "odcinki": roads.legs(pos, stop["node"]) or [],
             "zrodla": list(dict.fromkeys(list(stop.get("zrodla") or []) + roads.sources(przez))),
             "event_ids": list(dict.fromkeys(list(stop.get("event_ids") or []) + roads.ids(przez))),
         })
@@ -119,7 +120,8 @@ def _card(pojazd, order, przyjazdy, koniec, baza, start, roads, terminy, powrot,
         "baza": baza,
         "wyjazd": start.isoformat(),
         "przystanki": przystanki,
-        "powrot": {"node": baza, "przyjazd": koniec.isoformat(), "przez": roads.path(pos, baza) or []} if powrot else None,
+        "powrot": {"node": baza, "przyjazd": koniec.isoformat(), "przez": roads.path(pos, baza) or [],
+                   "odcinki": roads.legs(pos, baza) or []} if powrot else None,
         "czas_min": round((koniec - start).total_seconds() / 60),
     }
 

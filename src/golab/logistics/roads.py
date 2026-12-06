@@ -13,7 +13,7 @@ from golab.ingest.meldunki import merge_reports
 from golab.planning.fuel import in_future, measured_at
 from golab.schemas import Event, EventType
 
-__all__ = ["Road", "Roads", "road_network"]
+__all__ = ["Road", "Roads", "effective_roads", "road_network"]
 
 ROAD_SUBJECT = "droga"
 BLOCKED = "zablokowana"
@@ -93,6 +93,18 @@ class Roads:
             odcinki.append(odcinek)
         return odcinki[::-1]
 
+    def legs(self, od: str, do: str) -> list[dict[str, str]] | None:
+        """Odcinki najkrótszej drogi w kolejności jazdy z kierunkiem: [{"odcinek", "od", "do"}]; None bez dojazdu."""
+        dist, prev = self._dijkstra(od)
+        if do not in dist:
+            return None
+        legs, node = [], do
+        while node != od:
+            u, odcinek = prev[node]
+            legs.append({"odcinek": odcinek, "od": u, "do": node})
+            node = u
+        return legs[::-1]
+
 
 def _cite(event_id: str) -> str:
     return "ev:" + event_id[:8]
@@ -168,3 +180,15 @@ def road_network(store, now: datetime | None = None) -> Roads:
     for odcinek in sorted(set(reports) - set(rows)):
         warnings.append(f"meldunek o {odcinek} bez odcinka w drogi.xlsx – nie wiem, które węzły łączy")
     return Roads(roads, warnings)
+
+
+def effective_roads(store, now: datetime | None = None) -> list[dict[str, Any]]:
+    """Odcinki ze stanem po meldunkach służb, ta sama reguła co road_network (#182).
+
+    czas_pomiaru to czas zdarzenia, które ustaliło stan: wygrany meldunek ma czas ≥ wiersza drogi.xlsx,
+    więc to najpóźniejszy pomiar wśród event_ids odcinka.
+    """
+    events = {ev.id: ev for ev in store.all(type=EventType.status, subject=ROAD_SUBJECT)}
+    return [{"od": r.od, "do": r.do, "odcinek": r.odcinek, "czas_min": r.czas_min, "stan": r.stan,
+             "czas_pomiaru": max(measured_at(events[i])[0] for i in r.event_ids).isoformat(), "zrodla": r.zrodla}
+            for r in road_network(store, now).roads]

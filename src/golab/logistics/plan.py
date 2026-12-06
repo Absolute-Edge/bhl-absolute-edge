@@ -18,7 +18,7 @@ from golab.events.wydania import PLAN_SUBJECT
 from golab.ingest.meldunki import merge_reports
 from golab.logistics.match import match_resources
 from golab.logistics.roads import road_network
-from golab.logistics.routes import _card_lines, plan_patrol, plan_routes
+from golab.logistics.routes import _card_lines, _zr, plan_patrol, plan_routes
 from golab.planning.fuel import _latest, _trusted, cite, fmt, in_future, load_generators
 from golab.planning.plan import _compute_plan
 from golab.planning.situation import situation_overview
@@ -28,6 +28,7 @@ __all__ = [
     "approve_operational_plan",
     "describe_operational_plan",
     "load_operational_plan",
+    "patrol_preview",
     "propose_operational_plan",
     "reject_operational_plan",
 ]
@@ -261,6 +262,33 @@ def propose_operational_plan(store, now: datetime | None = None) -> ToolResult:
         event = _load(store, plan["id"])[1]
     return ToolResult(summary=describe_operational_plan(plan), data={"plan": plan, "plan_event_id": event.id},
                       event_ids=[event.id, *plan["event_ids"]])
+
+
+def patrol_preview(store, now: datetime | None = None) -> ToolResult:
+    """Kursy dostępnych patroli po pakiety z bieżącej niewiedzy i dróg (#182). Tylko odczyt: nie zapisuje zdarzenia."""
+    now = (now or datetime.now()).astimezone()  # jak w propose_operational_plan
+    roads = road_network(store, now)
+    niewiedza = find_blind_spots(store, now).data["niewiedza"]
+    patrols = _patrols(store)
+    trasy, pominiete, ostrzezenia, ids = [], [], [], []
+    for patrol in patrols:
+        r = plan_patrol(patrol, niewiedza, roads, now)
+        trasy += r.data["trasy"]
+        pominiete += r.data["pominiete"]
+        ostrzezenia += [n["powod"] for n in r.data["niewykonalne"]]
+        ids += r.event_ids
+    ostrzezenia = list(dict.fromkeys(ostrzezenia + roads.ostrzezenia))
+    ids = list(dict.fromkeys(ids))
+    if patrols:
+        lines = ["Podgląd tras patroli (bez zapisu):"]
+        lines += [f"{t['pojazd']}: " + ", ".join(f"{s['node']} {_zr(s['zrodla'])}".rstrip() for s in t["przystanki"])
+                  for t in trasy]
+        lines += [f"⚠ {w}" for w in ostrzezenia]
+        summary = "\n".join(lines)
+    else:
+        summary = "brak dostępnego patrolu"
+    return ToolResult(summary=summary, data={"trasy": trasy, "pominiete": pominiete, "ostrzezenia": ostrzezenia},
+                      event_ids=ids)
 
 
 def load_operational_plan(store, plan_id: str | None = None) -> dict | None:

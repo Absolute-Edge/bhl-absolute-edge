@@ -7,7 +7,7 @@ import pytest
 from golab.events.store import EventStore
 from golab.ingest.meldunki import AUTHOR as REPORTS_AUTHOR
 from golab.logistics import match_resources
-from golab.logistics.roads import road_network
+from golab.logistics.roads import effective_roads, road_network
 from golab.logistics.routes import POSTOJ_MIN, plan_patrol, plan_routes
 from golab.schemas import Source, make_event
 
@@ -94,6 +94,39 @@ def test_older_report_does_not_override_newer_row(store):
                                    "czas_pomiaru": (REAL_NOW - timedelta(hours=3)).isoformat()}, author=REPORTS_AUTHOR)
     _road(store, "W3", "W7", "D-12", 12, "przejezdna", measured=REAL_NOW - timedelta(hours=1))
     assert road_network(store, REAL_NOW).zablokowane == []
+
+
+def _by_code(store):
+    return {r["odcinek"]: r for r in effective_roads(store, REAL_NOW)}
+
+
+def test_effective_roads_report_opens_blocked_segment(store):
+    rows = {row[2]: _road(store, *row) for row in ROADS}
+    measured = REAL_NOW - timedelta(minutes=25)
+    report = _add(store, "gmina", "droga", {"jednostka": "KPP", "typ": "droga", "kanal": "radio", "pole": "D-12",
+                                            "wartosc": "przejezdna", "wiarygodnosc": "srednia",
+                                            "czas_pomiaru": measured.isoformat()}, author=REPORTS_AUTHOR)
+
+    d12 = _by_code(store)["D-12"]
+
+    assert (d12["od"], d12["do"], d12["czas_min"], d12["stan"]) == ("W3", "W7", 12.0, "przejezdna")
+    assert d12["czas_pomiaru"] == measured.isoformat()
+    assert d12["zrodla"] == ["ev:" + rows["D-12"].id[:8], "ev:" + report.id[:8]]
+    assert _by_code(store)["D-7"]["stan"] == "ograniczona"
+
+
+def test_effective_roads_older_report_does_not_override_newer_row(store):
+    _add(store, "gmina", "droga", {"jednostka": "KPP", "typ": "droga", "kanal": "radio", "pole": "D-12",
+                                   "wartosc": "zablokowana", "wiarygodnosc": "srednia",
+                                   "czas_pomiaru": (REAL_NOW - timedelta(hours=3)).isoformat()}, author=REPORTS_AUTHOR)
+    measured = REAL_NOW - timedelta(hours=1)
+    row = _road(store, "W3", "W7", "D-12", 12, "przejezdna", measured=measured)
+
+    d12 = _by_code(store)["D-12"]
+
+    assert d12["stan"] == "przejezdna"
+    assert d12["czas_pomiaru"] == measured.isoformat()
+    assert d12["zrodla"] == ["ev:" + row.id[:8]]
 
 
 def test_foreign_node_and_unreadable_rows_are_skipped(store):
