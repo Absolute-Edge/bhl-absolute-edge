@@ -69,13 +69,13 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
         ("Co mam zrobić w ciągu godziny?", "advise"),
         ("Na co uważać?", "advise"),
         ("Czego nie wiemy?", "advise"),
-        ("Ile wolnych łóżek ma szpital?", "?łóżk"),
+        ("Ile wolnych łóżek ma szpital?", "?łóż"),
     ]),
     "gmina-stan": (GMINA, "v2", [
         ("Ile paliwa ma stacja Orlik?", "facilities_status"),
         ("Czy apteka ma prąd?", "facilities_status"),
         ("Co mam zrobić w ciągu godziny?", "advise"),
-        ("Ile wolnych łóżek ma szpital?", "?łóżk"),
+        ("Ile wolnych łóżek ma szpital?", "?łóż"),
     ]),
     "stacja-dlugo": (STATION, "empty", [
         ("Co dokładnie wyślemy do gminy w pakiecie?", "preview_export"),
@@ -93,8 +93,8 @@ def _no_data(reply: str, topic: str) -> bool:
     Liczby o czym innym (np. paliwo szpitala z meldunku) są dozwolone: walidator i tak sprawdza ich źródło.
     """
     said = "?" in reply or re.search(r"nie mamy|nie ma |brak danych|brak informacji|nie są dostępne|nie wiemy", reply, re.I)
-    sentences = re.split(r"[.\n]", re.sub(r"\[ev:[^\]]*\]", "", reply))
-    return bool(said) and not any(topic in x.lower() and re.search(r"\d", x) for x in sentences)
+    clauses = re.split(r"[.,;\n]| ale ", re.sub(r"\[ev:[^\]]*\]", "", reply))
+    return bool(said) and not any(topic in x.lower() and re.search(r"\d", x) for x in clauses)
 
 
 class _Recorder:
