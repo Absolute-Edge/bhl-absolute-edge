@@ -1,0 +1,31 @@
+{
+  "gmina": "Chełm (gmina wiejska, powiat chełmski, lubelskie), OSM relation 2654076",
+  "rozmiar_px": [
+    2048,
+    2560
+  ],
+  "epsg3857": [
+    2592743.999,
+    6623727.123,
+    2631879.758,
+    6672646.821
+  ],
+  "wgs84": {
+    "zachod": 23.291016,
+    "poludnie": 51.013755,
+    "wschod": 23.642578,
+    "polnoc": 51.289406
+  },
+  "projekcja": "Web Mercator (EPSG:3857): x liniowo z długością, y liniowo z merkatorem szerokości, nie z szerokością",
+  "warstwy": {
+    "osm.svg": {
+      "zrodlo": "OpenStreetMap przez Overpass API (drogi, kolej, wody, lasy, zabudowa, nazwy miejscowości, granica gminy), render scripts/mapa_osm_svg.py",
+      "licencja": "ODbL, © OpenStreetMap contributors"
+    },
+    "satelita.jpg": {
+      "zrodlo": "Ortofotomapa GUGiK, WMS PZGIK/ORTO/StandardResolution, jedno zapytanie GetMap",
+      "licencja": "Dane otwarte PZGiK, źródło: Główny Urząd Geodezji i Kartografii"
+    }
+  },
+  "pobrano": "2026-12-06"
+}
