@@ -201,3 +201,36 @@ def test_queue_matches_golden_truth(lesna):
     assert orlik["termin_min"] == (lesna["teraz"] + timedelta(minutes=minutes("10:36"))).isoformat()
     assert z1["czynnosc"].startswith("Uruchom SUW-1") and z1["ludzie"] == 1450
     assert sorted(z1["odblokowuje"]) == ["apteka-lipowa", "os-rynek", "szkola-2"]
+
+
+def test_plan_approval_and_issues(lesna):
+    """#108: plan → zatwierdzenie → wydania (README „Dopasowanie i trasy”). Ostatni test modułu: zapisuje plan
+    i wydania do wspólnej bazy gminy."""
+    from golab.events.wydania import in_field, issue_ledger, record_dispatch, record_handover
+    from golab.logistics.plan import approve_operational_plan, load_operational_plan, propose_operational_plan
+
+    gmina = lesna["gmina"]
+    plan = propose_operational_plan(gmina, lesna["teraz"]).data["plan"]
+    got = {(p["zasob"], p["od"], p["do"]): p for p in plan["przydzialy"]}
+
+    assert got[("agregat", "budowlana-polna", "wodociag")]["moc_kw"] == 30  # SUW-1 ≥ 25 kW
+    assert got[("agregat", "osp-lesna", "apteka-lipowa")]["moc_kw"] == 12
+    assert got[("ON", "budowlana-polna", "dps-lesna")]["pojazd"] == "BECZ-1"
+    assert {"potrzeba": "wodociag ≥ 25 kW", "powod": "agregat osp-lesna 12 kW < 25 kW"} in plan["odrzucone"]
+    assert any(w.startswith("AGR-ZK zarezerwowany dla stacja-orlik") for w in plan["ostrzezenia"])
+    assert all(p["zrodla"] for p in plan["przydzialy"])
+    with pytest.raises(ValueError, match="zatwierdzonego planu"):
+        record_dispatch(gmina, plan["id"], "ON", "dps-lesna", 40, "wojt", pojazd="BECZ-1")
+
+    approve_operational_plan(gmina, plan["id"], "wojt")
+    assert load_operational_plan(gmina)["status"] == "approved"
+    assert propose_operational_plan(gmina, lesna["teraz"]).data["plan"]["id"] == plan["id"]  # bez nowej wersji
+
+    out = record_dispatch(gmina, plan["id"], "ON", "dps-lesna", 40, "wojt", pojazd="BECZ-1")
+    assert out.value["od"] == "budowlana-polna" and out.value["jm"] == "l"
+    assert [(f["zasob"], f["do"], f["ilosc"]) for f in in_field(gmina)] == [("ON", "dps-lesna", 40.0)]
+    record_handover(gmina, plan["id"], "ON", "dps-lesna", 40, "wojt", pojazd="BECZ-1")
+    assert in_field(gmina) == []
+    ledger = issue_ledger(gmina).data["wydania"]
+    assert [(w["typ"], w["zlecil"], w["plan"]) for w in ledger] == [("wyjazd", "wojt", plan["id"]),
+                                                                   ("dostawa", "wojt", plan["id"])]
