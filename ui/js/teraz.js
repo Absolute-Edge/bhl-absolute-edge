@@ -147,7 +147,10 @@ function mark(st, big) {
 }
 
 function renderMap() {
-  const s = state.snap, P = places(), pos = layout(P);
+  const s = state.snap, P = places(), onMap = geoReady(P);
+  const { pos, anchor } = onMap ? geoLayout(P) : { pos: layout(P), anchor: {} };
+  renderBasemap(onMap);
+  $('map-title').textContent = onMap ? `Mapa gminy ${BASEMAP.gmina}` : 'Mapa gminy';
   const svg = $('links'), pins = $('pins');
   svg.replaceChildren();
   pins.replaceChildren();
@@ -183,6 +186,18 @@ function renderMap() {
     pl.setAttribute('vector-effect', 'non-scaling-stroke');
     svg.append(pl);
   }
+  // Pinezka odsunięta od prawdziwego miejsca (gęste skupisko): cienka linka i kropka w miejscu na mapie.
+  for (const [id, a] of Object.entries(anchor)) {
+    const b = pos[id];
+    if (Math.hypot(a.x - b.x, (a.y - b.y) * 1.6) < 12) continue;
+    const ln = document.createElementNS(NS, 'path');
+    ln.setAttribute('d', `M${a.x} ${a.y}L${b.x} ${b.y}`);
+    ln.setAttribute('stroke', '#17191b');
+    ln.setAttribute('stroke-width', 1.2);
+    ln.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.append(ln);
+    pins.append(h('span', { class: 'anchor', style: `left:${a.x / 10}%;top:${a.y / 6}%` }));
+  }
   const count = { red: 0, unk: 0, hit: 0 };
   for (const [id, xy] of Object.entries(pos)) {
     const p = P[id], st = statusOf(p, P), tag = tagOf(p, st, P);
@@ -201,6 +216,8 @@ function renderMap() {
   renderPopup(P, pos);
 }
 
+const onMapPlace = (id) => (typeof BASEMAP !== 'undefined' ? BASEMAP.punkty[id]?.miejsce : null);
+
 function renderPopup(P, pos) {
   const box = $('popup'), id = state.sel, p = P[id], xy = pos[id];
   box.hidden = !p || !xy;
@@ -216,6 +233,8 @@ function renderPopup(P, pos) {
     if (l.a === id) rows.push([l.rodzaj, `dla: ${P[l.b].nazwa}`]);
   }
   for (const n of (s.niewiedza || []).filter((x) => x.node === id)) rows.push(['Nie wiemy', `${n.opis}. ${n.akcja}`]);
+  if (onMapPlace(id)) rows.push(['Miejsce', onMapPlace(id)]);
+  if (p.nazwa_scenariusz) rows.push(['W danych', `${p.nazwa_scenariusz} (${p.id})`]);
   rows.push(['Dane', age(p.wiek_min)]);
   if ((p.zrodla || []).length) rows.push(['Źródła', p.zrodla.join(', ')]);
   const items = (s.kolejka || []).filter((k) => owner(k.node, P) === id);
@@ -303,7 +322,7 @@ async function poll() {
   try {
     const r = await fetch(`${API}/api/snapshot`, { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const snap = await r.json();
+    const snap = renameSnapshot(await r.json());
     const changed = snap.wersja !== state.wersja || Date.now() - state.rendered > 60000 || state.online !== true;
     state.online = true;
     if (changed) { state.snap = snap; state.wersja = snap.wersja; render(); } else renderFooter();
