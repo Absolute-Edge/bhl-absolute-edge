@@ -1,0 +1,19 @@
+<section id="bielik" data-transition="fade">
+<div class="bar"><p class="logo">gołąb.ai</p><p class="where">AI w sztabie gminy</p></div>
+<div class="rule"></div>
+<h2 class="title">Bielik w sztabie: 18 narzędzi, pętla do 6 kroków</h2>
+<p class="body" style="margin-top:20px; font-size:28px; max-width:1500px">Bielik 11B rozumie pytanie wójta, sam dobiera narzędzia i składa odpowiedź: Wniosek, Działania, Czego nie wiemy. W testach wybrał właściwe narzędzie w 17 z 17 tur. Każdą liczbę daje kod, nie model.</p>
+<div style="margin-top:28px; display:flex; flex-direction:column">
+<div class="trow"><p class="lab">Wczytuje dane</p><div class="chips"><span class="chip">ingest_source</span><span class="chip z">import_bundle</span><span class="chip z">read_photo</span></div></div>
+<div class="trow"><p class="lab">Ocenia sytuację</p><div class="chips"><span class="chip">situation_overview</span><span class="chip">facilities_status</span><span class="chip">find_blocked_resources</span><span class="chip">forecast_generators</span><span class="chip">impact_analysis</span><span class="chip">advise</span></div></div>
+<div class="trow"><p class="lab">Liczy plany</p><div class="chips"><span class="chip">propose_fuel_plan</span><span class="chip">propose_operational_plan</span><span class="chip z">zaproponuj_trase_patrolu</span></div></div>
+<div class="trow"><p class="lab">Decyduje</p><div class="chips"><span class="chip z">approve_plan</span><span class="chip z">record_delivery</span></div></div>
+<div class="trow"><p class="lab">Wyjaśnia</p><div class="chips"><span class="chip">show_source</span><span class="chip">explain_event</span><span class="chip">audit_log</span><span class="chip">fuel_ledger</span></div></div>
+</div>
+<div style="display:flex; gap:40px; align-items:center; margin-top:24px; background:#26499E; padding:24px 40px">
+<p style="color:#FCFCFB; flex:1"><b style="color:#A9C4FF">Pętla agenta:</b> pytanie → wybór narzędzia → wynik z kodu → kolejne narzędzie → walidator cytatów → okno zgody</p>
+<p style="display:flex; align-items:center; gap:12px; flex:none; color:#C9D6F0"><span class="chip" style="background:#FCFCFB; color:#26499E">granatowe</span> wymagają zgody operatora</p>
+</div>
+<div class="footer"><p></p><p class="pn"></p></div>
+<aside>Agent „GołąbAI – Gmina (laptop B, Bielik)” w config/acp.json: Bielik 11B Q4_K_M, szablon chatml, narzędzia v2 włączone. Lista narzędzi z src/golab/acp/tools.py. Przykład: „Co mam zrobić w ciągu godziny?” → advise → odpowiedź Wniosek / Działania / Czego nie wiemy. Porada na Bieliku trwa 80–115 s (przyspieszenie w #225). Placówki zostają na qwen3.5:4b.</aside>
+</section>

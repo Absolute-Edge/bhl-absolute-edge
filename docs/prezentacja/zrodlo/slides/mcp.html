@@ -1,0 +1,19 @@
+<section id="mcp" data-transition="fade">
+<div class="bar"><p class="logo">gołąb.ai</p><p class="where">Integracja z systemem klienta</p></div>
+<div class="rule"></div>
+<h2 class="title">Stacja nie przepisuje danych. MCP czyta je z jej Excela.</h2>
+<div style="display:flex; gap:16px; margin-top:48px; align-items:stretch">
+<div class="card-s" style="min-height:250px"><p class="k">System stacji</p><h3 style="margin-top:4px">Excel z bazą stanów</h3><p class="body" style="font-size:24px">Paliwo, sprzęt, ceny, obroty i klienci w jednym pliku.</p></div>
+<p style="font-family:'Archivo', Arial, sans-serif; font-size:56px; font-weight:800; color:#26499E; align-self:center; flex:none">→</p>
+<div class="card-n" style="min-height:250px"><p class="k">Serwer MCP</p><h3 style="margin-top:4px">Czyta tylko pola z profilu</h3><p class="body" style="font-size:24px">Łączy się z plikiem stacji. Reszty nie dotyka i niczego nie kopiuje.</p></div>
+<p style="font-family:'Archivo', Arial, sans-serif; font-size:56px; font-weight:800; color:#26499E; align-self:center; flex:none">→</p>
+<div class="card-s" style="min-height:250px"><p class="k">Agent stacji</p><h3 style="margin-top:4px">Składa pakiet</h3><p class="body" style="font-size:24px">Właściciel widzi, co wychodzi, i zatwierdza.</p></div>
+<p style="font-family:'Archivo', Arial, sans-serif; font-size:56px; font-weight:800; color:#26499E; align-self:center; flex:none">→</p>
+<div class="card-s" style="min-height:250px"><p class="k">Gmina</p><h3 style="margin-top:4px">Dostaje stany paliwa i sprzętu</h3><p class="body" style="font-size:24px">Ceny, obroty i klienci nie wychodzą ze stacji.</p></div>
+</div>
+<p class="body" style="margin-top:32px; font-size:28px">Ten sam wzorzec dla apteki, DPS i wodociągu: nowy system klienta to nowy profil i konektor MCP, a nie przepisywanie danych.</p>
+<p class="small" style="margin-top:28px">Dashboard gminy: pakiety od stacji i apteki, oba podpisane</p>
+<div class="scr" style="width:1696px; height:112px; margin-top:10px"><img src="/_blob/6157c9fc9c651a544a4ebd703b4c157f" alt="Dashboard gminy, Pakiety z pendrive'a: stacja-orlik i apteka-lipowa, oba podpisane, 0 duplikatów" style="width:1751px; left:-27px; top:-169px"></div>
+<div class="footer"><p></p><p class="pn"></p></div>
+<aside>Przykład integracji: stacja trzyma stany w Excelu, a serwer MCP czyta z niego tylko pola z profilu stacji (config/profiles/stacja_paliw.yaml: export i never). Stacja nie przepisuje danych do naszego systemu. Ten sam wzorzec działa dla innych systemów klienta.</aside>
+</section>
