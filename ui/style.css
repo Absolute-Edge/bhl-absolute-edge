@@ -202,3 +202,7 @@ body.drag .map-area { outline: 4px dashed var(--blue); outline-offset: -8px; }
   .map-area { height: 60vh; }
   .top { flex-wrap: wrap; height: auto; }
 }
+/* Przekazania (#178): stan przekazania między placówkami */
+.st { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
+.st.ok { background: var(--green); color: #17191b; }
+.st.road { background: var(--amber); color: #17191b; }
