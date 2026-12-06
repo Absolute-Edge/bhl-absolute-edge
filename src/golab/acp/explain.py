@@ -21,6 +21,11 @@ EV_REF = re.compile(r"\[?(?:ev:)?([0-9a-fA-F]{8,64})\]?")
 # Pola, które opisuje już linia „Skąd”, albo ślad importu: w „Co” byłyby powtórzeniem.
 _ORIGIN_KEYS = {"jednostka", "typ", "kanal", "wiarygodnosc", "przekazal", "jm", "czas_pomiaru"}
 _MAX_VALUE_CHARS = 300
+# Bielik przepisywał przykładowe id z opisu narzędzia jako prawdziwe (#223), więc w opisach jest tylko XXXXXXXX.
+FIND_ID_FIRST = (
+    "Nie zgaduj id: najpierw wywołaj facilities_status (stan placówki, np. node „apteka”) albo audit_log, "
+    "a potem explain_event z id z pola „zrodla” ich wyniku."
+)
 
 # Bez liczb: to, co wynika z wpisu, nie może wnosić danych spoza zdarzenia.
 MEANING = {
@@ -47,18 +52,19 @@ MEANING = {
 
 class ExplainInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    ref: str = Field(description="Id wpisu z cytatu albo z przycisku „Wyjaśnij”, np. 276c154d z [ev:276c154d]")
+    ref: str = Field(description="Id wpisu skopiowane z pola „zrodla” wyniku innego narzędzia albo z prośby „Wyjaśnij wpis ev:XXXXXXXX”. "
+                                 "Nigdy nie wymyślaj id.")
 
 
 def find_event(store, ref: str) -> Event:
     """Wpis po pełnym id albo skrócie (co najmniej 8 znaków hex, z „ev:” i nawiasem albo bez)."""
     m = EV_REF.fullmatch(ref.strip())
     if m is None:
-        raise ToolError(f"„{ref}” nie jest id wpisu. Podaj id z cytatu, np. ev:276c154d (co najmniej 8 znaków).")
+        raise ToolError(f"„{ref}” nie jest id wpisu (co najmniej 8 znaków 0-9a-f). {FIND_ID_FIRST}")
     prefix = m.group(1).lower()
     found = [e for e in store.all() if e.id.startswith(prefix)]
     if not found:
-        raise ToolError(f"Nie ma wpisu ev:{prefix[:8]} w dzienniku węzła {store.node}.")
+        raise ToolError(f"Nie ma wpisu ev:{prefix[:8]} w dzienniku węzła {store.node}. {FIND_ID_FIRST}")
     if len(found) > 1:
         raise ToolError(f"Skrót ev:{prefix} pasuje do {len(found)} wpisów; podaj dłuższe id.")
     return found[0]
