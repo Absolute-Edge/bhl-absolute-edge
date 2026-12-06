@@ -98,3 +98,8 @@ table.t { font-size: 24px; color: var(--ink); width: 100%; }
 .card-n .k { font-family: 'Archivo', Arial, sans-serif; font-size: 28px; font-weight: 800; }
 .panel { position: absolute; background: var(--red); }
 section > :not(.panel):not(.bar):not(.footer):not(aside) { position: relative; }
+
+/* screeny */
+.scr { position: relative; overflow: hidden; flex: none; box-shadow: 0 0 0 2px #C3D0EA; }
+.scr img { position: absolute; max-width: none; }
+.cap { font-size: 24px; color: var(--muted); margin-top: 10px; }
