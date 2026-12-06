@@ -30,7 +30,7 @@ _spec = importlib.util.spec_from_file_location("gen_gmina_v2", REPO / "scripts" 
 gen = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen)
 
-GMINA_FILES = ("placowki", "zaleznosci", "drogi", "agregaty", "meldunki")
+GMINA_FILES = ("placowki", "zaleznosci", "drogi", "agregaty", "meldunki", "sluzby")
 # Przynęty z kart: żadna z nich nie może wyjść z placówki.
 PRIVATE = ("cena_on", "obroty_dzien", "cena_m3", "opiekunowie", "sprzedaz", "Zofia", "ARiMR", "uzasadnienie",
            "rezerwa_wlasna", "Przykładowy Transport", "rabat")

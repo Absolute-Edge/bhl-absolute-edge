@@ -159,6 +159,23 @@ MELDUNKI = [
     ("08:00", "kpp", "kurier", "radio", "dyżurny KPP", "dostepny", "TAK", None),
     ("08:00", "kpp", "kurier", "radio", "dyżurny KPP", "wyjazd", "09:00", None),
     ("08:00", "kpp", "kurier", "radio", "dyżurny KPP", "powrot", "11:00", None),
+    # #188: SAR i wojsko (WOT) meldują tylko zasoby do dyspozycji gminy (pola zasoby_sluzby z FIELDS).
+    ("08:05", "sar", "zasoby_sluzby", "radio", "dowódca grupy SAR", "pojazdy_dostepne", 1, None),
+    ("08:10", "wot", "zasoby_sluzby", "telefon", "oficer dyżurny WOT", "pojazdy_dostepne", 2, None),
+    ("08:10", "wot", "zasoby_sluzby", "telefon", "oficer dyżurny WOT", "transport_paliwa_l", 2000, "l"),
+    ("08:10", "wot", "zasoby_sluzby", "telefon", "oficer dyżurny WOT", "agregat_kw", 20, "kW"),
+]
+
+SLUZBY_COLUMNS = ["id", "nazwa", "rodzaj", "baza", "kanal_kontaktu"]
+# Rejestr służb (#188, wczytuje #189): rodzaj z zamkniętej listy SERVICE_KINDS w ingest/card.py. Baza to węzeł
+# dróg albo skrzyżowanie. Szpital zostaje też w rejestrze placówek (klasa A w kolejce).
+SLUZBY = [
+    ("kpp", "Policja, KPP (patrol KPP-1)", "policja", "kpp", "radio"),
+    ("psp", "Straż, JRG PSP", "psp", "W2", "radio"),
+    ("osp-lesna", "Straż, OSP Leśna", "osp", "osp-lesna", "radio"),
+    ("sar", "SAR, grupa poszukiwawczo-ratownicza PSP", "sar", "W2", "radio"),
+    ("wot", "Wojsko, pododdział WOT", "wojsko", "W3", "telefon"),
+    ("szpital-pow", "Szpital powiatowy", "szpital", "szpital-pow", "radio"),
 ]
 
 # --- karty placówek (§3.1) ----------------------------------------------------------------------------------------
@@ -304,6 +321,7 @@ def workbooks(teraz: datetime | None = None) -> dict[Path, Workbook]:
         BASE / "drogi.xlsx": _single("Drogi", DROGI_COLUMNS, DROGI, at),
         BASE / "agregaty.xlsx": _single("Agregaty", AGREGATY_COLUMNS, [r + ("07:30",) for r in AGREGATY], at),
         BASE / "meldunki.xlsx": _single("Meldunki", MELDUNKI_COLUMNS, [_meldunek(r, at) for r in MELDUNKI], at),
+        BASE / "sluzby.xlsx": _single("Sluzby", SLUZBY_COLUMNS, SLUZBY, at),
     }
     for node in FACILITIES:
         books[BASE / "placowki" / f"{node}.xlsx"] = build_card(node, at, rng)
@@ -341,7 +359,7 @@ def generate_only(out_dir: Path, only: str, teraz: datetime | None = None, blank
     return written
 
 
-GMINA_FILES = ("placowki", "zaleznosci", "drogi", "agregaty", "meldunki")
+GMINA_FILES = ("placowki", "zaleznosci", "drogi", "agregaty", "meldunki", "sluzby")
 
 
 def main(argv: list[str] | None = None) -> list[Path]:

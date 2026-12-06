@@ -16,7 +16,7 @@ Pliki w repo leżą na dniu demo, więc w inny dzień placówki wyszłyby jako �
 # laptop A (placówka): karta apteki na teraz albo pusta karta do wypełnienia w LibreOffice
 uv run python scripts/gen_gmina_v2.py --teraz --tylko apteka-lipowa --out var/karta
 uv run python scripts/gen_gmina_v2.py --pusta --tylko apteka-lipowa --out var/karta
-# laptop B (gmina): rejestr, zależności, drogi, agregaty i meldunki na teraz
+# laptop B (gmina): rejestr, zależności, drogi, agregaty, meldunki i służby na teraz
 uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out var/gmina
 ```
 
@@ -30,7 +30,8 @@ Pusta karta ma arkusze, nagłówki, nazwy wierszy (`pole`, `zasob`, `kategoria`)
 | `zaleznosci.xlsx` (`Zaleznosci`) | `gmina` | graf z §2.3, 17 krawędzi. Węzły grafu to zasoby i odbiorcy: `AGR-*`, `P3`, `Z1`, `Z2`, `SUW-1`, `SIEC`, osiedla, szkoła i placówki |
 | `drogi.xlsx` (`Drogi`) | `gmina` | 18 odcinków. Węzły to id placówek z rejestru plus skrzyżowania `W1`–`W3`. **D-12 zablokowana** (KPP, 07:50, drzewo), D-9 ograniczona |
 | `agregaty.xlsx` (`Agregaty`) | `gmina` | AGR-P3, SZTAB, DPS i ZK jak w MVP (te same litry i spalanie) oraz `AGR-SZP-POW` i `AGR-OSP`. Kolumna `node` to placówka, przy której stoi agregat, a `wlasciciel` to właściciel. Czas pomiaru 07:30 |
-| `meldunki.xlsx` (`Meldunki`) | `gmina` | meldunki szpitala, OSP i KPP (#97). Paliwo szpitala przyszło dwoma kanałami (530 l radiem, 600 l telefonem), a D-12 zgłosiły dwie służby |
+| `meldunki.xlsx` (`Meldunki`) | `gmina` | meldunki szpitala, OSP, KPP, SAR i WOT (#97, #188). Paliwo szpitala przyszło dwoma kanałami (530 l radiem, 600 l telefonem), a D-12 zgłosiły dwie służby. SAR: 1 pojazd, WOT: 2 pojazdy, transport paliwa 2000 l, agregat 20 kW |
+| `sluzby.xlsx` (`Sluzby`) | `gmina` | rejestr 6 służb (#188): `kpp` policja, `psp` JRG PSP, `osp-lesna` OSP, `sar` grupa SAR PSP, `wot` wojsko, `szpital-pow` szpital (zostaje też w rejestrze placówek). Kolumny `id, nazwa, rodzaj, baza, kanal_kontaktu`, `rodzaj` z zamkniętej listy `policja \| psp \| osp \| sar \| wojsko \| szpital` |
 | `placowki/<id>.xlsx` | `<id>` | karty 8 placówek (§3.1): `Stany`, `Zapasy`, `Oferta`, `Potrzeby`, `Pojazdy`. Każda wysyła jeden pakiet do gminy |
 
 **Przynęty prywatności:** ceny i obroty stacji, arkusz `Klienci` (NIP z prefiksem `000`), `cena_m3` wodociągu, liczba `opiekunowie` w DPS, `sprzedaz` apteki, rezerwa własna w ofertach i uzasadnienia potrzeb z danymi osób („pani Zofia z pokoju 4”). Biała lista profilu nie wypuszcza żadnej z nich. Test sprawdza wszystkie 8 pakietów.
@@ -85,6 +86,7 @@ Pozycje 1 i 2 to przyczyny. Odbiorcy bez własnych danych (osiedla, szkoła) nie
 - Paliwo szpitala ma status „sprzeczne” (530 l radiem, 600 l telefonem). Do rachunku idzie wariant pesymistyczny, czyli 530 l, a ostrzeżenie cytuje obie wersje.
 - D-12 ma status „potwierdzone 2 kanałami”: patrol KPP i radio OSP.
 - Kurier KPP-1: wyjazd 09:00, powrót 11:00.
+- SAR i WOT meldują tylko zasoby (`zasoby_sluzby`). Agregat WOT 20 kW nie zmienia planu: wodociąg potrzebuje ≥ 25 kW, a aptekę obsługuje agregat OSP.
 
 ### Mapa niewiedzy (`find_blind_spots`, #100)
 
