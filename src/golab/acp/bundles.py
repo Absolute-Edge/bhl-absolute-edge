@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -25,6 +26,25 @@ if TYPE_CHECKING:
     from golab.acp.tools import BundleInput, NoInput
 
 BUNDLE_DIRS = ("var/inbox", "var/outbox")
+# Katalog, do którego export_bundle zapisuje pakiet, np. pendrive (#139). Względna ścieżka liczy się od katalogu projektu.
+OUTBOX_ENV = "GOLAB_OUTBOX"
+
+
+def outbox_dir(ctx: ToolContext) -> Path:
+    """Katalog pakietów z GOLAB_OUTBOX albo var/outbox. Pendrive musi być wpięty: nie zakładamy go jako folderu."""
+    configured = os.environ.get(OUTBOX_ENV, "").strip()
+    if not configured:
+        return ctx.root / "var/outbox"
+    path = ctx.root / Path(configured).expanduser()
+    if not path.is_dir():
+        raise ToolError(
+            f"Nie ma katalogu {path} ({OUTBOX_ENV}): wepnij pendrive albo popraw ścieżkę. Nic nie zapisano."
+        )
+    return path
+
+
+def _shown_out(ctx: ToolContext, path: Path) -> str:
+    return path.relative_to(ctx.root).as_posix() if path.is_relative_to(ctx.root) else str(path)
 
 
 def node_profile(ctx: ToolContext) -> FacilityProfile:
@@ -104,6 +124,7 @@ def export_tool(ctx: ToolContext, args: NoInput) -> Approval:
                 f"Brak klucza węzła {bundle.to_node} w {_shown(ctx, keys_dir(ctx))}/trusted.json, więc pakietu nie da się zaszyfrować. "
                 f"Operator musi dodać klucz: golab trust --node {bundle.to_node} --pub <plik .pub>."
             )
+    out = outbox_dir(ctx)
     preview = _bundle_summary(bundle, ctx.store)
     sent = set(preview.data["fields"]) | {"_pochodzi_z"}
     kept = sorted({k for e in ctx.store.all(node=ctx.node) for k in e.value} - sent)
@@ -112,12 +133,12 @@ def export_tool(ctx: ToolContext, args: NoInput) -> Approval:
         f"Zostają w placówce (nie wychodzą): {', '.join(kept) or 'nic więcej'}.",
         f"Podpisany kluczem {ctx.node} i zaszyfrowany dla {bundle.to_node}." if keys
         else f"NIEPODPISANY: bez podpisu i szyfrowania (tryb testowy {ALLOW_UNSIGNED_ENV}=1).",
-        f"Pakiet trafi do var/outbox; zanosi go patrol do węzła {bundle.to_node}.",
+        f"Pakiet trafi do {_shown_out(ctx, out)}; zanosi go patrol do węzła {bundle.to_node}.",
     ])
 
     def allow() -> ToolResult:
-        path = write_bundle(bundle, ctx.root / "var/outbox", keys=keys, recipient=recipient)
-        return preview.model_copy(update={"summary": f"Zapisano {path.relative_to(ctx.root).as_posix()}.\n{preview.summary}"})
+        path = write_bundle(bundle, out, keys=keys, recipient=recipient)
+        return preview.model_copy(update={"summary": f"Zapisano {_shown_out(ctx, path)}.\n{preview.summary}"})
 
     def reject() -> ToolResult:
         return ToolResult(
