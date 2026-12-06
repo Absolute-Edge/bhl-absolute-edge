@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from golab.planning.situation import situation_overview, situation_snapshot
-from golab.schemas import Source, make_event
+from golab.schemas import EventType, Source, make_event
 from golab.sync.status import render_status
 
 # „Teraz” z prawdziwego zegara: czas pomiaru z przyszłości jest odrzucany (#76).
@@ -188,6 +188,23 @@ def test_dependencies_and_roads_only_from_gmina(lesna):
     assert zal[("SUW-1", "Z1")]["bufor_h"] == 6 and zal[("SUW-1", "Z1")]["stan"] == "?"
     orlik_p3 = zal[("stacja-orlik", "p3")]
     assert orlik_p3["stan"] == "zablokowana"
+
+
+def test_roads_take_newer_service_report(lesna):
+    """#183: snapshot.drogi to stan po meldunkach (effective_roads), z czasem pomiaru i ev: meldunku."""
+    from golab.ingest.meldunki import AUTHOR
+
+    add(lesna, "gmina", "droga", {"od": "W3", "do": "W7", "odcinek": "D-12", "czas_min": 12, "stan": "przejezdna"},
+        measured=NOW - timedelta(hours=2))
+    report = lesna.new_event(EventType.status, "droga", {
+        "jednostka": "KPP", "typ": "droga", "kanal": "radio", "pole": "D-12", "wartosc": "zablokowana",
+        "wiarygodnosc": "srednia", "czas_pomiaru": (NOW - timedelta(minutes=25)).isoformat()}, SRC, AUTHOR)
+
+    d12 = situation_snapshot(lesna, NOW)["drogi"][0]
+
+    assert d12["odcinek"] == "D-12" and d12["stan"] == "zablokowana"
+    assert d12["czas_pomiaru"] == (NOW - timedelta(minutes=25)).isoformat()
+    assert "ev:" + report.id[:8] in d12["zrodla"]
 
 
 def test_unknowns_come_from_blind_spot_map(lesna):
