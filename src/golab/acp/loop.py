@@ -378,7 +378,8 @@ def run_turn(
         return TurnResult("", "cancelled", results, calls=calls)
     plan.checking()
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
-    answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
+    # Odpowiedź oparta tylko na narzędziach, które zwróciły błąd, musi cytować źródło albo mówić „brak danych” (#224).
+    answer = finalize_answer(generate, results, ctx.store, allowed=allowed, tool_errors=[c.error for c in calls if c.error])
     if cancelled.is_set():
         return TurnResult("", "cancelled", results, calls=calls)
     plan.checked(answer.verified)
