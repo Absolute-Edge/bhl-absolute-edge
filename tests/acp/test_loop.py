@@ -489,3 +489,13 @@ def test_answer_from_history_without_tool_is_nudged(ctx, box):
 
     assert llm.requests[1][-1]["content"] == NO_TOOL
     assert rec.started == ["audit_log"]
+
+
+def test_answer_after_failed_tool_without_sources_is_unverified(ctx):
+    # #224: explain_event zwrócił błąd, a model i tak stwierdził fakt bez [ev:…].
+    llm = ScriptedLLM([_call("explain_event", ref="deadbeef"), Reply("Lodówka w aptece nie działa."), Reply("Lodówka nie działa.")])
+    result, rec = _turn(llm, ctx, text="Skąd wiadomo, że lodówka w aptece nie działa?")
+
+    assert any(error and "Nie ma wpisu" in error for _, error in rec.finished)
+    assert not result.verified
+    assert "brak źródła" in result.text
