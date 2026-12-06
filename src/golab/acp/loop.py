@@ -8,6 +8,7 @@ import re
 import threading
 import time
 import uuid
+from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -17,6 +18,7 @@ from pydantic import ValidationError
 from golab.acp.plan import ALLOW, CANCELLED, REJECT, Emitter, Step, TurnPlan, tool_title
 from golab.acp.tools import Approval, Tool, ToolContext, ToolError, node_source
 from golab.audit.citations import finalize_answer, numbers_in
+from golab.events.origin import REGISTER_SUFFIXES
 from golab.ingest.excel import source_file
 from golab.llm.client import LLM, LLMBadOutput, LLMTimeout, LLMUnavailable, Reply
 from golab.schemas import ToolResult
@@ -188,6 +190,12 @@ def _execute(
 
 
 def _own_source_loaded(ctx: ToolContext) -> bool:
+    # Bez --source węzeł z wczytanym już własnym Excelem (np. laptop B z danymi v2) nie dostaje domyślnego pliku MVP:
+    # agregaty z data/gmina nadpisywały agregaty v2.
+    if ctx.source is None and any(
+        Path(e.source.file).suffix.lower() in REGISTER_SUFFIXES for e in ctx.store.all(node=ctx.node) if e.source and e.source.file
+    ):
+        return True
     path = ctx.root / node_source(ctx)
     if not path.is_file():
         return True
