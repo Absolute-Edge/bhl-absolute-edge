@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from golab.events.blind_spots import expects_reports, find_blind_spots
 from golab.planning.fuel import STALE_AFTER_H, _latest, _trusted, find_blocked_resources, in_future, measured_at
 from golab.planning.impact import impact_analysis
+from golab.planning.services import category, services_snapshot
 from golab.planning.stock import stock_deadlines, stock_rows
 from golab.schemas import BlockedResource, Event, EventType, ToolResult
 
@@ -341,6 +342,12 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
     blocked = {b.node: b for b in find_blocked_resources(store, warnings)}
     spots = find_blind_spots(store, now)
     kolejka, places = _queue(now, registry, deadlines, blocked, fresh, spots.data["niewiedza"], deps, gen_node, res_node)
+    sluzby, service_ids = services_snapshot(store, now, warnings)
+    for r in sluzby:  # szpital bez wiersza w sluzby.xlsx: nazwa z rejestru placówek
+        if r["nazwa"] == r["id"] and r["id"] in places:
+            r["nazwa"] = places[r["id"]]["nazwa"]
+    for p in places.values():
+        p["kategoria"] = category(p["id"], p.get("typ"), store.node, {r["id"] for r in sluzby if r["rodzaj"]})
     zaleznosci = []
     for d in deps:
         src = places.get(d.value.get("od"))
@@ -355,6 +362,7 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
         "kolejka": kolejka,
         "placowki": sorted(places.values(), key=lambda p: p["id"]),
         "zaleznosci": zaleznosci,
+        "sluzby": sluzby,
         "drogi": [
             {k: r.value.get(k) for k in ("od", "do", "odcinek", "czas_min", "stan")} | {"zrodla": [_ev(r.id)]}
             for r in sorted(roads.values(), key=lambda r: r.value["odcinek"])
@@ -367,7 +375,7 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
     warnings += spots.data["ostrzezenia"]
     cited = [r.id for r in registry.values()] + [d.id for d in deps] + [r.id for r in roads.values()] + spots.event_ids
     cited += [eid for b in blocked.values() for eid in b.event_ids] + [e for d in deadlines.values() for e in d["zrodla"]]
-    cited += impact_ids
+    cited += impact_ids + service_ids
     return snapshot, list(dict.fromkeys(warnings)), list(dict.fromkeys(cited))
 
 

@@ -23,8 +23,9 @@ def build_v2(tmp_path) -> tuple[EventStore, datetime]:
     teraz = datetime.now().replace(second=0, microsecond=0).astimezone()
     gen.generate(tmp_path, teraz.replace(tzinfo=None))
     gmina = EventStore(tmp_path / "gmina.db", "gmina")
-    for name in GMINA_FILES:
-        ingest_source(gmina, tmp_path / gen.BASE / f"{name}.xlsx", root=tmp_path)
+    for name in GMINA_FILES + ("sluzby",):
+        if (path := tmp_path / gen.BASE / f"{name}.xlsx").exists():  # sluzby.xlsx od #188
+            ingest_source(gmina, path, root=tmp_path)
     profiles = load_profiles()
     for node in gen.FACILITIES:
         store = EventStore(tmp_path / f"{node}.db", node)
