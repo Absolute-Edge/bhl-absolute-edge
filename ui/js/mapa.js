@@ -39,6 +39,12 @@ function cropFor() {
   return { x: v.cx - w / 2, y: v.cy - hgt / 2, w, h: hgt };
 }
 
+// Punkt lat/lon w jednostkach ramki mapy (1000×600) przy bieżącym wycinku; tak samo liczy geoLayout.
+function toMap(lat, lon) {
+  const c = cropFor(), im = toImage(lat, lon);
+  return { x: (im.x - c.x) / c.w * 1000, y: (im.y - c.y) / c.h * 600 };
+}
+
 function geoReady(P) {
   return typeof BASEMAP !== 'undefined' && Object.keys(P).some((id) => BASEMAP.punkty[id]);
 }

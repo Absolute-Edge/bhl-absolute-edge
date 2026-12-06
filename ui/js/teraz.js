@@ -17,7 +17,7 @@ const STATUS = {
 };
 const POZIOM = { PILNE: 'red', UWAGA: 'amber', BRAK_DANYCH: 'unk', NORMALNE: 'none' };
 
-const state = { snap: null, wersja: null, sel: null, online: null, rendered: 0, chat: [] };
+const state = { snap: null, wersja: null, sel: null, route: null, online: null, rendered: 0, chat: [] };
 
 // --- Dane ze snapshotu -------------------------------------------------------------------------------------
 
@@ -173,19 +173,7 @@ function renderMap() {
     path.setAttribute('opacity', state.sel && ![l.a, l.b].includes(state.sel) ? 0.25 : 0.85);
     svg.append(path);
   }
-  for (const t of s.trasy || []) {
-    const pts = (t.przystanki || []).map((p) => pos[owner(p.node, P)]).filter(Boolean);
-    if (pts.length < 2) continue;
-    const pl = document.createElementNS(NS, 'polyline');
-    pl.setAttribute('points', pts.map((p) => `${p.x},${p.y}`).join(' '));
-    pl.setAttribute('fill', 'none');
-    pl.setAttribute('stroke', '#c2185b');
-    pl.setAttribute('stroke-width', 3);
-    pl.setAttribute('stroke-dasharray', '1 8');
-    pl.setAttribute('stroke-linecap', 'round');
-    pl.setAttribute('vector-effect', 'non-scaling-stroke');
-    svg.append(pl);
-  }
+  drawRoutes(svg, pins, s, P, pos, onMap); // trasy.js: trasy patroli i pojazdów, drogi zablokowane
   // Pinezka odsunięta od prawdziwego miejsca (gęste skupisko): cienka linka i kropka w miejscu na mapie.
   for (const [id, a] of Object.entries(anchor)) {
     const b = pos[id];

@@ -206,3 +206,16 @@ body.drag .map-area { outline: 4px dashed var(--blue); outline-offset: -8px; }
 .st { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
 .st.ok { background: var(--green); color: #17191b; }
 .st.road { background: var(--amber); color: #17191b; }
+/* Trasy patroli i pojazdów (#179) */
+.ln-patrol { border-top-width: 4px; border-color: #c2185b; }
+.ln-pojazd { border-top-style: dashed; border-color: #1a3c8f; }
+.ln-zablok { border-top-style: dashed; border-color: #d50000; }
+.route-stop, .route-base, .road-x { position: absolute; transform: translate(-50%, -50%); z-index: 2; pointer-events: auto; }
+.route-stop { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 2px; border-radius: 12px; background: var(--bg); border: 2px solid var(--c); font-size: 12px; white-space: nowrap; }
+.route-stop b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; }
+.route-base { padding: 1px 6px; border-radius: 4px; background: var(--c); color: #fff; font: 700 12px/18px system-ui, sans-serif; border: 2px solid #fff; }
+.road-x { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #fff; background: #d50000; border-radius: 10px; padding: 0 6px; font-size: 13px; line-height: 18px; border: 2px solid #fff; }
+.road-x.ograniczona { background: #ff8f00; color: #17191b; }
+.road-x small { font-size: 11px; font-weight: 600; }
+.route-chip { position: absolute; left: 8px; top: 8px; z-index: 3; padding: 4px 10px; border-radius: 6px; border: 2px solid #c2185b; background: var(--bg); color: var(--ink); font-weight: 700; cursor: pointer; }
+
