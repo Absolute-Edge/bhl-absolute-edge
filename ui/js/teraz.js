@@ -328,13 +328,59 @@ function inline(text) {
   return String(text).split('**').map((part, i) => (i % 2 ? h('b', {}, part) : part));
 }
 
+// Odpowiedź z /api/zapytaj (#184): tekst z [ev:…], walidacja (czy każda liczba ma źródło), kroki narzędzi i źródła.
+// Pola zrodla/narzedzia/walidacja dochodzą z #184; bez nich czat działa na starych cytaty/zweryfikowana.
+function sourceOf(m, short) {
+  const id = short.replace(/^ev:/, '');
+  return (m.cytaty || []).find((c) => String(c.id).startsWith(id));
+}
+
+function srcLabel(c) {
+  return `${String(c.plik || '').split(/[\\/]/).pop()}${c.miejsce ? `, ${c.miejsce}` : ''}`;
+}
+
+// Tekst odpowiedzi: **pogrubienie** i [ev:…] jako znaczniki z podpowiedzią, skąd jest liczba.
+function answerText(m) {
+  return String(m.a).split(/(\[ev:[0-9a-f]{6,64}\])/i).flatMap((part) => {
+    const ev = part.match(/^\[(ev:[0-9a-f]+)\]$/i);
+    if (!ev) return inline(part);
+    const c = sourceOf(m, ev[1]);
+    return [h('span', { class: 'evref', title: c ? `${srcLabel(c)} (węzeł ${c.wezel})` : 'źródło w dzienniku zdarzeń' }, ev[1])];
+  });
+}
+
+function answerMeta(m) {
+  const out = [];
+  const w = m.walidacja || (m.verified == null ? null : { zweryfikowana: m.verified, problemy: [] });
+  if (w) {
+    out.push(h('span', { class: 'src' }, w.zweryfikowana
+      ? h('span', { class: 'ok' }, '✓ sprawdzona z dziennikiem: każda liczba ma źródło')
+      : h('span', { class: 'warn' }, '⚠ niezweryfikowana: sprawdź liczby przed decyzją')));
+    for (const p of w.problemy || []) out.push(h('span', { class: 'src warn-line' }, `• ${p}`));
+  }
+  const tools = m.narzedzia || [];
+  if (tools.length) {
+    const ms = tools.reduce((a, t) => a + (t.czas_ms || 0), 0);
+    out.push(h('details', { class: 'steps' },
+      h('summary', {}, `Co sprawdził asystent: ${tools.length} ${odmK(tools.length)}${ms ? ` (${ms} ms)` : ''}`),
+      h('ol', {}, ...tools.map((t) => h('li', { class: t.blad ? 'err' : '' }, t.tytul || t.nazwa,
+        t.tytul && t.nazwa ? h('small', {}, ` · ${t.nazwa}`) : null, t.blad ? h('small', {}, ` · błąd: ${t.blad}`) : null)))));
+  }
+  const short = m.zrodla?.length ? m.zrodla : (m.cytaty || []).map((c) => `ev:${String(c.id).slice(0, 8)}`);
+  const rows = [...new Map(short.map((s) => [s, sourceOf(m, s)])).entries()];
+  if (rows.length) {
+    out.push(h('details', { class: 'steps' }, h('summary', {}, `Źródła (${rows.length})`),
+      h('ul', {}, ...rows.map(([s, c]) => h('li', {}, h('span', { class: 'evref' }, s), ' ', c ? srcLabel(c) : 'dziennik zdarzeń')))));
+  }
+  return out;
+}
+
+const odmK = (n) => (n === 1 ? 'krok' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'kroki' : 'kroków');
+
 function renderChat() {
   $('chat').replaceChildren(...state.chat.map((m) => {
     if (m.q) return h('p', { class: 'msg q' }, m.q);
-    const src = (m.cytaty || []).map((c) => `${c.plik.split('/').pop()}, ${c.miejsce}`);
-    return h('p', { class: 'msg a' }, ...inline(m.a),
-      m.verified == null ? null : h('span', { class: 'src' }, m.verified ? h('span', { class: 'ok' }, '✓ sprawdzona z dziennikiem') : h('span', { class: 'warn' }, '⚠ niezweryfikowana')),
-      src.length ? h('span', { class: 'src' }, `Źródła: ${[...new Set(src)].join('; ')}`) : null);
+    return h('div', { class: 'msg a' }, h('p', {}, ...answerText(m)), ...answerMeta(m));
   }));
   $('chat').scrollTop = $('chat').scrollHeight;
 }
@@ -348,7 +394,7 @@ async function ask(q) {
   try {
     const r = await fetch(`${API}/api/zapytaj`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pytanie: q }) });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) Object.assign(answer, { a: j.odpowiedz, verified: j.zweryfikowana, cytaty: j.cytaty });
+    if (r.ok) Object.assign(answer, { a: j.odpowiedz, verified: j.zweryfikowana, cytaty: j.cytaty, zrodla: j.zrodla, narzedzia: j.narzedzia, walidacja: j.walidacja });
     else if (r.status === 503) answer.a = 'Model językowy niedostępny. Mapa, kolejka i wczytywanie pakietów działają bez niego.';
     else answer.a = `Nie udało się: ${j.blad || `HTTP ${r.status}`}`;
   } catch {
