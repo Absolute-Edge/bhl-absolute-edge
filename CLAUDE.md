@@ -40,9 +40,9 @@ Michał: obszar 1 i kontrakty. Stasiek: obszar 2. Tomek: obszar 3. Piotrek: obsz
 | Obszar | Właściciel (login GitHub) | Foldery |
 |---|---|---|
 | 1. Agent ACP i LLM: serwer stdio, pętla narzędzi, Ollama, `request_permission` | @M1chalS | `src/golab/acp/`, `src/golab/llm/`, `config/acp.json` |
-| 2. Zdarzenia i synchronizacja: SQLite, profile i biała lista, pakiety `.golab`, ewidencja wydań | @Ludek0303 | `src/golab/events/`, `src/golab/profiles/`, `src/golab/sync/`, `config/profiles/` |
+| 2. Zdarzenia i synchronizacja: SQLite, profile i biała lista, pakiety `.golab`, ewidencja wydań, logistyka (dopasowanie potrzeb do ofert, trasy) | @Ludek0303 | `src/golab/events/`, `src/golab/profiles/`, `src/golab/sync/`, `src/golab/logistics/`, `config/profiles/` |
 | 3. Logika gminy: import Excela, wykrywanie zablokowanych zasobów, czas do wyczerpania, plan tankowania, czarna skrzynka i walidator cytatów | @TomAsh97e | `src/golab/ingest/`, `src/golab/planning/`, `src/golab/audit/` |
-| 4. Dane, jakość, prezentacja: gmina syntetyczna, scenariusz demo, testy scenariusza, `docs/`, slajdy | @PiotrekPWP25 | `data/`, `scripts/`, `tests/scenarios/`, `docs/` |
+| 4. Dane, jakość, prezentacja: gmina syntetyczna, scenariusz demo, testy scenariusza, dashboard, `docs/`, slajdy | @PiotrekPWP25 | `data/`, `scripts/`, `tests/scenarios/`, `ui/`, `docs/` |
 | Wspólne kontrakty (`src/golab/schemas/`), `pyproject.toml`, `uv.lock` | lider @M1chalS | `src/golab/schemas/`, `pyproject.toml`, `uv.lock` |
 
 ## 4a. MVP: jeden scenariusz „paliwo jest, prądu nie ma”
@@ -64,11 +64,11 @@ Najpierw robimy tylko ten przepływ, od początku do końca. Wszystko spoza nieg
 
 - **Python 3.12**, pakiety przez `uv`, kod w `src/golab/`, testy `pytest` w `tests/`.
 - **ACP:** pakiet `agent-client-protocol` (Python SDK), serwer po stdio, konfiguracja `~/.jetbrains/acp.json` (wzór w `config/acp.json`).
-- **LLM:** Ollama, domyślnie Qwen3 (4B na placówce, 8B w gminie), tool calling ze ścisłym JSON-em.
+- **LLM:** Ollama, tool calling ze ścisłym JSON-em. Domyślnie `qwen3.5:4b` (placówka, też jako VLM do zdjęć zeszytów), w gminie `SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M` (agent „Gmina (laptop B, Bielik)” w `config/acp.json`). Model zmienia `GOLAB_MODEL`.
 - **Dane:** SQLite (`sqlite3` ze stdlib) jako niezmienny dziennik zdarzeń, Pydantic v2 do schematów.
-- **Obliczenia:** OR-Tools (przydział), NetworkX (mapa zależności, trasy patroli), `openpyxl` (Excel).
+- **Obliczenia:** czysty Python bez solverów: dopasowanie potrzeb do ofert z twardymi ograniczeniami, graf zależności, trasy Dijkstrą (`heapq`). Excel przez `openpyxl`.
 - **Pakiety `.golab`:** JSON + `zstandard`, podpis i szyfrowanie przez PyNaCl.
-- **Dashboard (P1):** FastAPI + Jinja/HTMX + Leaflet z lokalnymi kafelkami. Bez Reacta.
+- **Dashboard:** `golab serve` (lokalne API na `127.0.0.1`, `http.server` ze stdlib) + statyczne HTML/JS w `ui/`, mapa Chełma z lokalnego podkładu (`ui/mapa/`). Bez Reacta i bez frameworków.
 
 Zasady z koncepcji, które obowiązują w kodzie: rachunki robi kod, nie LLM; każdy fakt ma źródło (ID zdarzenia + plik); z placówki wychodzą tylko pola z białej listy profilu; decyzje zatwierdza człowiek przez `session/request_permission`; zero wywołań sieci zewnętrznej w runtime.
 
