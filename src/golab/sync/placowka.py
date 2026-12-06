@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 import webbrowser
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,30 @@ def _read(prompt: str) -> str:
         return input(prompt)
     except EOFError:
         return ""
+
+
+def registry_name(root: Path, node: str) -> str | None:
+    """Nazwa placówki z rejestru gminy w repo (#227), żeby nagłówek okna mówił to samo co dashboard i Bielik."""
+    import openpyxl
+
+    path = root / "data/gmina_v2/placowki.xlsx"
+    if not path.exists():
+        return None
+    # Nagłówek jest kosmetyczny: błędny plik nie może zatrzymać wysłania pakietu.
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        try:
+            rows = wb["Placowki"].iter_rows(values_only=True)
+            head = list(next(rows))
+            i_id, i_nazwa = head.index("id"), head.index("nazwa")
+            for row in rows:
+                if row[i_id] == node:
+                    return str(row[i_nazwa] or "").strip() or None
+            return None
+        finally:
+            wb.close()
+    except (OSError, KeyError, ValueError, IndexError, StopIteration, zipfile.BadZipFile):
+        return None
 
 
 class _Terminal:
@@ -165,7 +190,7 @@ def _session(args: argparse.Namespace, ctx: ToolContext, box: BlackBox) -> int:
         from golab.sync.okno import Okno
 
         source_abs = ctx.root / node_source(ctx)
-        okno = Okno(args.node, llm.model, source_abs, profile_for(args.node), args.nazwa)
+        okno = Okno(args.node, llm.model, source_abs, profile_for(args.node), args.nazwa or registry_name(ctx.root, args.node))
         url = okno.start(args.port)
         print(f"Okno: {url}", flush=True)
         webbrowser.open(url)

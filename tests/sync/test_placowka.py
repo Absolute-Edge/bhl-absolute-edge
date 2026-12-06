@@ -140,3 +140,28 @@ def test_okno_zgoda_z_przegladarki(root, tmp_path, monkeypatch, capsys):
     assert stan["faza"] == "zapisano" and stan["zgoda"]["decyzja"] == "allow"
     assert stan["zapis"]["plik"] == path.name and stan["zapis"]["podpisany"]
     assert {z["arkusz"] for z in stan["zdarzenia"]} == {"Stany", "Zapasy", "Potrzeby"}
+
+
+def test_registry_name_z_rejestru_gminy(tmp_path):
+    import openpyxl
+
+    path = tmp_path / "data/gmina_v2/placowki.xlsx"
+    path.parent.mkdir(parents=True)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Placowki"
+    ws.append(["id", "nazwa"])
+    ws.append(["stacja-orlik", "Orlen Strupin Mały"])
+    wb.save(path)
+
+    assert placowka.registry_name(tmp_path, "stacja-orlik") == "Orlen Strupin Mały"
+    assert placowka.registry_name(tmp_path, "nieznana") is None
+
+
+def test_registry_name_bez_pliku_i_uszkodzony_plik_daja_none(tmp_path):
+    assert placowka.registry_name(tmp_path, "stacja-orlik") is None
+
+    path = tmp_path / "data/gmina_v2/placowki.xlsx"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"not a zip")
+    assert placowka.registry_name(tmp_path, "stacja-orlik") is None
