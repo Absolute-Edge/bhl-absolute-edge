@@ -99,8 +99,8 @@ let current = null;
 // Nowy widok: plik ui/js/<widok>.js z VIEWS.<widok> = { title, group, load }, sekcja <main id="view-<widok>">
 // w index.html i para [widok, etykieta] tutaj. Pierwsza para to widok samej zakładki górnej.
 const SUBTABS = {
-  jednostki: [['jednostki', 'Lista'], ['placowka', 'Przekazania']],
-  baza: [['baza', 'Dziennik zdarzeń'], ['skrzynka', 'Czarna skrzynka']],
+  jednostki: [['jednostki', 'Placówki'], ['sluzby', 'Służby'], ['placowka', 'Przekazania']],
+  baza: [['baza', 'Dziennik'], ['sprzet', 'Sprzęt i zasoby'], ['skrzynka', 'Czarna skrzynka']],
   decyzje: [['decyzje', 'Do decyzji'], ['ewidencja', 'Ewidencja wydań']],
   misja: [['misja', 'Trasy i patrole'], ['pakiety', 'Pakiety']],
 };
