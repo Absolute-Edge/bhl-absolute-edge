@@ -13,7 +13,7 @@ const LINE = {
 const STATUS = {
   red: { mark: ['red', '!'], word: 'Pilne' }, amber: { mark: ['amber', '!'], word: 'Uwaga' },
   blocked: { mark: ['grey', '×'], word: 'Zablokowana' }, ok: { mark: ['green', '✓'], word: 'Działa' },
-  hit: { ring: 'hit', word: 'Dotknięta skutkiem' }, unk: { ring: 'unk', word: 'Brak danych' },
+  hit: { ring: 'hit', word: 'Skutek awarii' }, unk: { ring: 'unk', word: 'Brak danych' },
 };
 const POZIOM = { PILNE: 'red', UWAGA: 'amber', BRAK_DANYCH: 'unk', NORMALNE: 'none' };
 
@@ -254,7 +254,7 @@ function renderQueue() {
   const kol = s.kolejka || [];
   const red = kol.filter((k) => k.poziom === 'PILNE').length;
   $('queue-summary').textContent = `${red} pilne · ${kol.length} razem`;
-  const out = [h('p', { class: 'qh' }, 'Kolejka (liczy kod, przyczyny przed skutkami)')];
+  const out = [h('p', { class: 'qh' }, 'Od najpilniejszej. Kolejność liczy program, nie AI.')];
   if (!kol.length) out.push(h('p', { class: 'qi' }, 'Kolejka pusta: brak terminów i blokad w danych.'));
   for (const k of kol) {
     const id = owner(k.node, P);
@@ -281,7 +281,7 @@ function renderQueue() {
   const plan = s.plan;
   if (!plan) out.push(h('p', { class: 'qi' }, 'Plan nie został jeszcze policzony.'));
   else {
-    out.push(h('p', { class: 'qi' }, h('span', {}, h('b', {}, `${plan.id} (${plan.status})`),
+    out.push(h('p', { class: 'qi' }, h('span', {}, h('b', { title: plan.id }, `Plan policzony automatycznie (${plan.status})`),
       ...(plan.przydzialy || []).map((x) => h('span', { class: 's' }, `${x.potrzeba}: ${x.zasob}${x.przyjazd ? `, przyjazd ${hhmm(x.przyjazd)}` : ''}`)),
       ...(plan.niezaspokojone || []).map((x) => h('span', { class: 's' }, `✗ ${x.potrzeba}: ${x.powod}`)),
       ...(plan.ostrzezenia || []).map((x) => h('span', { class: 's' }, `⚠ ${x}`)),
