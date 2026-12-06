@@ -30,7 +30,7 @@ Ważne: skrypty trzymają dane w `var/laptop_a` i `var/laptop_b` (osobna baza i 
 
 Wymiana kluczy wymaga dwóch rund. Apteka szyfruje pakiet kluczem publicznym gminy, więc najpierw musi mieć `gmina.pub`. Najkrótsza kolejność to **B → A → B**:
 
-1. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt tworzy klucze gminy (tylko gdy ich brak), kopiuje `gmina.pub` na pendrive, generuje rejestr gminy z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko gmina` do `var/laptop_b/gmina/`) i wczytuje `{placowki,agregaty,zaleznosci,drogi}.xlsx`. Pakietów jeszcze nie ma.
+1. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt tworzy klucze gminy (tylko gdy ich brak), kopiuje `gmina.pub` na pendrive, generuje rejestr gminy z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko gmina` do `var/laptop_b/gmina/`) i wczytuje `{placowki,agregaty,zaleznosci,drogi,meldunki,sluzby}.xlsx` (meldunki dają kuriera KPP do trasy patrolu, a `sluzby` rejestr służb). Pakietów jeszcze nie ma.
 2. **Laptop A:** `scripts/laptop_a.sh <pendrive>`. Skrypt tworzy klucze apteki, kopiuje `apteka-lipowa.pub` na pendrive, ufa `gmina.pub` (`golab trust`), generuje kartę apteki z godzinami od bieżącej chwili (`gen_gmina_v2.py --teraz --tylko apteka-lipowa` do `var/laptop_a/karta/`), wczytuje ją i eksportuje pakiet dla gminy. Właściciel apteki widzi, co wyjdzie, i odpowiada na pytanie „Wysłać? [t/N]”. Opcja `--yes` pomija pytanie. Używaj jej tylko w automatycznych przebiegach na sucho. W prawdziwym teście zgoda zostaje.
 3. **Laptop B:** `scripts/laptop_b.sh <pendrive>`. Skrypt ufa `apteka-lipowa.pub`, importuje `*__gmina__*.golab` z pendrive'a i pokazuje `golab status`.
 
@@ -66,7 +66,7 @@ uv run golab export --db var/laptop_a/golab.db --profile config/profiles/apteka.
 uv run golab keys --node gmina --keys-dir var/laptop_b/keys
 cp var/laptop_b/keys/gmina.pub <pendrive>/
 uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out var/laptop_b/gmina
-uv run golab ingest --db var/laptop_b/golab.db --node gmina var/laptop_b/gmina/placowki.xlsx    # i agregaty, zaleznosci, drogi
+uv run golab ingest --db var/laptop_b/golab.db --node gmina var/laptop_b/gmina/placowki.xlsx    # i agregaty, zaleznosci, drogi, meldunki, sluzby
 uv run golab trust --node apteka-lipowa --pub <pendrive>/apteka-lipowa.pub --keys-dir var/laptop_b/keys
 uv run golab import --db var/laptop_b/golab.db --node gmina --keys-dir var/laptop_b/keys <pendrive>/apteka-lipowa__gmina__*.golab
 uv run golab status --db var/laptop_b/golab.db --node gmina
