@@ -217,7 +217,7 @@ function renderPopup(P, pos) {
   box.style.cssText = `left:${xy.x / 10}%;top:${Math.min(Math.max(xy.y, 170), 430) / 6}%;transform:translate(${right ? '28px' : 'calc(-100% - 28px)'},-50%)`;
   const rows = [];
   if (p.najwczesniej_min) rows.push(['Termin', `traci funkcję ${span(p.najwczesniej_min, p.najwczesniej_max)} (${inTime(p.najwczesniej_min)})`]);
-  if ((p.przyczyna || []).length) rows.push(['Przyczyna', p.przyczyna.join(' → ')]);
+  if ((p.przyczyna || []).length) rows.push(['Przyczyna', p.przyczyna.map((c) => nameOf(c)).join(' → ')]);
   for (const l of links(P)) {
     if (l.b === id) rows.push([l.rodzaj, `z: ${P[l.a].nazwa}`]);
     if (l.a === id) rows.push([l.rodzaj, `dla: ${P[l.b].nazwa}`]);
