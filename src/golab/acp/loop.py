@@ -265,6 +265,16 @@ def run_turn(
     messages.append({"role": "user", "content": text})
     preloaded = len(results)
 
+    def ask(chat: Callable[[], Reply]) -> Reply:
+        step = plan.thinking(first=len(results) == preloaded)
+        try:
+            out = chat()
+        except LLMUnavailable:
+            plan.thought(step, failed=True)
+            raise
+        plan.thought(step, answered=not out.tool_calls)
+        return out
+
     allowed = numbers_in(text)
     called: list[tuple[str, dict[str, Any]]] = []
     nudged = False
@@ -275,7 +285,7 @@ def run_turn(
         for _ in range(MAX_STEPS):
             if cancelled.is_set():
                 return TurnResult("", "cancelled", results)
-            reply = _chat_step(llm, messages, schemas)
+            reply = ask(lambda: _chat_step(llm, messages, schemas))
             if not reply.tool_calls:
                 # Z historią model odpowiadał z pamięci rozmowy: zmyślał liczby i cytaty albo pisał „brak wpisów” bez audit_log.
                 if not nudged and len(results) == preloaded and (history or _claims_data(reply.content, allowed)):
@@ -297,7 +307,7 @@ def run_turn(
                 call(c.name, c.arguments)
         else:
             stop_reason = "max_turn_requests"
-            reply = llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}])
+            reply = ask(lambda: llm.chat([*messages, {"role": "user", "content": STEP_LIMIT}]))
     except LLMUnavailable as exc:
         # Bez wyników narzędzi nie ma z czego złożyć odpowiedzi: serwer pokaże operatorowi sam komunikat błędu.
         if len(results) == preloaded:

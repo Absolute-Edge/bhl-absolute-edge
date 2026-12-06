@@ -36,6 +36,10 @@ _TITLES: dict[str, str] = {
 _TITLE_DEFAULTS: dict[str, Any] = {"path": "węzła", "plan_id": "(ostatni zaproponowany)", "hours": 2.0}
 
 FAILED = " – nie udało się"
+THINK_FIRST = "Model analizuje pytanie"
+THINK_NEXT = "Model czyta wyniki narzędzi"
+ANSWERED = "Model napisał odpowiedź"
+NO_ANSWER = " – model nie odpowiedział"
 WAITING = "Czekam na zgodę operatora: {title}"
 DECIDED = {
     ALLOW: "Operator zatwierdził: {title}",
@@ -116,6 +120,13 @@ class TurnPlan:
         decision = self._emit.request_permission(call_id, approval)
         self._done(step, DECIDED.get(decision, DECIDED[CANCELLED]).format(title=approval.title))
         return decision
+
+    def thinking(self, first: bool) -> Step:
+        # Narzędzia trwają milisekundy, a czas tury to głównie model: bez tego kroku lista byłaby pusta, zanim cokolwiek się stanie.
+        return self._add(THINK_FIRST if first else THINK_NEXT)
+
+    def thought(self, step: Step, *, answered: bool = False, failed: bool = False) -> None:
+        self._done(step, step.content + NO_ANSWER if failed else ANSWERED if answered else step.content)
 
     def checking(self) -> None:
         self._check.content, self._check.status = CHECKING, "in_progress"

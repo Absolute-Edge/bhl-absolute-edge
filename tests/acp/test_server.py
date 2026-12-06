@@ -22,7 +22,7 @@ from acp.schema import (
 )
 
 from golab.acp.loop import MAX_STEPS
-from golab.acp.plan import CHECKED, CHECKING, UNVERIFIED
+from golab.acp.plan import ANSWERED, CHECK_AHEAD, CHECKED, CHECKING, THINK_FIRST, THINK_NEXT, UNVERIFIED
 from golab.acp.server import THINKING, GolabAgent, tool_title
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.sync.bundle import MAGIC
@@ -92,8 +92,9 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
     assert "3.75 h" in reply
     assert "Źródła:" in reply
     assert "data/gmina/agregaty.xlsx" in reply
-    steps = [(e.content, e.status) for e in client.plans[-1].entries]
-    assert steps == [(c.title, "completed") for c in client.tool_calls[:2]] + [(client.tool_updates[-1].title, "completed")]
+    steps = [e.content for e in client.plans[-1].entries if e.content not in (THINK_FIRST, THINK_NEXT, ANSWERED)]
+    assert steps == [c.title for c in client.tool_calls[:2]] + [client.tool_updates[-1].title]
+    assert all(e.status == "completed" for e in client.plans[-1].entries)
 
 
 def _station_root(tmp_path) -> Path:
@@ -206,7 +207,9 @@ def test_cancel_during_llm_call_returns_without_waiting_for_model(tmp_path):
     stop_reason, client = asyncio.run(scenario())
 
     assert stop_reason == "cancelled"
-    assert [u.content.text for u in client.updates] == [THINKING]
+    thinking, plan = client.updates
+    assert thinking.content.text == THINKING
+    assert [(e.content, e.status) for e in plan.entries] == [(THINK_FIRST, "in_progress"), (CHECK_AHEAD, "pending")]
 
 
 def test_cancel_at_permission_closes_open_tool_call(tmp_path):
