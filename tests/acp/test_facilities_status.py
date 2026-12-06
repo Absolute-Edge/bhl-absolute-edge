@@ -48,7 +48,7 @@ def test_every_line_is_cited_and_all_facilities_by_default(gmina):
 
 def test_unknown_facility_lists_known_ones(gmina):
     with pytest.raises(ToolError, match="stacja-orlik"):
-        municipality_status(gmina, NodeInput(node="szpital wojewódzki"))
+        municipality_status(gmina, NodeInput(node="szpital powiatowy"))
 
 
 def test_stale_state_is_flagged(gmina):
@@ -64,7 +64,7 @@ def test_only_gmina_has_the_tool():
 
 def test_registry_facility_without_bundle_gets_question_mark_and_radio_reports(gmina):
     text = municipality_status(gmina, NodeInput(node="szpital")).summary
-    assert text.startswith("Brak pakietu z Szpital powiatowy (poza gminą) (szpital-pow): stan ?, kanał kontaktu: radio [ev:")
+    assert text.startswith("Brak pakietu z Szpital Wojewódzki w Chełmie (szpital-pow): stan ?, kanał kontaktu: radio [ev:")
     assert "prad_sieciowy=NIE" in text and "według meldunku szpitala szpital-pow przez radio, przekazał dyżurny" in text
     assert "łóżk" not in text
 

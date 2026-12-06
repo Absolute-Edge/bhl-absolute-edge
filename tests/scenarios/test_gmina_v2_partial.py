@@ -47,8 +47,8 @@ def test_water_utility_counts_people_who_depend_on_its_generator(apteka_only):
 
     assert "AGR-P3" not in [it["node"] for it in kolejka]  # jedna pozycja dla agregatu wodociągu, nie dwie
     assert wod["ludzie"] >= 786 and wod["klasa"] == "A"  # osiedle Leśne i DPS za P3 → Z2
-    assert wod["czynnosc"].startswith("Dowieź paliwo do AGR-P3 dla Wodociąg gminny")
-    assert "Stacja paliw Orlik" in wod["czynnosc"] and "Osiedle Leśne" in wod["skutek"]
+    assert wod["czynnosc"].startswith("Dowieź paliwo do AGR-P3 dla Wodociągi MPGK Chełm")
+    assert "Orlen Strupin Mały" in wod["czynnosc"] and "Horodyszcze" in wod["skutek"]
 
 
 def test_queue_text_is_for_people(apteka_only):

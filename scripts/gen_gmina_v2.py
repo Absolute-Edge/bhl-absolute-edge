@@ -63,24 +63,24 @@ PLACOWKI_COLUMNS = ["id", "nazwa", "typ", "x", "y", "klasa", "ludzie", "ludzie_l
                     "kanal_kontaktu"]
 # Klasa wg §3.2: A życie zależne od prądu lub opieki, B usługi dla wielu ludzi, C reszta.
 PLACOWKI = [
-    ("gmina", "Sztab gminy i zakład komunalny", "gmina", 100, 100, "B", 25, 0, None, "na miejscu"),
-    ("stacja-orlik", "Stacja paliw Orlik", "stacja_paliw", 120, 92, "B", 0, 0, 4, "patrol"),
-    ("stacja-bor", "Stacja paliw Bór", "stacja_paliw", 42, 150, "C", 0, 0, 6, "patrol"),
+    ("gmina", "Urząd Gminy Chełm (sztab)", "gmina", 100, 100, "B", 25, 0, None, "na miejscu"),
+    ("stacja-orlik", "Orlen Strupin Mały", "stacja_paliw", 120, 92, "B", 0, 0, 4, "patrol"),
+    ("stacja-bor", "Petrodom Stołpie", "stacja_paliw", 42, 150, "C", 0, 0, 6, "patrol"),
     # Ludzi wodociągu liczymy w osiedlach (graf Z1/Z2 → osiedle), żeby nie liczyć ich dwa razy.
-    ("wodociag", "Wodociąg gminny", "wodociag", 150, 70, "B", 0, 0, 4, "radio"),
-    ("dps-lesna", "DPS Leśna", "dps", 165, 120, "A", 86, 22, 4, "patrol"),
-    ("apteka-lipowa", "Apteka przy ul. Lipowej", "apteka", 96, 104, "A", 140, 0, 4, "telefon"),
-    ("sklep-rynek", "Sklep i hurtownia przy rynku", "sklep", 98, 108, "C", 0, 0, 8, "patrol"),
-    ("budowlana-polna", "Firma budowlana Polna", "firma_sprzet", 70, 84, "C", 0, 0, 8, "telefon"),
-    ("gosp-brzozowa", "Gospodarstwo Brzozowa", "rolnik", 30, 170, "C", 0, 0, 12, "patrol"),
+    ("wodociag", "Wodociągi MPGK Chełm", "wodociag", 150, 70, "B", 0, 0, 4, "radio"),
+    ("dps-lesna", "DPS w Nowinach", "dps", 165, 120, "A", 86, 22, 4, "patrol"),
+    ("apteka-lipowa", "Apteka Neptun", "apteka", 96, 104, "A", 140, 0, 4, "telefon"),
+    ("sklep-rynek", "Dino Pokrówka", "sklep", 98, 108, "C", 0, 0, 8, "patrol"),
+    ("budowlana-polna", "PSB Mrówka Chełm", "firma_sprzet", 70, 84, "C", 0, 0, 8, "telefon"),
+    ("gosp-brzozowa", "Gospodarstwo w Ludwinowie", "rolnik", 30, 170, "C", 0, 0, 12, "patrol"),
     # Szpital nie wysyła pakietów: jego stan przychodzi meldunkami radiowymi (meldunki.xlsx), więc bez progu.
     # 750 = ok. 450 pacjentów i personel zmiany. Kolejka sortuje po ludziach, a stacja Orlik (osiedle Leśne, DPS,
     # sztab, szpital) musi zostać przed Z1 (1450 osób) jak w złotej prawdzie (#180).
-    ("szpital-pow", "Szpital powiatowy (poza gminą)", "szpital", 220, 40, "A", 750, 40, None, "radio"),
+    ("szpital-pow", "Szpital Wojewódzki w Chełmie", "szpital", 220, 40, "A", 750, 40, None, "radio"),
     # Odbiorcy bez własnego węzła: nie meldują (puste oczekiwany_meldunek_h), ale niosą ludzi do analizy skutków.
-    ("os-lesne", "Osiedle Leśne", "osiedle", 160, 60, "B", 700, 0, None, None),
-    ("os-rynek", "Osiedle Rynek", "osiedle", 95, 112, "B", 1100, 0, None, None),
-    ("szkola-2", "Szkoła nr 2 (punkt pomocy)", "punkt_pomocy", 102, 116, "B", 210, 0, None, None),
+    ("os-lesne", "Horodyszcze (mieszkańcy)", "osiedle", 160, 60, "B", 700, 0, None, None),
+    ("os-rynek", "Żółtańce (mieszkańcy)", "osiedle", 95, 112, "B", 1100, 0, None, None),
+    ("szkola-2", "SP w Żółtańcach (punkt pomocy)", "punkt_pomocy", 102, 116, "B", 210, 0, None, None),
 ]
 
 ZALEZNOSCI_COLUMNS = ["od", "do", "rodzaj", "bufor_h", "opis"]
@@ -93,15 +93,15 @@ ZALEZNOSCI = [
     ("stacja-orlik", "AGR-SZP-POW", "paliwo", 0, "ON do szpitala przez OSP, objazdem D-7"),
     ("AGR-P3", "P3", "prad", 0, "pompownia P3"),
     ("P3", "Z2", "woda", 5, "zbiornik Z2 wytrzyma 5 h bez pompowni"),
-    ("Z2", "os-lesne", "woda", 0, "osiedle Leśne, 700 osób"),
+    ("Z2", "os-lesne", "woda", 0, "Horodyszcze, 700 osób"),
     ("Z2", "dps-lesna", "woda", 0, "woda dla DPS"),
     ("AGR-SZTAB", "gmina", "prad", 0, "sztab gminy"),
     ("AGR-DPS", "dps-lesna", "prad", 0, "prąd dla DPS"),
     ("AGR-SZP-POW", "szpital-pow", "prad", 0, "18 pacjentów zależnych od prądu"),
     ("SUW-1", "Z1", "woda", 6, "stacja uzdatniania bez agregatu, potrzeba ≥ 25 kW"),
-    ("Z1", "os-rynek", "woda", 0, "osiedle Rynek, 1100 osób"),
+    ("Z1", "os-rynek", "woda", 0, "Żółtańce, 1100 osób"),
     ("Z1", "apteka-lipowa", "woda", 0, "woda dla apteki"),
-    ("Z1", "szkola-2", "woda", 0, "Szkoła nr 2, punkt pomocy"),
+    ("Z1", "szkola-2", "woda", 0, "SP w Żółtańcach, punkt pomocy"),
     ("SIEC", "apteka-lipowa", "chlod", 4, "lodówka z insuliną bez prądu, chłód ok. 4 h"),
 ]
 
@@ -134,12 +134,12 @@ AGREGATY_COLUMNS = ["id", "obiekt", "node", "wlasciciel", "moc_kw", "paliwo_litr
 # AGR-P3/SZTAB/DPS/ZK jak w MVP (te same litry i spalanie), node = placówka, przy której stoi agregat.
 # Szpital to AGR-SZP-POW, nie AGR-SZPITAL (pułapka w bench_cpu.py).
 AGREGATY = [
-    ("AGR-P3", "Pompownia P3", "wodociag", "Wodociąg gminny", 25, 30, 120, 8, "TAK", "NIE"),
-    ("AGR-SZTAB", "Sztab gminy", "gmina", "Gmina Leśna", 10, 20, 80, 4, "TAK", "NIE"),
-    ("AGR-DPS", "DPS Leśna", "dps-lesna", "DPS Leśna", 8, 18, 60, 3, "TAK", "NIE"),
-    ("AGR-ZK", "Zakład komunalny", "gmina", "Gmina Leśna", 30, 60, 100, 7, "NIE", "TAK"),
-    ("AGR-SZP-POW", "Szpital powiatowy", "szpital-pow", "Szpital powiatowy", 600, 530, 4000, 100, "TAK", "NIE"),
-    ("AGR-OSP", "OSP Leśna", "osp-lesna", "OSP Leśna", 12, 20, 40, 3, "NIE", "TAK"),
+    ("AGR-P3", "Pompownia P3", "wodociag", "Wodociągi MPGK Chełm", 25, 30, 120, 8, "TAK", "NIE"),
+    ("AGR-SZTAB", "Sztab gminy", "gmina", "Gmina Chełm", 10, 20, 80, 4, "TAK", "NIE"),
+    ("AGR-DPS", "DPS w Nowinach", "dps-lesna", "DPS w Nowinach", 8, 18, 60, 3, "TAK", "NIE"),
+    ("AGR-ZK", "Zakład komunalny", "gmina", "Gmina Chełm", 30, 60, 100, 7, "NIE", "TAK"),
+    ("AGR-SZP-POW", "Szpital Wojewódzki w Chełmie", "szpital-pow", "Szpital Wojewódzki w Chełmie", 600, 530, 4000, 100, "TAK", "NIE"),
+    ("AGR-OSP", "OSP Krzywice", "osp-lesna", "OSP Krzywice", 12, 20, 40, 3, "NIE", "TAK"),
 ]
 
 MELDUNKI_COLUMNS = ["czas_pomiaru", "jednostka", "typ", "kanal", "przekazal", "pole", "wartosc", "jm"]
@@ -170,12 +170,12 @@ SLUZBY_COLUMNS = ["id", "nazwa", "rodzaj", "baza", "kanal_kontaktu"]
 # Rejestr służb (#188, wczytuje #189): rodzaj z zamkniętej listy SERVICE_KINDS w ingest/card.py. Baza to węzeł
 # dróg albo skrzyżowanie. Szpital zostaje też w rejestrze placówek (klasa A w kolejce).
 SLUZBY = [
-    ("kpp", "Policja, KPP (patrol KPP-1)", "policja", "kpp", "radio"),
+    ("kpp", "Komenda Miejska Policji w Chełmie", "policja", "kpp", "radio"),
     ("psp", "Straż, JRG PSP", "psp", "W2", "radio"),
-    ("osp-lesna", "Straż, OSP Leśna", "osp", "osp-lesna", "radio"),
+    ("osp-lesna", "OSP Krzywice", "osp", "osp-lesna", "radio"),
     ("sar", "SAR, grupa poszukiwawczo-ratownicza PSP", "sar", "W2", "radio"),
     ("wot", "Wojsko, pododdział WOT", "wojsko", "W3", "telefon"),
-    ("szpital-pow", "Szpital powiatowy", "szpital", "szpital-pow", "radio"),
+    ("szpital-pow", "Szpital Wojewódzki w Chełmie", "szpital", "szpital-pow", "radio"),
 ]
 
 # --- karty placówek (§3.1) ----------------------------------------------------------------------------------------

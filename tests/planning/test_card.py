@@ -25,7 +25,7 @@ def test_facility_card_has_registry_states_and_last_bundle(v2):
     store, teraz = v2
     d = node_card(store, "apteka-lipowa", teraz).data
 
-    assert d["placowka"]["nazwa"] == "Apteka przy ul. Lipowej" and d["placowka"]["klasa"] == "A"
+    assert d["placowka"]["nazwa"] == "Apteka Neptun" and d["placowka"]["klasa"] == "A"
     assert d["placowka"]["ludzie"] == 140 and d["placowka"]["zrodla"]
     stany = {s["pole"]: s for s in d["stany"]}
     assert stany["lodowka_dziala"]["wartosc"] is False
