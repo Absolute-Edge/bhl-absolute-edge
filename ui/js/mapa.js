@@ -49,31 +49,6 @@ function geoReady(P) {
   return typeof BASEMAP !== 'undefined' && Object.keys(P).some((id) => BASEMAP.punkty[id]);
 }
 
-// Prawdziwe nazwy obiektów zamiast nazw ze scenariusza: w placówkach i w każdym tekście migawki (kolejka, skutki,
-// niewiedza). Identyfikatory zostają, więc powiązania i źródła ev: działają jak wcześniej.
-function renameSnapshot(snap) {
-  if (typeof BASEMAP === 'undefined' || !snap?.placowki) return snap;
-  const pairs = [];
-  for (const p of snap.placowki) {
-    const pt = BASEMAP.punkty[p.id];
-    if (!pt?.nazwa || p.nazwa === pt.nazwa) continue;
-    if (p.nazwa) pairs.push([p.nazwa, pt.nazwa]);
-    if (p.id.includes('-')) pairs.push([p.id, pt.nazwa]); // „gmina” jako słowo zostaje w tekstach
-    p.nazwa_scenariusz = p.nazwa;
-    p.nazwa = pt.nazwa;
-  }
-  pairs.sort((a, b) => b[0].length - a[0].length);
-  const fix = (s) => pairs.reduce((t, [a, b]) => t.split(a).join(b), s);
-  const walk = (x, key) => {
-    if (typeof x === 'string') return ['id', 'node', 'od', 'do', 'nazwa_scenariusz'].includes(key) || x.startsWith('ev:') ? x : fix(x);
-    if (Array.isArray(x)) return ['zrodla', 'odblokowuje', 'przyczyna', 'przez', 'event_ids'].includes(key) ? x : x.map((v) => walk(v, ''));
-    if (x && typeof x === 'object') for (const k of Object.keys(x)) if (k !== 'nazwa') x[k] = walk(x[k], k);
-    return x;
-  };
-  for (const k of ['kolejka', 'niewiedza', 'placowki', 'plan', 'trasy']) if (snap[k]) snap[k] = walk(snap[k], k);
-  return snap;
-}
-
 // Położenie pinezek: prawdziwe miejsce (anchor) i pinezka odsunięta tak, żeby podpisy się nie nakładały.
 // Odsunięcie liczymy raz na poziom zoomu (dla wszystkich pinezek, bez dociskania do ramki) i trzymamy je stałe
 // przy przesuwaniu, więc pinezki jadą razem z mapą zamiast przeskakiwać przy każdym ruchu.

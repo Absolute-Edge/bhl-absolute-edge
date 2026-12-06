@@ -224,7 +224,6 @@ function renderPopup(P, pos) {
   }
   for (const n of (s.niewiedza || []).filter((x) => x.node === id)) rows.push(['Nie wiemy', `${n.opis}. ${n.akcja}`]);
   if (onMapPlace(id)) rows.push(['Miejsce', onMapPlace(id)]);
-  if (p.nazwa_scenariusz) rows.push(['W danych', `${p.nazwa_scenariusz} (${p.id})`]);
   rows.push(['Dane', age(p.wiek_min)]);
   if ((p.zrodla || []).length) rows.push(['Źródła', p.zrodla.join(', ')]);
   const items = (s.kolejka || []).filter((k) => owner(k.node, P) === id);
@@ -314,7 +313,7 @@ async function poll() {
   try {
     const r = await fetch(`${API}/api/snapshot`, { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const snap = renameSnapshot(await r.json());
+    const snap = await r.json();
     const changed = snap.wersja !== state.wersja || Date.now() - state.rendered > 60000 || state.online !== true;
     state.online = true;
     if (changed) await loadAirPatrol(); // trasy.js: patrol zatwierdzony w Air
