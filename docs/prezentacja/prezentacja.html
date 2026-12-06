@@ -77,7 +77,7 @@ table.t { font-size: 24px; color: var(--ink); width: 100%; }
 .footer p { font-size: 24px; color: var(--muted); }
 .dark .footer p { color: #C9D6F0; }
 .red .footer p { color: #FCFCFB; }
-.pn::after { content: counter(page) " / 16"; }
+.pn::after { content: counter(page) " / 18"; }
 
 /* Logo koła Absolute Edge: przycięcie białego marginesu PNG */
 .ae { position: relative; overflow: hidden; flex: none; }
@@ -103,6 +103,13 @@ section > :not(.panel):not(.bar):not(.footer):not(aside) { position: relative; }
 .scr { position: relative; overflow: hidden; flex: none; box-shadow: 0 0 0 2px #C3D0EA; }
 .scr img { position: absolute; max-width: none; }
 .cap { font-size: 24px; color: var(--muted); margin-top: 10px; }
+
+/* narzędzia agenta */
+.chip { font-family:'JetBrains Mono', 'Courier New', monospace; font-size: 24px; padding: 6px 14px; background: var(--soft); color: #17191B; }
+.chip.z { background: var(--red); color: #FCFCFB; }
+.trow { display: flex; gap: 24px; align-items: flex-start; padding: 10px 0; border-top: 2px solid #DADDE0; }
+.trow .lab { font-family:'Archivo', Arial, sans-serif; font-size: 28px; font-weight: 800; color: var(--red); width: 280px; flex: none; padding-top: 4px; }
+.trow .chips { display: flex; flex-wrap: wrap; gap: 10px; }
 html{zoom:0.5} body{margin:0;padding:40px 0;background:#888;counter-reset:page} section{counter-increment:page;width:1920px;height:1080px;position:relative;overflow:hidden;margin:0 auto 40px;display:flex;flex-direction:column;box-sizing:border-box} aside{display:none}</style></head><body><section id="cover" data-transition="fade">
 <div class="panel" style="left:1440px; top:0; width:480px; height:1080px"></div>
 <div class="spacer"></div>
@@ -233,18 +240,23 @@ html{zoom:0.5} body{margin:0;padding:40px 0;background:#888;counter-reset:page} 
 <div class="bar"><p class="logo">gołąb.ai</p><p class="where">Wartość dla gminy</p></div>
 <div class="rule"></div>
 <h2 class="title">Gmina używa go na co dzień, nie tylko w dniu blackoutu</h2>
-<div style="display:flex; gap:192px; margin-top:72px; align-items:flex-start">
+<div style="display:flex; gap:152px; margin-top:72px; align-items:flex-start">
 <div style="width:736px; flex:none">
 <p style="font-family:'Archivo', Arial, sans-serif; font-size:28px; font-weight:800; color:#26499E; margin-bottom:12px">PRZED KRYZYSEM</p>
 <div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #DADDE0"><p style="font-family:'Archivo', Arial, sans-serif; font-size:44px; font-weight:800; color:#26499E; width:56px; flex:none">1</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#17191B">Spis zasobów</p><p style="font-size:26px; color:#555B61; margin-top:6px">Paliwo, agregaty, leki i woda u firm z terenu gminy.</p></div></div>
 <div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #DADDE0"><p style="font-family:'Archivo', Arial, sans-serif; font-size:44px; font-weight:800; color:#26499E; width:56px; flex:none">2</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#17191B">Mapa zależności</p><p style="font-size:26px; color:#555B61; margin-top:6px">Kto stanie, gdy zabraknie prądu albo paliwa.</p></div></div>
 <div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #DADDE0"><p style="font-family:'Archivo', Arial, sans-serif; font-size:44px; font-weight:800; color:#26499E; width:56px; flex:none">3</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#17191B">Ćwiczenie 72 h</p><p style="font-size:26px; color:#555B61; margin-top:6px">Symulacja blackoutu na prawdziwych danych.</p></div></div>
 </div>
-<div style="width:736px; flex:none">
+<div style="width:808px; flex:none">
 <p style="font-family:'Archivo', Arial, sans-serif; font-size:28px; font-weight:800; color:#A9C4FF; margin-bottom:12px">W TRAKCIE</p>
-<div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #4A6AB8"><p style="font-family:'Archivo', Arial, sans-serif; font-size:44px; font-weight:800; color:#A9C4FF; width:56px; flex:none">1</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#FCFCFB">Obraz sytuacji</p><p style="font-size:26px; color:#C9D6F0; margin-top:6px">Pakiety od placówek, dowiezione przez patrol.</p></div></div>
-<div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #4A6AB8"><p style="font-family:'Archivo', Arial, sans-serif; font-size:44px; font-weight:800; color:#A9C4FF; width:56px; flex:none">2</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#FCFCFB">Czas do wyczerpania</p><p style="font-size:26px; color:#C9D6F0; margin-top:6px">Które zasoby skończą się pierwsze.</p></div></div>
-<div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #4A6AB8"><p style="font-family:'Archivo', Arial, sans-serif; font-size:44px; font-weight:800; color:#A9C4FF; width:56px; flex:none">3</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#FCFCFB">Plan do zatwierdzenia</p><p style="font-size:26px; color:#C9D6F0; margin-top:6px">Wójt widzi, kto, ile i dlaczego.</p></div></div>
+<div style="display:flex; gap:32px; align-items:flex-start">
+<div style="width:376px; flex:none">
+<div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #4A6AB8"><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#A9C4FF; width:40px; flex:none">1</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:30px; font-weight:800; color:#FCFCFB">Obraz sytuacji</p><p style="font-size:24px; color:#C9D6F0; margin-top:6px">Pakiety od placówek, dowiezione przez patrol.</p></div></div>
+<div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #4A6AB8"><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#A9C4FF; width:40px; flex:none">2</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:30px; font-weight:800; color:#FCFCFB">Czas do wyczerpania</p><p style="font-size:24px; color:#C9D6F0; margin-top:6px">Które zasoby skończą się pierwsze.</p></div></div>
+<div style="display:flex; gap:28px; align-items:baseline; padding:18px 0; border-top:2px solid #4A6AB8"><p style="font-family:'Archivo', Arial, sans-serif; font-size:36px; font-weight:800; color:#A9C4FF; width:40px; flex:none">3</p><div><p style="font-family:'Archivo', Arial, sans-serif; font-size:30px; font-weight:800; color:#FCFCFB">Plan do zatwierdzenia</p><p style="font-size:24px; color:#C9D6F0; margin-top:6px">Wójt widzi, kto, ile i dlaczego.</p></div></div>
+</div>
+<div class="scr" style="width:400px; height:415px"><img src="screeny/08-co-robic-teraz.png" alt="Dashboard: „Co robić teraz”, kolejka od najpilniejszej z godziną wyczerpania" style="width:400px; left:0px; top:0px"></div>
+</div>
 </div>
 </div>
 <div class="footer"><p></p><p class="pn" style="color:#C9D6F0"></p></div>
@@ -270,17 +282,38 @@ html{zoom:0.5} body{margin:0;padding:40px 0;background:#888;counter-reset:page} 
 <aside>Wymóg briefu: ACP po stdio, konfiguracja w ~/.jetbrains/acp.json z 4 agentami. Okno zgody to session/request_permission.</aside>
 </section>
 
+<section id="bielik" data-transition="fade">
+<div class="bar"><p class="logo">gołąb.ai</p><p class="where">AI w sztabie gminy</p></div>
+<div class="rule"></div>
+<h2 class="title">Bielik w sztabie: 18 narzędzi, pętla do 6 kroków</h2>
+<p class="body" style="margin-top:20px; font-size:28px; max-width:1500px">Bielik 11B rozumie pytanie wójta, sam dobiera narzędzia i składa odpowiedź: Wniosek, Działania, Czego nie wiemy. W testach wybrał właściwe narzędzie w 17 z 17 tur. Każdą liczbę daje kod, nie model.</p>
+<div style="margin-top:28px; display:flex; flex-direction:column">
+<div class="trow"><p class="lab">Wczytuje dane</p><div class="chips"><span class="chip">ingest_source</span><span class="chip z">import_bundle</span><span class="chip z">read_photo</span></div></div>
+<div class="trow"><p class="lab">Ocenia sytuację</p><div class="chips"><span class="chip">situation_overview</span><span class="chip">facilities_status</span><span class="chip">find_blocked_resources</span><span class="chip">forecast_generators</span><span class="chip">impact_analysis</span><span class="chip">advise</span></div></div>
+<div class="trow"><p class="lab">Liczy plany</p><div class="chips"><span class="chip">propose_fuel_plan</span><span class="chip">propose_operational_plan</span><span class="chip z">zaproponuj_trase_patrolu</span></div></div>
+<div class="trow"><p class="lab">Decyduje</p><div class="chips"><span class="chip z">approve_plan</span><span class="chip z">record_delivery</span></div></div>
+<div class="trow"><p class="lab">Wyjaśnia</p><div class="chips"><span class="chip">show_source</span><span class="chip">explain_event</span><span class="chip">audit_log</span><span class="chip">fuel_ledger</span></div></div>
+</div>
+<div style="display:flex; gap:40px; align-items:center; margin-top:24px; background:#26499E; padding:24px 40px">
+<p style="color:#FCFCFB; flex:1"><b style="color:#A9C4FF">Pętla agenta:</b> pytanie → wybór narzędzia → wynik z kodu → kolejne narzędzie → walidator cytatów → okno zgody</p>
+<p style="display:flex; align-items:center; gap:12px; flex:none; color:#C9D6F0"><span class="chip" style="background:#FCFCFB; color:#26499E">granatowe</span> wymagają zgody operatora</p>
+</div>
+<div class="footer"><p></p><p class="pn"></p></div>
+<aside>Agent „GołąbAI – Gmina (laptop B, Bielik)” w config/acp.json: Bielik 11B Q4_K_M, szablon chatml, narzędzia v2 włączone. Lista narzędzi z src/golab/acp/tools.py. Przykład: „Co mam zrobić w ciągu godziny?” → advise → odpowiedź Wniosek / Działania / Czego nie wiemy. Porada na Bieliku trwa 80–115 s (przyspieszenie w #225). Placówki zostają na qwen3.5:4b.</aside>
+</section>
+
 <section id="mechanizm" data-transition="fade">
 <div class="bar"><p class="logo">gołąb.ai</p><p class="where">Tool calling i antyhalucynacje</p></div>
 <div class="rule"></div>
 <h2 class="title">Model nie liczy. Kod liczy, walidator sprawdza, człowiek zatwierdza.</h2>
-<div class="cols" style="margin-top:64px">
+<div class="cols" style="margin-top:36px">
 <div class="col"><p class="k">1 · model 4B</p><h3>Wybiera</h3><p class="body" style="font-size:24px">Rozumie pytanie i wybiera jedno z 20 narzędzi. Najwyżej 6 kroków.</p></div>
 <div class="col"><p class="k">2 · Python</p><h3>Liczy</h3><p class="body" style="font-size:24px">Godziny do wyczerpania, kolejka, litry, trasy. Testy ze złotą prawdą.</p></div>
 <div class="col"><p class="k">3 · walidator</p><h3>Sprawdza</h3><p class="body" style="font-size:24px">Liczba bez źródła wraca do poprawki. Druga porażka: „niezweryfikowane”.</p></div>
 <div class="col"><p class="k">4 · człowiek</p><h3>Zatwierdza</h3><p class="body" style="font-size:24px">Pakiet, import, plan i tankowanie przez okno zgody. Odmowa też w dzienniku.</p></div>
 </div>
-<div style="display:flex; gap:48px; margin-top:64px; background:#26499E; padding:32px 48px">
+<div class="scr" style="width:1696px; height:162px; margin-top:24px"><img src="screeny/10-czarna-skrzynka.png" alt="Dashboard, Czarna skrzynka: pytanie operatora, narzędzie asystenta i zweryfikowana odpowiedź" style="width:1751px; left:-27px; top:-206px"></div>
+<div style="display:flex; gap:48px; margin-top:20px; background:#26499E; padding:22px 48px">
 <p style="flex:1; color:#FCFCFB"><b style="color:#A9C4FF">5/5</b> pułapek na halucynacje zdanych</p>
 <p style="flex:1; color:#FCFCFB"><b style="color:#A9C4FF">„Nie mamy danych…”</b> zamiast zmyślonej liczby</p>
 <p style="flex:1; color:#FCFCFB"><b style="color:#A9C4FF">Nieczytelny wpis</b> → pole zostaje puste, nie zgadujemy</p>
@@ -305,6 +338,26 @@ html{zoom:0.5} body{margin:0;padding:40px 0;background:#888;counter-reset:page} 
 <div class="scr" style="width:1300px; height:429px; margin-top:40px; align-self:center"><img src="../img/acp/dystrybutor_nie_dziala.png" alt="Air: „Skąd wiadomo, że dystrybutor na stacji nie działa?”, źródło stany.xlsx, Stany!A2:C9" style="width:2518px; left:-880px; top:-256px"></div>
 <div class="footer"><p></p><p class="pn"></p></div>
 <aside>Pytanie jury „Skąd 8000 litrów?” obsługuje show_source: plik, komórka, autor i łańcuch aż do dziennika stacji. Czarna skrzynka zapisuje prompty, narzędzia i zgody.</aside>
+</section>
+
+<section id="mcp" data-transition="fade">
+<div class="bar"><p class="logo">gołąb.ai</p><p class="where">Integracja z systemem klienta</p></div>
+<div class="rule"></div>
+<h2 class="title">Stacja nie przepisuje danych. MCP czyta je z jej Excela.</h2>
+<div style="display:flex; gap:16px; margin-top:48px; align-items:stretch">
+<div class="card-s" style="min-height:250px"><p class="k">System stacji</p><h3 style="margin-top:4px">Excel z bazą stanów</h3><p class="body" style="font-size:24px">Paliwo, sprzęt, ceny, obroty i klienci w jednym pliku.</p></div>
+<p style="font-family:'Archivo', Arial, sans-serif; font-size:56px; font-weight:800; color:#26499E; align-self:center; flex:none">→</p>
+<div class="card-n" style="min-height:250px"><p class="k">Serwer MCP</p><h3 style="margin-top:4px">Czyta tylko pola z profilu</h3><p class="body" style="font-size:24px">Łączy się z plikiem stacji. Reszty nie dotyka i niczego nie kopiuje.</p></div>
+<p style="font-family:'Archivo', Arial, sans-serif; font-size:56px; font-weight:800; color:#26499E; align-self:center; flex:none">→</p>
+<div class="card-s" style="min-height:250px"><p class="k">Agent stacji</p><h3 style="margin-top:4px">Składa pakiet</h3><p class="body" style="font-size:24px">Właściciel widzi, co wychodzi, i zatwierdza.</p></div>
+<p style="font-family:'Archivo', Arial, sans-serif; font-size:56px; font-weight:800; color:#26499E; align-self:center; flex:none">→</p>
+<div class="card-s" style="min-height:250px"><p class="k">Gmina</p><h3 style="margin-top:4px">Dostaje stany paliwa i sprzętu</h3><p class="body" style="font-size:24px">Ceny, obroty i klienci nie wychodzą ze stacji.</p></div>
+</div>
+<p class="body" style="margin-top:32px; font-size:28px">Ten sam wzorzec dla apteki, DPS i wodociągu: nowy system klienta to nowy profil i konektor MCP, a nie przepisywanie danych.</p>
+<p class="small" style="margin-top:28px">Dashboard gminy: pakiety od stacji i apteki, oba podpisane</p>
+<div class="scr" style="width:1696px; height:112px; margin-top:10px"><img src="screeny/03-08-pakiet-stacji.png" alt="Dashboard gminy, Pakiety z pendrive'a: stacja-orlik i apteka-lipowa, oba podpisane, 0 duplikatów" style="width:1751px; left:-27px; top:-169px"></div>
+<div class="footer"><p></p><p class="pn"></p></div>
+<aside>Przykład integracji: stacja trzyma stany w Excelu, a serwer MCP czyta z niego tylko pola z profilu stacji (config/profiles/stacja_paliw.yaml: export i never). Stacja nie przepisuje danych do naszego systemu. Ten sam wzorzec działa dla innych systemów klienta.</aside>
 </section>
 
 <section id="praktycznosc" data-transition="fade">
