@@ -39,7 +39,7 @@ function renderJednostki() {
     { label: 'Działa do', get: (r) => (r.najwczesniej_min
       ? h('span', {}, h('b', {}, span(r.najwczesniej_min, r.najwczesniej_max)), h('br'), h('span', { class: 'muted' }, inTime(r.najwczesniej_min)))
       : '—') },
-    { label: 'Przyczyna', get: (r) => (r.przyczyna || []).join(' → ') || '—' },
+    { label: 'Przyczyna', get: (r) => (r.przyczyna || []).map((c) => nameOf(c)).join(' → ') || '—' },
     { label: 'Zasoby', get: (r) => (res[r.id] || []).join(', ') || '—' },
     { label: 'Dane', get: (r) => {
       const f = fresh[r.id];

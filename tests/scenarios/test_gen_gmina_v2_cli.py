@@ -72,4 +72,4 @@ def test_repo_files_still_match_default_generator(tmp_path):
 def test_water_utility_has_a_short_name():
     names = {row[0]: row[1] for row in gen.PLACOWKI}
 
-    assert names["wodociag"] == "Wodociąg gminny"
+    assert names["wodociag"] == "Wodociągi MPGK Chełm"

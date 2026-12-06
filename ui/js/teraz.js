@@ -3,7 +3,7 @@
 // i stopka są wspólne). Terminy, kolejkę i stany liczy kod GołąbAI (docs/wersja_v2.md §10.2), nie przeglądarka.
 
 const POLL_MS = 5000;
-const CHIPS = ['Co jest najpilniejsze?', 'Który agregat zgaśnie pierwszy?', 'Co zależy od stacji Orlik?'];
+const CHIPS = ['Co jest najpilniejsze?', 'Który agregat zgaśnie pierwszy?', 'Co zależy od stacji Orlen?'];
 
 const LINE = {
   paliwo: { color: 'var(--paliwo)', dash: '' }, woda: { color: 'var(--woda)', dash: '' },
@@ -217,14 +217,13 @@ function renderPopup(P, pos) {
   box.style.cssText = `left:${xy.x / 10}%;top:${Math.min(Math.max(xy.y, 170), 430) / 6}%;transform:translate(${right ? '28px' : 'calc(-100% - 28px)'},-50%)`;
   const rows = [];
   if (p.najwczesniej_min) rows.push(['Termin', `traci funkcję ${span(p.najwczesniej_min, p.najwczesniej_max)} (${inTime(p.najwczesniej_min)})`]);
-  if ((p.przyczyna || []).length) rows.push(['Przyczyna', p.przyczyna.join(' → ')]);
+  if ((p.przyczyna || []).length) rows.push(['Przyczyna', p.przyczyna.map((c) => nameOf(c)).join(' → ')]);
   for (const l of links(P)) {
     if (l.b === id) rows.push([l.rodzaj, `z: ${P[l.a].nazwa}`]);
     if (l.a === id) rows.push([l.rodzaj, `dla: ${P[l.b].nazwa}`]);
   }
   for (const n of (s.niewiedza || []).filter((x) => x.node === id)) rows.push(['Nie wiemy', `${n.opis}. ${n.akcja}`]);
   if (onMapPlace(id)) rows.push(['Miejsce', onMapPlace(id)]);
-  if (p.nazwa_scenariusz) rows.push(['W danych', `${p.nazwa_scenariusz} (${p.id})`]);
   rows.push(['Dane', age(p.wiek_min)]);
   if ((p.zrodla || []).length) rows.push(['Źródła', p.zrodla.join(', ')]);
   const items = (s.kolejka || []).filter((k) => owner(k.node, P) === id);
@@ -314,7 +313,7 @@ async function poll() {
   try {
     const r = await fetch(`${API}/api/snapshot`, { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const snap = renameSnapshot(await r.json());
+    const snap = namesInTexts(await r.json());
     const changed = snap.wersja !== state.wersja || Date.now() - state.rendered > 60000 || state.online !== true;
     state.online = true;
     if (changed) await loadAirPatrol(); // trasy.js: patrol zatwierdzony w Air

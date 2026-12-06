@@ -122,7 +122,7 @@ Każdy laptop uruchamia własne `golab serve` (API słucha tylko na 127.0.0.1) i
 | Odmowa zgody (`n`) | `Wysłać? [t/N] Anulowano, nic nie zapisano.`, kod 1. Na pendrivie nie ma pakietu. |
 | Ingest rejestru gminy | `13× placowka_rejestr`, `6× agregat`, `17× zaleznosc`, `18× droga` |
 | Import | `apteka-lipowa__gmina__<hash>.golab: dodane 4, duplikaty 0` |
-| Status | W sekcji Świeżość apteka-lipowa jest oznaczona jako świeża. W sekcji KOLEJKA jest pozycja „Zabezpiecz chlod dla Apteka przy ul. Lipowej” z cytatami `[ev:...]`. W CZAS DO WYCZERPANIA jest wiersz „Apteka przy ul. Lipo…”. Pozostałe placówki mają „nigdy” (nie wysłały pakietu). |
+| Status | W sekcji Świeżość apteka-lipowa jest oznaczona jako świeża. W sekcji KOLEJKA jest pozycja „Zabezpiecz chlod dla Apteka Neptun” z cytatami `[ev:...]`. W CZAS DO WYCZERPANIA jest wiersz „Apteka Neptun”. Pozostałe placówki mają „nigdy” (nie wysłały pakietu). |
 | `GET /api/snapshot` | 200, JSON jak `golab status --json`, plus pole `"wersja"` |
 
 ## 6. Błędy i ich komunikaty (sprawdzone na sucho)

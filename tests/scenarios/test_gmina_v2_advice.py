@@ -40,7 +40,7 @@ def test_pharmacy_gets_osp_generator_and_insulin_fallback_to_dps(full):
 
     assert "agregat AGR-OSP (12 kW)" in apteka["co"]
     assert porady.index(move) == porady.index(apteka) + 1
-    assert "do DPS Leśna" in move["co"] and "insulina (140 op.)" in move["co"]
+    assert "do DPS w Nowinach" in move["co"] and "insulina (140 op.)" in move["co"]
     assert "wariant zapasowy" in move["dlaczego"] and "AGR-DPS" in move["dlaczego"]
 
 

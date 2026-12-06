@@ -128,7 +128,7 @@ function drawRoutes(svg, pins, s, P, pos, onMap) {
     if (dim) continue;
     const g = geoNode(t.baza);
     if (base && g?.skrot && !P[t.baza] && state.svc !== t.baza) { // wybraną bazę służby rysuje drawServices
-      pins.append(h('span', { class: 'route-base', style: `left:${base.x / 10}%;top:${base.y / 6}%;--c:${st.color}`, title: g.nazwa }, g.skrot));
+      pins.append(h('span', { class: 'route-base', style: `left:${base.x / 10}%;top:${base.y / 6}%;--c:${st.color}`, title: nameOf(t.baza) }, g.skrot));
     }
     for (const p of stops) {
       pins.append(h('span', { class: 'route-stop', style: `left:${p.x / 10}%;top:${p.y / 6}%;--c:${st.color}`, title: `${routeName(t)}, przystanek ${p.n}: ${p.co || ''}` },

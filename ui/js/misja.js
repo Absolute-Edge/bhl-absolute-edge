@@ -3,7 +3,7 @@
 // (gdzie trzeba odebrać pakiet) z migawki; dostępne pojazdy i patrole z dziennika (GET /api/zdarzenia?typ=resource).
 // Trasy liczy kod (logistics/routes.py), nie przeglądarka.
 
-const nazwa = (id) => places()[id]?.nazwa || geoNode(id)?.nazwa || id;
+const nazwa = (id) => nameOf(id);
 
 function routeCard(t) {
   return h('div', { class: 'card' },
