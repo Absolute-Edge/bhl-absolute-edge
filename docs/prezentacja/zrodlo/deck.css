@@ -77,7 +77,7 @@ table.t { font-size: 24px; color: var(--ink); width: 100%; }
 .footer p { font-size: 24px; color: var(--muted); }
 .dark .footer p { color: #C9D6F0; }
 .red .footer p { color: #FCFCFB; }
-.pn::after { content: counter(page) " / 18"; }
+.pn::after { content: counter(page) " / 19"; }
 
 /* Logo koła Absolute Edge: przycięcie białego marginesu PNG */
 .ae { position: relative; overflow: hidden; flex: none; }
