@@ -26,8 +26,13 @@ POST /api/zapytaj, json {"pytanie": "Ile paliwa ma stacja?"} (1–2000 znaków)
          "zrodla": ["ev:276c154d"] (skróty jak w tekście, w kolejności cytowania),
          "narzedzia": [{"nazwa": "facilities_status", "tytul": "Sprawdzam stan placówek", "argumenty": {...}, "czas_ms": 12,
                         "blad": null}],
-         "walidacja": {"zweryfikowana": true, "problemy": []}}
+         "walidacja": {"zweryfikowana": true, "problemy": []}, "wpis": null}
   API nie zatwierdza niczego: okno zgody zamyka się bez decyzji, nic nie jest wykonywane.
+  „Wyjaśnij” (#191): json {"ev": "276c154d"} (pełne id, skrót ≥ 8 znaków albo "ev:276c154d"), "pytanie" wtedy opcjonalne;
+  pytanie „Wyjaśnij wpis ev:276c154d” działa tak samo. Asystent dostaje wynik explain_event (wpis i jego pochodzenie),
+  a odpowiedź ma dodatkowo "wpis": {"id", "ev": "ev:276c154d", "pochodzenie": {"kategoria", "kto", "jak", "podpisany",
+  "przyniosl", "plik", "wiarygodnosc", "opis"}} ("opis" to pochodzenie słowami, złożone przez kod).
+  → 400 zły format ev, nieznany ev, skrót pasujący do kilku wpisów, węzeł bez explain_event.
 
 Błędy: 400 zły JSON / brak pola / odrzucony pakiet, 403 obcy Host lub Origin, 404 nieznany adres,
 411 brak Content-Length, 413 za duży body, 415 zły Content-Type, 500 błąd serwera, 503 model niedostępny (ollama serve).
@@ -46,7 +51,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from golab.acp.base import ToolError
+from golab.acp.explain import EV_REF, find_event
 from golab.acp.loop import CANCELLED, run_turn
+from golab.acp.provenance import Provenance
 from golab.acp.tools import ToolContext, operator_name, tools_for
 from golab.audit.blackbox import BlackBox, audit_log
 from golab.events.backup import backup_dir, list_backups
@@ -71,6 +79,9 @@ PYTANIE_MAX = 2000
 SKRZYNKA_MAX = 500
 ZDARZENIA_MAX = 1000
 _ORIGIN = re.compile(r"http://(localhost|127\.0\.0\.1)(:\d+)?")
+# Przycisk „Wyjaśnij” w UI wysyła do czatu właśnie to zdanie (common.js, explain).
+_EXPLAIN = re.compile(r"wyjaśnij\s+wpis\s+\[?ev:([0-9a-f]{8,64})\b", re.I)
+EXPLAIN_QUESTION = "Wyjaśnij wpis [ev:{ev}]: co to znaczy, skąd to wiemy i na ile to pewne, co z tego wynika dla gminy."
 
 
 class _HttpError(Exception):
@@ -325,19 +336,44 @@ class _Handler(BaseHTTPRequestHandler):
                          "podpisany": sender is not None, "od": bundle.from_node})
 
     def _zapytaj(self) -> None:
-        pytanie = self._json_body().get("pytanie")
-        if not isinstance(pytanie, str) or not 0 < len(pytanie.strip()) <= PYTANIE_MAX:
+        body = self._json_body()
+        pytanie, ev_ref = body.get("pytanie"), body.get("ev")
+        if ev_ref is not None and (not isinstance(ev_ref, str) or EV_REF.fullmatch(ev_ref.strip()) is None):
+            raise _HttpError(400, '"ev" musi być id wpisu: co najmniej 8 znaków 0-9a-f, np. "276c154d" albo "ev:276c154d".')
+        if pytanie is None and ev_ref is not None:
+            pytanie = ""
+        elif not isinstance(pytanie, str) or not 0 < len(pytanie.strip()) <= PYTANIE_MAX:
             raise _HttpError(400, f'"pytanie" musi być tekstem o długości 1–{PYTANIE_MAX} znaków.')
         pytanie = pytanie.strip()
+        if ev_ref is None and (m := _EXPLAIN.search(pytanie)):
+            ev_ref = m.group(1)
         srv = self.server
+        tools = tools_for(srv.node)
+        if ev_ref is not None and "explain_event" not in tools:
+            raise _HttpError(400, f"Wyjaśnianie wpisów działa w węźle gminy, a ten serwer to węzeł {srv.node}.")
         store = EventStore(srv.db, srv.node)
         box = BlackBox(srv.db, srv.node)
         try:
+            forced, wpis = None, None
+            if ev_ref is not None:
+                try:
+                    ev = find_event(store, ev_ref)
+                except ToolError as exc:
+                    raise _HttpError(400, str(exc)) from None
+                short = ev.id[:8]
+                prov = Provenance(store)
+                wpis = {"id": ev.id, "ev": f"ev:{ev.id[:8]}", "pochodzenie": {**prov.origin(ev), "opis": prov.words(ev)}}
+                # Skrót w tytule kroku i w pytaniu, chyba że pasuje do kilku wpisów.
+                ref = short if sum(e.id.startswith(short) for e in store.all()) == 1 else ev.id
+                forced = ("explain_event", {"ref": ref})
+                if short not in pytanie:
+                    pytanie = f"{pytanie} (wpis [ev:{short}])" if pytanie else EXPLAIN_QUESTION.format(ev=short)
             try:
                 if srv.llm is None:  # leniwie, żeby serwer startował bez Ollamy
                     srv.llm = llm_from_env()
                 ctx = ToolContext(store=store, node=srv.node, root=srv.root, operator="dashboard", box=box)
-                turn = run_turn(srv.llm, tools_for(srv.node), ctx, box, "api-" + uuid.uuid4().hex[:8], [], pytanie, _ApiEmitter())
+                turn = run_turn(srv.llm, tools, ctx, box, "api-" + uuid.uuid4().hex[:8], [], pytanie, _ApiEmitter(),
+                                forced=forced)
             except LLMUnavailable as exc:
                 raise _HttpError(503, f"Model językowy niedostępny: {str(exc).rstrip('.')}. Sprawdź też golab doctor.") from exc
             cytaty = []
@@ -354,6 +390,7 @@ class _Handler(BaseHTTPRequestHandler):
             "narzedzia": [{"nazwa": c.name, "tytul": c.title, "argumenty": c.args, "czas_ms": c.ms, "blad": c.error}
                           for c in turn.calls],
             "walidacja": {"zweryfikowana": turn.verified, "problemy": turn.problems},
+            "wpis": wpis,
         })
 
 
