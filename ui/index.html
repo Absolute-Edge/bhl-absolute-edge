@@ -118,11 +118,21 @@
 
 <section class="view" id="view-baza" hidden>
   <div class="panel">
-    <div class="panel-bar"><h2>Dziennik zdarzeń</h2><span id="baza-summary" class="muted"></span>
+    <div class="panel-bar"><h2>Dziennik</h2><span id="baza-summary" class="muted"></span>
       <span class="spacer"></span>
-      <label class="sr-only" for="baza-typ">Typ zdarzenia</label><select id="baza-typ" class="btn"></select>
-      <label class="sr-only" for="baza-wezel">Węzeł</label><select id="baza-wezel" class="btn"></select></div>
+      <label class="sr-only" for="baza-kto">Od kogo</label><select id="baza-kto" class="btn"></select>
+      <label class="sr-only" for="baza-co">Rodzaj wpisu</label><select id="baza-co" class="btn"></select>
+      <label class="sr-only" for="baza-kiedy">Kiedy</label><select id="baza-kiedy" class="btn"></select></div>
     <div id="baza-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-sprzet" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Sprzęt i zasoby</h2><span id="sprzet-summary" class="muted"></span>
+      <span class="spacer"></span>
+      <label class="sr-only" for="sprzet-filtr">Czyje</label><select id="sprzet-filtr" class="btn"></select></div>
+    <div id="sprzet-body" class="view-body"></div>
   </div>
 </section>
 
@@ -203,6 +213,7 @@
 <script src="js/jednostki.js"></script>
 <script src="js/sluzby.js"></script>
 <script src="js/baza.js"></script>
+<script src="js/sprzet.js"></script>
 <script src="js/decyzje.js"></script>
 <script src="js/misja.js"></script>
 <script src="js/ewidencja.js"></script>
