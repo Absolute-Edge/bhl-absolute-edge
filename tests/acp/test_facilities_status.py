@@ -26,7 +26,7 @@ def gmina(tmp_path_factory):
 
 def test_station_fuel_by_short_name(gmina):
     text = municipality_status(gmina, NodeInput(node="Orlik")).summary
-    assert "Stan stacja-orlik" in text
+    assert "(stacja-orlik)" in text
     assert "paliwo_on_litry=25000" in text and "paliwo_pb_litry=18000" in text and "dystrybutor_dziala=NIE" in text
     assert "_pochodzi_z" not in text and "stacja-bor" not in text
 
@@ -79,3 +79,10 @@ def test_conflicting_reports_give_both_values_and_the_accepted_one(gmina):
 def test_package_state_says_where_it_came_from(gmina):
     line = next(x for x in municipality_status(gmina, NodeInput(node="apteka")).summary.splitlines() if x.startswith("Stan "))
     assert "z pakietu placówki apteka-lipowa (apteka-lipowa.golab)" in line and "pewność" in line and line.endswith("]")
+
+
+def test_state_line_names_the_facility_from_the_registry(gmina):
+    """#227: sam węzeł w „Stan …” sprawiał, że Bielik powtarzał nazwę z pytania zamiast nazwy z rejestru."""
+    name = next(e.value["nazwa"] for e in gmina.store.all(node="gmina") if e.subject == "placowka_rejestr" and e.value.get("id") == "stacja-orlik")
+    text = municipality_status(gmina, NodeInput(node="Orlik")).summary
+    assert f"Stan {name} (stacja-orlik)" in text
