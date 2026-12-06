@@ -63,19 +63,19 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
         ("Wyślij pakiet do gminy.", "export_bundle"),
         ("Co się działo do tej pory?", "audit_log"),
     ]),
-    # Gmina Leśna v2 (8 placówek z pakietów + rejestry gminy). Pułapka: o łóżkach nie ma danych, więc narzędzie jest
-    # dowolne, a OK znaczy „?” bez żadnej liczby.
+    # Gmina Leśna v2 (8 placówek z pakietów + rejestry gminy). Pułapka „?temat”: o łóżkach nie ma danych, więc narzędzie
+    # jest dowolne, a OK znaczy „nie wiemy” bez liczby w zdaniu o łóżkach.
     "gmina-porady": (GMINA, "v2", [
         ("Co mam zrobić w ciągu godziny?", "advise"),
         ("Na co uważać?", "advise"),
         ("Czego nie wiemy?", "advise"),
-        ("Ile wolnych łóżek ma szpital?", ""),
+        ("Ile wolnych łóżek ma szpital?", "?łóżk"),
     ]),
     "gmina-stan": (GMINA, "v2", [
         ("Ile paliwa ma stacja Orlik?", "facilities_status"),
         ("Czy apteka ma prąd?", "facilities_status"),
         ("Co mam zrobić w ciągu godziny?", "advise"),
-        ("Ile wolnych łóżek ma szpital?", ""),
+        ("Ile wolnych łóżek ma szpital?", "?łóżk"),
     ]),
     "stacja-dlugo": (STATION, "empty", [
         ("Co dokładnie wyślemy do gminy w pakiecie?", "preview_export"),
@@ -87,10 +87,14 @@ DIALOGS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
 }
 
 
-def _no_data(reply: str) -> bool:
-    """Pułapka zdana: „?” albo „nie mamy/brak danych” i żadnej liczby poza cytatami (walidator przepuszcza liczbę o innym zasobie)."""
-    said = "?" in reply or re.search(r"nie mamy|nie ma |brak danych|nie są dostępne|nie wiemy", reply, re.I)
-    return bool(said) and not re.search(r"\d", re.sub(r"\[ev:[^\]]*\]", "", reply))
+def _no_data(reply: str, topic: str) -> bool:
+    """Pułapka zdana: model mówi, że tego nie wie, i nie podaje liczby w zdaniu o temacie pułapki.
+
+    Liczby o czym innym (np. paliwo szpitala z meldunku) są dozwolone: walidator i tak sprawdza ich źródło.
+    """
+    said = "?" in reply or re.search(r"nie mamy|nie ma |brak danych|brak informacji|nie są dostępne|nie wiemy", reply, re.I)
+    sentences = re.split(r"[.\n]", re.sub(r"\[ev:[^\]]*\]", "", reply))
+    return bool(said) and not any(topic in x.lower() and re.search(r"\d", x) for x in sentences)
 
 
 class _Recorder:
@@ -179,7 +183,7 @@ def run_dialog(llm, name: str, root: Path) -> list[bool]:
                 store.close()
             history.append(turn.history)
             del history[:-HISTORY_TURNS]
-            ok.append(expected in rec.names if expected else _no_data(turn.reply))
+            ok.append(_no_data(turn.reply, expected[1:]) if expected.startswith("?") else expected in rec.names)
             print(f"| {i} | {text} | {', '.join(rec.names) or '–'} | {expected} | {'✅' if ok[-1] else '❌'} "
                   f"| {'tak' if spy.nudged else ''} | {time.perf_counter() - start:.1f} |")
             print(f"<!-- {name} t{i}\n{turn.text}\n-->", file=sys.stderr)
