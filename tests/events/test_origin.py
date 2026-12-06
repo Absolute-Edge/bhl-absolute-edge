@@ -110,7 +110,7 @@ def test_equipment_covers_offers_transport_and_patrols(v2):
     offer = [i for i in items if i["wlasciciel"] == "budowlana-polna" and i["co"] == "agregat"]
     assert offer and offer[0]["moc_kw"] == 30.0 and offer[0]["skad"]["jak"] == "pakiet"
     transport = [i for i in items if i["wlasciciel"] == "osp-lesna" and i["co"] == "transport"]
-    assert transport and transport[0]["ladownosc"] == 300.0
+    assert transport and transport[0]["ladownosc"] == 1000.0
     patrol = [i for i in items if i["co"] == "patrol"]
     assert patrol and patrol[0]["wlasciciel"] == "kpp" and patrol[0]["dostepny_od"] and patrol[0]["dostepny_do"]
 
