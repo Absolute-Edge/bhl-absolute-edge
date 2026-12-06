@@ -124,6 +124,17 @@ def test_own_excel_is_loaded_by_code_once(empty_gmina):
     assert [m["role"] for m in llm.requests[0]] == ["system", "user"]
     assert empty_gmina.store.all(node="gmina")
 
+
+def test_other_own_excel_blocks_the_default_mvp_file(empty_gmina):
+    # Laptop B: agregaty v2 z innego pliku niż data/gmina/agregaty.xlsx nie mogą zostać nadpisane agregatami MVP.
+    from golab.schemas import Source
+    empty_gmina.store.new_event("status", "agregat", {"id": "AGR-P3", "node": "wodociag"},
+                                Source(file="agregaty.xlsx", locator="Agregaty!A2:K2"), "ingest_source")
+    llm = ScriptedLLM([_call("forecast_generators"), Reply("Brak.")])
+    _, rec = _turn(llm, empty_gmina)
+    assert rec.started == ["forecast_generators"]
+    assert {e.source.file for e in empty_gmina.store.all(node="gmina")} == {"agregaty.xlsx"}
+
     _, rec = _turn(ScriptedLLM([Reply("Bez zmian.")]), empty_gmina)
     assert rec.started == []
 
