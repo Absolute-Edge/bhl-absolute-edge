@@ -13,7 +13,10 @@ GET /api/placowka?do=gmina → podgląd eksportu węzła placówki (nic nie zapi
   "zdarzenia": [{"id", "subject", "plik", "miejsce", "wychodzi": {pole: wartość}, "zostaje": [pole]}]}; 400 bez profilu.
 GET /api/zdarzenia?n=200 (1–1000)&typ=plan&temat=droga&wezel=gmina (filtry opcjonalne) → {"razem": liczba pasujących,
   "zdarzenia": [{"id", "node", "seq", "ts", "type", "subject", "value", "source": {"file", "locator"}, "author",
-  "podpisany"}]}, od najnowszych; 400 zły typ albo n.
+  "podpisany", "skad": {"kategoria", "kto", "jak", "podpisany", "przyniosl", "plik", "wiarygodnosc"}}]}, od najnowszych;
+  400 zły typ albo n.
+GET /api/sprzet → {"teraz", "sprzet": [{"id", "co", "moc_kw", "ladownosc", "ilosc", "jm", "wlasciciel", "nazwa_wlasciciela",
+  "kategoria", "dostepny", "dostepny_od", "dostepny_do", "zajety_w_planie", "gdzie", "skad", "zrodla"}], "podsumowanie"}.
 POST /api/import, octet-stream (surowy .golab, opcjonalnie ?plik=nazwa.golab) albo json {"path": "var/outbox/x.golab"}
   → 200 {"plik": "x.golab", "dodane": 3, "duplikaty": 0, "podpisany": true, "od": "stacja-orlik"}
   → 400 {"blad": "...", "odrzucony": true} (baza nietknięta)
@@ -48,6 +51,7 @@ from golab.acp.tools import ToolContext, operator_name, tools_for
 from golab.audit.blackbox import BlackBox, audit_log
 from golab.events.backup import backup_dir, list_backups
 from golab.events.ledger import fuel_ledger
+from golab.events.origin import Origins, equipment, origin_of
 from golab.events.store import EventStore
 from golab.events.wydania import issue_ledger
 from golab.llm.client import LLMUnavailable, llm_from_env
@@ -127,8 +131,15 @@ def _zdarzenia(store, n: int, typ: str, temat: str, wezel: str) -> dict:
         raise _HttpError(400, f'Nieznany typ "{typ}". Dozwolone: {", ".join(t.value for t in EventType)}.')
     events = store.all(type=typ or None, subject=temat or None, node=wezel or None)
     events.sort(key=lambda e: (e.ts, e.seq), reverse=True)
-    rows = [{**e.model_dump(mode="json", exclude={"sig"}), "podpisany": e.sig is not None} for e in events[:n]]
+    ctx = Origins(store)  # jeden kontekst na żądanie, nie na zdarzenie
+    rows = [{**e.model_dump(mode="json", exclude={"sig"}), "podpisany": e.sig is not None,
+             "skad": origin_of(store, e, ctx)} for e in events[:n]]
     return {"razem": len(events), "zdarzenia": rows}
+
+
+def _sprzet(store, now: datetime) -> dict:
+    r = equipment(store, now)
+    return {**r.data, "podsumowanie": r.summary}
 
 
 def _placowka(store, do: str, now: datetime) -> dict:
@@ -227,7 +238,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _get(self) -> None:
         path = self._path()
-        if path not in ("/api/snapshot", "/api/ewidencja", "/api/skrzynka", "/api/pakiety", "/api/placowka", "/api/zdarzenia"):
+        if path not in ("/api/snapshot", "/api/ewidencja", "/api/skrzynka", "/api/pakiety", "/api/placowka", "/api/zdarzenia",
+                        "/api/sprzet"):
             raise _HttpError(404, "Nie ma takiego adresu.")
         srv = self.server
         if path == "/api/skrzynka":
@@ -254,6 +266,8 @@ class _Handler(BaseHTTPRequestHandler):
                                            self._query("temat", ""), self._query("wezel", "")))
             elif path == "/api/pakiety":
                 self._send(200, _pakiety(store))
+            elif path == "/api/sprzet":
+                self._send(200, _sprzet(store, now))
             elif path == "/api/placowka":
                 self._send(200, _placowka(store, self._query("do", "gmina") or "gmina", now))
             else:
