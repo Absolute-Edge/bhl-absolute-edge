@@ -8,10 +8,13 @@ from pathlib import Path
 import pytest
 
 from golab.acp.base import ToolError
-from golab.acp.explain import ExplainInput, explain_event, find_event
+from golab.acp.explain import FIND_ID_FIRST, ExplainInput, explain_event, find_event
+from golab.acp.loop import run_turn
 from golab.acp.provenance import Provenance, with_origin
 from golab.acp.tools import SourceRefInput, ToolContext, tools_for
+from golab.audit.blackbox import BlackBox
 from golab.audit.citations import validate_answer
+from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.schemas import ToolResult
 
 _spec = importlib.util.spec_from_file_location("v2_store", Path(__file__).resolve().parents[1] / "planning" / "v2_store.py")
@@ -89,8 +92,36 @@ def test_explained_answer_passes_the_citation_validator(ctx):
 
 @pytest.mark.parametrize("ref, match", [("szpital", "nie jest id"), ("abc", "nie jest id"), ("ffffffff", "Nie ma wpisu")])
 def test_bad_or_unknown_ref_is_a_readable_error(ctx, ref, match):
-    with pytest.raises(ToolError, match=match):
+    with pytest.raises(ToolError, match=match) as err:
         find_event(ctx.store, ref)
+    assert FIND_ID_FIRST in str(err.value)
+
+
+class _Emit:
+    def tool_started(self, *_):
+        pass
+
+    def tool_finished(self, *_):
+        pass
+
+
+def test_unknown_id_hints_the_lookup_and_the_answer_cites_the_package(ctx):
+    """#223: Bielik wziął id z opisu narzędzia; podpowiedź prowadzi go przez facilities_status do prawdziwego wpisu."""
+    fridge = next(e for e in ctx.store.all() if e.node == "apteka-lipowa" and e.subject == "stan_placowki")
+    llm = ScriptedLLM([
+        Reply("", [ToolCall("explain_event", {"ref": "ev:ffffffff"})]),
+        Reply("", [ToolCall("facilities_status", {"node": "apteka"})]),
+        Reply("", [ToolCall("explain_event", {"ref": f"ev:{fridge.id[:8]}"})]),
+        Reply(f"Lodówka w aptece nie działa według pakietu apteki [ev:{fridge.id[:8]}]."),
+    ])
+    box = BlackBox(":memory:", "gmina")
+    try:
+        result = run_turn(llm, tools_for("gmina"), ctx, box, "s1", [], "Skąd wiadomo, że lodówka w aptece nie działa?", _Emit())
+    finally:
+        box.close()
+
+    assert FIND_ID_FIRST in llm.requests[1][-1]["content"]
+    assert "apteka-lipowa.xlsx, Stany!A2:D5" in result.text and "Źródła: brak" not in result.text
 
 
 def test_show_source_in_gmina_says_where_it_came_from(ctx):

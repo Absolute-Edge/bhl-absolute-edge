@@ -94,7 +94,7 @@ class AuditInput(_In):
 
 
 class SourceRefInput(_In):
-    ref: str = Field(description="Id zdarzenia z cytatu (np. 276c154d z [ev:276c154d]) albo liczba z odpowiedzi (np. 8000)")
+    ref: str = Field(description="Id zdarzenia z cytatu [ev:XXXXXXXX] w odpowiedzi albo liczba z odpowiedzi (np. 8000)")
 
 
 class NodeInput(_In):
@@ -642,7 +642,8 @@ GMINA_TOOLS = [
     _AUDIT,
     _SHOW_SOURCE,
     Tool("explain_event", "Wyjaśnia jeden wpis dziennika (id z cytatu albo z „Wyjaśnij wpis ev:…”): co to jest, skąd wiemy, "
-         "na ile pewne i co z tego wynika dla gminy.", ExplainInput, explain_event, "read"),
+         "na ile pewne i co z tego wynika dla gminy. Bez id w pytaniu najpierw wywołaj facilities_status albo audit_log "
+         "i weź id z ich pola „zrodla”.", ExplainInput, explain_event, "read"),
 ]
 
 

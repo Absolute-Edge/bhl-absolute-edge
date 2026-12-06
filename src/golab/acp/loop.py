@@ -35,7 +35,7 @@ Zasady:
 - Każdą liczbę przepisz dokładnie tak, jak jest w wyniku narzędzia (np. 8000 l, nie „8 tys.”).
   Niczego nie licz, nie zaokrąglaj i nie szacuj sam.
 - Po każdym zdaniu z danymi dopisz źródło skopiowane z pola „zrodla” wyniku, w nawiasie kwadratowym,
-  np. [ev:276c154d]. Kilka źródeł to kilka nawiasów: [ev:276c154d] [ev:d615e8bc], nigdy [ev:276c154d, ev:d615e8bc].
+  np. [ev:XXXXXXXX]. Kilka źródeł to kilka nawiasów: [ev:XXXXXXXX] [ev:YYYYYYYY], nigdy [ev:XXXXXXXX, ev:YYYYYYYY].
   Gdy „zrodla” są puste, nie dopisuj żadnego cytatu.
 - Nazwy pól, agregatów i planów przepisuj bez zmian. ON to olej napędowy, PB to benzyna.
 - Plan z propose_fuel_plan jest tylko propozycją (status proposed). Nigdy nie pisz, że jest zatwierdzony,
@@ -75,6 +75,8 @@ FACILITIES_HINT = (
     "z nazwą placówki w polu node.\n"
 )
 EXPLAIN_HINT = (
+    "  Pytanie „skąd wiadomo, że …?” o placówkę bez id wpisu: najpierw facilities_status z nazwą placówki, potem explain_event "
+    "z id z pola „zrodla” jej wyniku. Nie wymyślaj id.\n"
     "  Prośba „wyjaśnij wpis ev:…” to explain_event z tym id. Odpowiedz w 2–3 zdaniach, bez „**Wniosek:**” i bez listy: "
     "co to znaczy, skąd to wiemy i na ile to pewne (pochodzenie przepisz z linii „Skąd”), co z tego wynika dla gminy. "
     "Przy sprzecznych meldunkach podaj obie wartości i tę, którą przyjęliśmy.\n"
