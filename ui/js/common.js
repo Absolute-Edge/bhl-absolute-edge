@@ -87,13 +87,31 @@ async function upload(file) {
 }
 
 // Zakładki: każdy widok rejestruje się w VIEWS z funkcją load(); aktywny widok odświeża się co REFRESH_MS.
-// Widok z group: 'baza' to podzakładka „Bazy danych” (w pasku górnym podświetla się wtedy „Baza danych”).
+// Widok z group: '<zakładka>' to podzakładka tej zakładki górnej (w pasku górnym podświetla się wtedy ona).
 // onSnapshot: widoki zbudowane na migawce (Jednostki, Decyzje, Misja) i licznik przy „Decyzjach” odświeża poll() z teraz.js.
 const VIEWS = {};
 const REFRESH_MS = 10000;
 const KEYS = { F1: 'mapa', F2: 'jednostki', F3: 'baza', F4: 'decyzje', F5: 'misja' };
 const onSnapshot = [];
 let current = null;
+
+// Podzakładki według kroków pracy sztabu (#178): jednostka → audyt → decyzja i jej skutek → misja i jej wynik.
+// Nowy widok: plik ui/js/<widok>.js z VIEWS.<widok> = { title, group, load }, sekcja <main id="view-<widok>">
+// w index.html i para [widok, etykieta] tutaj. Pierwsza para to widok samej zakładki górnej.
+const SUBTABS = {
+  jednostki: [['jednostki', 'Lista'], ['placowka', 'Przekazania']],
+  baza: [['baza', 'Dziennik zdarzeń'], ['skrzynka', 'Czarna skrzynka']],
+  decyzje: [['decyzje', 'Do decyzji'], ['ewidencja', 'Ewidencja wydań']],
+  misja: [['misja', 'Trasy i patrole'], ['pakiety', 'Pakiety']],
+};
+
+function renderSubtabs(top, name) {
+  const nav = $('subtabs'), tabs = (SUBTABS[top] || []).filter(([v]) => VIEWS[v]);
+  nav.hidden = tabs.length < 2;
+  if (nav.hidden) return;
+  nav.setAttribute('aria-label', VIEWS[top]?.title || top);
+  fill(nav, ...tabs.map(([v, label]) => h('a', { href: `#${v}`, 'aria-current': v === name ? 'page' : 'false' }, label)));
+}
 
 function showView(name) {
   if (name === 'teraz') name = 'mapa'; // stary adres z PR #157
@@ -105,8 +123,7 @@ function showView(name) {
     if (key === name) document.title = `gołąb.ai · ${v.title}`;
   }
   document.querySelectorAll('.tabs a').forEach((a) => a.setAttribute('aria-current', a.dataset.view === top ? 'page' : 'false'));
-  document.querySelectorAll('.subtabs a').forEach((a) => a.setAttribute('aria-current', a.hash === `#${name}` ? 'page' : 'false'));
-  $('subtabs').hidden = top !== 'baza';
+  renderSubtabs(top, name);
   VIEWS[name].load?.();
 }
 

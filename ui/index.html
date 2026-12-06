@@ -34,13 +34,7 @@
   </button>
 </header>
 
-<nav class="subtabs" id="subtabs" aria-label="Baza danych" hidden>
-  <a href="#baza">Dziennik zdarzeń</a>
-  <a href="#ewidencja">Ewidencja wydań</a>
-  <a href="#skrzynka">Czarna skrzynka</a>
-  <a href="#pakiety">Pakiety</a>
-  <a href="#placowka">Placówka</a>
-</nav>
+<nav class="subtabs" id="subtabs" hidden></nav> <!-- podzakładki rysuje showView z SUBTABS (common.js) -->
 
 <main class="main" id="view-mapa">
   <section class="panel map-panel" aria-label="Mapa gminy">
@@ -166,7 +160,9 @@
 
 <section class="view" id="view-placowka" hidden>
   <div class="panel">
-    <div class="panel-bar"><h2>Co wychodzi z placówki</h2><span id="placowka-summary" class="muted"></span></div>
+    <div class="panel-bar"><h2>Przekazania między placówkami</h2><span id="placowka-summary" class="muted"></span>
+      <span class="spacer"></span>
+      <label class="sr-only" for="placowka-filtr">Placówka</label><select id="placowka-filtr" class="btn" hidden></select></div>
     <div id="placowka-body" class="view-body"></div>
   </div>
 </section>
