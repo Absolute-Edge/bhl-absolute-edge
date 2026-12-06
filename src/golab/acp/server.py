@@ -71,6 +71,7 @@ class _AcpEmitter:
         self._agent, self._session, self._loop = agent, session_id, loop
         self._open: set[str] = set()
         self._closed = False
+        self._check_call: str | None = None
 
     def _run(self, coro: Any) -> Any:
         return asyncio.run_coroutine_threadsafe(coro, self._loop).result()
@@ -109,6 +110,17 @@ class _AcpEmitter:
     def plan(self, steps: list[Step]) -> None:
         entries = [PlanEntry(content=s.content, priority=s.priority, status=s.status) for s in steps]
         self._run(self._send(AgentPlanUpdate(session_update="plan", entries=entries)))
+        # Air chowa listę kroków po turze, a wynik walidatora cytatów ma zostać w historii czatu: dublujemy go wpisem narzędzia.
+        check = steps[-1]
+        if check.status == "in_progress" and self._check_call is None:
+            self._check_call = f"citations-{uuid.uuid4().hex[:8]}"
+            start = ToolCallStart(
+                session_update="tool_call", tool_call_id=self._check_call, title=check.content, kind="think", status="in_progress"
+            )
+            self._run(self._send(start))
+        elif check.status == "completed" and self._check_call is not None:
+            done = ToolCallProgress(session_update="tool_call_update", tool_call_id=self._check_call, status="completed", title=check.content)
+            self._run(self._send(done))
 
     def tool_started(self, call_id: str, tool: Tool | None, name: str, args: dict[str, Any]) -> None:
         self._run(

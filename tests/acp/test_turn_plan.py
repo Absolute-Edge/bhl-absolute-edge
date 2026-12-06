@@ -70,8 +70,7 @@ def test_plan_lists_tools_in_call_order_and_citation_check_last(ctx):
         (tool_title("fuel_ledger", {}), "completed"),
         (CHECKED, "completed"),
     ]
-    assert _final(plans[:1]) == [(CHECK_AHEAD, "pending")]
-    assert [(s.content, s.status) for s in plans[1]] == [
+    assert [(s.content, s.status) for s in plans[0]] == [
         (tool_title("forecast_generators", {}), "in_progress"),
         (CHECK_AHEAD, "pending"),
     ]

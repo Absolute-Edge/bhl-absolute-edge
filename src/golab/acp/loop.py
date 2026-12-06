@@ -246,7 +246,6 @@ def run_turn(
     messages: list[dict[str, Any]] = [{"role": "system", "content": _system_prompt(ctx, tools)}, *history]
     results: list[ToolResult] = []
     box.prompt(session, text)
-    plan.start()
 
     def call(name: str, args: dict[str, Any], *, show_model: bool = True) -> None:
         tool = tools.get(name)

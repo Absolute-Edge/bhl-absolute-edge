@@ -102,9 +102,6 @@ class TurnPlan:
         step.content, step.status = content, "completed"
         self._push()
 
-    def start(self) -> None:
-        self._push()
-
     def tool_started(self, call_id: str, tool: Tool | None, name: str, args: dict[str, Any]) -> None:
         self._open[call_id] = self._add(tool_title(name, args))
         self._emit.tool_started(call_id, tool, name, args)

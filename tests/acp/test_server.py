@@ -22,6 +22,7 @@ from acp.schema import (
 )
 
 from golab.acp.loop import MAX_STEPS
+from golab.acp.plan import CHECKED, CHECKING, UNVERIFIED
 from golab.acp.server import THINKING, GolabAgent, tool_title
 from golab.llm.client import Reply, ScriptedLLM, ToolCall
 from golab.sync.bundle import MAGIC
@@ -79,8 +80,9 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
 
     assert init.agent_info.title == "GołąbAI – gmina"
     assert stop_reason == "end_turn"
-    assert [c.title for c in client.tool_calls] == ["Wczytuję Excel węzła", "Liczę, kiedy agregatom skończy się paliwo"]
-    assert [u.status for u in client.tool_updates] == ["completed", "completed"]
+    assert [c.title for c in client.tool_calls] == ["Wczytuję Excel węzła", "Liczę, kiedy agregatom skończy się paliwo", CHECKING]
+    assert [u.status for u in client.tool_updates] == ["completed", "completed", "completed"]
+    assert client.tool_updates[-1].title in (CHECKED, UNVERIFIED)
     assert {c.tool_call_id for c in client.tool_calls} == {u.tool_call_id for u in client.tool_updates}
     forecast = client.tool_updates[1].raw_output
     assert [g["id"] for g in forecast["data"]["generators"]] == ["AGR-P3", "AGR-SZTAB", "AGR-DPS"]
@@ -91,8 +93,7 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
     assert "Źródła:" in reply
     assert "data/gmina/agregaty.xlsx" in reply
     steps = [(e.content, e.status) for e in client.plans[-1].entries]
-    assert steps[:2] == [(c.title, "completed") for c in client.tool_calls]
-    assert steps[2][0].startswith("Cytaty [ev:…]") and steps[2][1] == "completed"
+    assert steps == [(c.title, "completed") for c in client.tool_calls[:2]] + [(client.tool_updates[-1].title, "completed")]
 
 
 def _station_root(tmp_path) -> Path:
@@ -120,7 +121,7 @@ def test_export_asks_owner_over_stdio(tmp_path):
     assert tool_call.status == "pending"
     assert "cena_on" in tool_call.content[0].content.text.split("Zostają w placówce")[1]
     assert [o.kind for o in options] == ["allow_once", "reject_once"]
-    assert [u.status for u in client.tool_updates] == ["completed", "in_progress", "completed"]
+    assert [u.status for u in client.tool_updates] == ["completed", "in_progress", "completed", "completed"]
     assert len(list((root / "var/outbox").glob("*.golab"))) == 1
 
 
@@ -205,9 +206,7 @@ def test_cancel_during_llm_call_returns_without_waiting_for_model(tmp_path):
     stop_reason, client = asyncio.run(scenario())
 
     assert stop_reason == "cancelled"
-    thinking, plan = client.updates
-    assert thinking.content.text == THINKING
-    assert [e.status for e in plan.entries] == ["pending"]
+    assert [u.content.text for u in client.updates] == [THINKING]
 
 
 def test_cancel_at_permission_closes_open_tool_call(tmp_path):
