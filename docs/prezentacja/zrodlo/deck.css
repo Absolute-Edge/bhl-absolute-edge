@@ -1,0 +1,100 @@
+:root {
+  --ink: #17191B;
+  --bar: #1F2326;
+  --paper: #FCFCFB;
+  --red: #26499E;
+  --muted: #555B61;
+  --bar-muted: #B0B5BA;
+  --line: #DADDE0;
+  --soft: #E9EEF8;
+}
+
+body { font-family: 'Public Sans', Arial, sans-serif; color: var(--ink); }
+
+section {
+  counter-increment: page;
+  box-sizing: border-box;
+  padding: 196px 128px 150px;
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  font-family: 'Public Sans', Arial, sans-serif;
+}
+section.dark { background: var(--red); color: #FCFCFB; }
+section.red { background: var(--red); color: #FCFCFB; }
+
+/* top bar, as in the dashboard */
+.bar { position: absolute; left: 0; top: 0; width: 1920px; height: 88px; box-sizing: border-box; padding: 0 128px; background: var(--bar); display: flex; align-items: center; justify-content: space-between; }
+.bar .logo { font-family: 'Archivo', Arial, sans-serif; font-size: 28px; font-weight: 800; color: #EEF0F1; }
+.bar .where { font-size: 24px; color: var(--bar-muted); }
+.dark .bar { background: var(--bar); }
+.red .bar { background: var(--bar); }
+
+/* type scale: 112 / 60 / 36 / 28 / 24 */
+.rule { width: 96px; height: 8px; background: var(--red); margin-bottom: 28px; }
+.red .rule, .dark .rule { background: #FCFCFB; }
+h2.title { font-family: 'Archivo', Arial, sans-serif; font-size: 60px; font-weight: 800; line-height: 1.06; letter-spacing: -1px; margin: 0; max-width: 1580px; }
+h3 { font-family: 'Archivo', Arial, sans-serif; font-size: 36px; font-weight: 700; line-height: 1.15; margin: 0; }
+p { font-size: 28px; line-height: 1.4; margin: 0; }
+.body { color: var(--muted); }
+.dark .body { color: #C9D6F0; }
+.red .body { color: #FCFCFB; }
+.small { font-size: 24px; line-height: 1.4; color: var(--muted); }
+.dark .small { color: #C9D6F0; }
+.red .small { color: #FCFCFB; }
+.mono { font-family: 'JetBrains Mono', 'Courier New', monospace; }
+.num { font-family: 'Archivo', Arial, sans-serif; font-size: 112px; font-weight: 800; line-height: 1; letter-spacing: -2px; color: var(--red); margin: 0; }
+.dark .num { color: #A9C4FF; }
+.red-t { color: var(--red); }
+.spacer { flex: 1; }
+
+/* columns divided by rules, no cards */
+.cols { display: flex; gap: 48px; }
+.col { flex: 1; border-top: 3px solid var(--red); padding-top: 20px; display: flex; flex-direction: column; gap: 12px; }
+.col.hot { border-top-width: 8px; }
+.dark .col { border-top-color: #4A6AB8; } .dark .col.hot { border-top-color: #A9C4FF; }
+.col .k { font-family: 'Archivo', Arial, sans-serif; font-size: 28px; font-weight: 800; color: var(--red); }
+.dark .col .k { color: #A9C4FF; }
+
+/* list of steps */
+.step { display: flex; gap: 24px; align-items: baseline; padding: 14px 0; border-top: 2px solid var(--line); }
+.step .n { font-family: 'Archivo', Arial, sans-serif; font-size: 28px; font-weight: 800; color: var(--red); width: 36px; flex: none; }
+.step p { font-size: 24px; }
+
+/* screenshot placeholder */
+.shot { background: var(--soft); border: 2px solid #C3D0EA; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
+.shot .tag { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 24px; font-weight: 700; color: var(--red); }
+.shot p { font-size: 24px; color: var(--muted); text-align: center; }
+
+/* code */
+.code { background: var(--bar); color: #EEF0F1; padding: 28px 32px; display: flex; flex-direction: column; }
+.code p { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 24px; line-height: 1.6; }
+
+table.t { font-size: 24px; color: var(--ink); width: 100%; }
+
+.footer { position: absolute; left: 128px; bottom: 56px; width: 1664px; display: flex; justify-content: space-between; }
+.footer p { font-size: 24px; color: var(--muted); }
+.dark .footer p { color: #C9D6F0; }
+.red .footer p { color: #FCFCFB; }
+.pn::after { content: counter(page) " / 16"; }
+
+/* Logo koła Absolute Edge: przycięcie białego marginesu PNG */
+.ae { position: relative; overflow: hidden; flex: none; }
+.ae img { position: absolute; mix-blend-mode: multiply; }
+.red .ae img, .dark .ae img { filter: invert(1); mix-blend-mode: screen; }
+.ae.s96 { width: 138px; height: 96px; } .ae.s96 img { width: 167px; left: -15px; top: -33px; }
+.ae.s56 { width: 80px; height: 56px; } .ae.s56 img { width: 97px; left: -9px; top: -19px; }
+.rule { flex: none; } section > * { flex-shrink: 0; }
+
+/* granatowe i jasne bloki */
+.card-n, .card-s { flex: 1; padding: 32px 36px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; }
+.card-n { background: var(--red); color: #FCFCFB; }
+.card-s { background: var(--soft); }
+.card-n h3, .card-n p { color: #FCFCFB; }
+.card-n .body, .card-n .small { color: #C9D6F0; }
+.card-n .num, .card-n .k { color: #A9C4FF; }
+.card-s .k { font-family: 'Archivo', Arial, sans-serif; font-size: 28px; font-weight: 800; color: var(--red); }
+.card-n .k { font-family: 'Archivo', Arial, sans-serif; font-size: 28px; font-weight: 800; }
+.panel { position: absolute; background: var(--red); }
+section > :not(.panel):not(.bar):not(.footer):not(aside) { position: relative; }
