@@ -121,10 +121,11 @@ def _zakres(lokator: str) -> tuple[str, int, int] | None:
 
 
 class Okno:
-    def __init__(self, node: str, model: str, source: Path, profile: FacilityProfile | None) -> None:
+    def __init__(self, node: str, model: str, source: Path, profile: FacilityProfile | None,
+                 nazwa: str | None = None) -> None:
         self._lock = threading.Lock()
         self._wezel = node
-        self._nazwa = node.replace("-", " ").title()
+        self._nazwa = nazwa or node.replace("-", " ").title()
         self._model = model
         self._plik = source.name
         typ = profile.typ if profile else ""

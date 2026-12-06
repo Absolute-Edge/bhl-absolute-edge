@@ -103,3 +103,9 @@ def test_kroki_po_kolei_i_zamkniete_po_turze(okno):
     kroki = o.state()["kroki"]
     assert all(k["status"] == "completed" and k["start"] and k["koniec"] for k in kroki)
     assert [k["start"] for k in kroki] == sorted(k["start"] for k in kroki)
+
+
+def test_nazwa_w_naglowku():
+    o = Okno("stacja-orlik", "scripted", REPO / "data/gmina_v2/placowki/apteka-lipowa.xlsx", None, "Stacja Orlen")
+    assert o.state()["nazwa"] == "Stacja Orlen"
+    assert Okno("stacja-orlik", "scripted", REPO / "data/gmina_v2/placowki/apteka-lipowa.xlsx", None).state()["nazwa"] == "Stacja Orlik"

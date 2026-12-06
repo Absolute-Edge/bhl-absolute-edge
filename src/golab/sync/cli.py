@@ -120,6 +120,7 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     pc.add_argument("--operator", help='Kto zatwierdza, np. "kierowniczka"; domyślnie GOLAB_OPERATOR albo "operator"')
     pc.add_argument("--okno", action="store_true", help="Pokaż przebieg w przeglądarce (127.0.0.1)")
     pc.add_argument("--port", type=int, default=0, help="Port okna; 0 to dowolny wolny")
+    pc.add_argument("--nazwa", help='Nazwa placówki w nagłówku okna, np. "Stacja Orlen"; domyślnie z --node')
 
 
 def _node_db(p: argparse.ArgumentParser) -> None:

@@ -165,7 +165,7 @@ def _session(args: argparse.Namespace, ctx: ToolContext, box: BlackBox) -> int:
         from golab.sync.okno import Okno
 
         source_abs = ctx.root / node_source(ctx)
-        okno = Okno(args.node, llm.model, source_abs, profile_for(args.node))
+        okno = Okno(args.node, llm.model, source_abs, profile_for(args.node), args.nazwa)
         url = okno.start(args.port)
         print(f"Okno: {url}", flush=True)
         webbrowser.open(url)
