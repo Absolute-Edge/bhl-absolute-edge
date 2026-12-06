@@ -11,6 +11,7 @@ import pytest
 from acp import PROTOCOL_VERSION, Client, RequestError, spawn_agent_process
 from acp.schema import (
     AgentMessageChunk,
+    AgentPlanUpdate,
     AllowedOutcome,
     DeniedOutcome,
     McpServerStdio,
@@ -35,6 +36,7 @@ class RecordingClient(Client):
         self.tool_calls: list[ToolCallStart] = []
         self.tool_updates: list[ToolCallProgress] = []
         self.permissions: list[tuple[Any, list[Any]]] = []
+        self.plans: list[AgentPlanUpdate] = []
         self.choose = choose
 
     async def request_permission(self, session_id: str, tool_call: Any, options: list[Any], **kwargs: Any) -> RequestPermissionResponse:
@@ -48,6 +50,8 @@ class RecordingClient(Client):
             self.tool_calls.append(update)
         elif isinstance(update, ToolCallProgress):
             self.tool_updates.append(update)
+        elif isinstance(update, AgentPlanUpdate):
+            self.plans.append(update)
 
 
 async def _roundtrip(
@@ -86,6 +90,9 @@ def test_forecast_question_calls_tools_over_stdio(tmp_path):
     assert "3.75 h" in reply
     assert "Źródła:" in reply
     assert "data/gmina/agregaty.xlsx" in reply
+    steps = [(e.content, e.status) for e in client.plans[-1].entries]
+    assert steps[:2] == [(c.title, "completed") for c in client.tool_calls]
+    assert steps[2][0].startswith("Cytaty [ev:…]") and steps[2][1] == "completed"
 
 
 def _station_root(tmp_path) -> Path:
@@ -198,7 +205,9 @@ def test_cancel_during_llm_call_returns_without_waiting_for_model(tmp_path):
     stop_reason, client = asyncio.run(scenario())
 
     assert stop_reason == "cancelled"
-    assert [u.content.text for u in client.updates] == [THINKING]
+    thinking, plan = client.updates
+    assert thinking.content.text == THINKING
+    assert [e.status for e in plan.entries] == ["pending"]
 
 
 def test_cancel_at_permission_closes_open_tool_call(tmp_path):

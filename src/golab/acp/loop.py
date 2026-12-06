@@ -7,11 +7,13 @@ import logging
 import re
 import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from golab.acp.plan import ALLOW, CANCELLED, REJECT, Emitter, Step, TurnPlan
 from golab.acp.tools import Approval, Tool, ToolContext, ToolError, node_source
 from golab.audit.citations import finalize_answer, numbers_in
 from golab.ingest.excel import source_file
@@ -71,7 +73,6 @@ FACILITIES_HINT = (
 )
 HINTS = {"facility_status": FACILITY_HINT, "facilities_status": FACILITIES_HINT, "advise": ADVISE_HINT}
 
-ALLOW, REJECT, CANCELLED = "allow", "reject", "cancelled"
 NO_DECISION = "Okno zgody zamknięto bez decyzji. Nic nie zostało wykonane."
 NO_SOURCES = "brak – nie dopisuj żadnego cytatu [ev:...]"
 NO_TOOL = (
@@ -87,16 +88,6 @@ BAD_OUTPUT = (
 TEMPLATE_NOTE = "poniżej są wyniki narzędzi z tej tury, bez komentarza modelu"
 _CITATION = re.compile(r"\s*\[ev:[^\]]*\]")
 _MODEL_SOURCES = re.compile(r"^[ \t#*_]*źródła\b.*", re.M | re.S | re.I)
-
-
-class Emitter(Protocol):
-    def tool_started(self, call_id: str, tool: Tool | None, name: str, args: dict[str, Any]) -> None: ...
-
-    def tool_finished(self, call_id: str, result: ToolResult | None, error: str | None) -> None: ...
-
-    def request_permission(self, call_id: str, approval: Approval) -> str:
-        """Blokuje do decyzji operatora: ALLOW, REJECT albo CANCELLED."""
-        ...
 
 
 class BlackBoxLike(Protocol):
@@ -247,12 +238,15 @@ def run_turn(
     text: str,
     emit: Emitter,
     cancelled: threading.Event | None = None,
+    on_plan: Callable[[list[Step]], None] | None = None,
 ) -> TurnResult:
     cancelled = cancelled or threading.Event()
+    emit = plan = TurnPlan(emit, on_plan)
     schemas = [t.schema() for t in tools.values()]
     messages: list[dict[str, Any]] = [{"role": "system", "content": _system_prompt(ctx, tools)}, *history]
     results: list[ToolResult] = []
     box.prompt(session, text)
+    plan.start()
 
     def call(name: str, args: dict[str, Any], *, show_model: bool = True) -> None:
         tool = tools.get(name)
@@ -330,10 +324,12 @@ def run_turn(
 
     if cancelled.is_set():
         return TurnResult("", "cancelled", results)
+    plan.checking()
     # Liczby wpisane przez operatora (np. „zatankowali 120 l”) też są znanym źródłem, nie halucynacją.
     answer = finalize_answer(generate, results, ctx.store, allowed=allowed)
     if cancelled.is_set():
         return TurnResult("", "cancelled", results)
+    plan.checked(answer.verified)
     box.response(session, answer.text, answer.verified, answer.problems)
     reply_text = last[-1].strip()
     # Szablonu nie dajemy do historii: model zacząłby go naśladować zamiast wołać narzędzia.
