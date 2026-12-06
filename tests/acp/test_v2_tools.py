@@ -140,14 +140,15 @@ def test_flag_off_keeps_mvp_tools(monkeypatch):
     assert list(tools_for("gmina")) == list(names)
 
 
-def test_flag_on_adds_three_and_swaps_approve(monkeypatch):
+def test_flag_on_adds_v2_tools_and_swaps_approve(monkeypatch):
     monkeypatch.delenv(V2_TOOLS_ENV, raising=False)
     off = tools_for("gmina")
     facility_off = list(tools_for("stacja-orlik"))
     monkeypatch.setenv(V2_TOOLS_ENV, "1")
     on = tools_for("gmina")
 
-    assert list(on) == list(off) + ["situation_overview", "impact_analysis", "propose_operational_plan"]
+    assert list(on) == list(off) + ["situation_overview", "impact_analysis", "propose_operational_plan",
+                                         "zaproponuj_trase_patrolu"]
     assert on["approve_plan"].input is AnyPlanIdInput
     assert all(on[name] is tool for name, tool in off.items() if name != "approve_plan")
     assert list(tools_for("stacja-orlik")) == facility_off

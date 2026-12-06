@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from golab.acp.base import GMINA, Approval, ToolContext, ToolError, inside_root
 from golab.acp.bundles import export_tool, import_tool, node_profile, preview_tool
 from golab.acp.facility import facility_status, municipality_status
+from golab.acp.patrol import propose_patrol_route
 from golab.audit.blackbox import audit_log
 from golab.events.backup import auto_backup
 from golab.events.ledger import fuel_ledger, record_delivery
@@ -600,6 +601,8 @@ V2_TOOLS = [
          NoInput, _propose, "think"),
     # Ta sama nazwa co w MVP: w słowniku tools_for zastępuje approve_plan na jego miejscu.
     Tool("approve_plan", "Zatwierdza plan (operacyjny albo paliwowy). Wymaga zgody operatora gminy.", AnyPlanIdInput, _approve_any, "edit"),
+    Tool("zaproponuj_trase_patrolu", "Trasa patrolu po pakiety do placówek bez świeżych danych: przystanki, godziny, drogi. "
+         "Wysłanie patrolu wymaga zgody operatora gminy.", NoInput, propose_patrol_route, "edit"),
 ]
 
 
