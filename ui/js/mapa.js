@@ -69,7 +69,8 @@ function renameSnapshot(snap) {
 }
 
 // Położenie pinezek: prawdziwe miejsce (anchor) i pinezka odsunięta tak, żeby podpisy się nie nakładały.
-// Rozpychamy tylko pinezki w kadrze; te poza kadrem zostają w miejscu (ich linie wychodzą poza ramkę).
+// Odsunięcie liczymy raz na poziom zoomu (dla wszystkich pinezek, bez dociskania do ramki) i trzymamy je stałe
+// przy przesuwaniu, więc pinezki jadą razem z mapą zamiast przeskakiwać przy każdym ruchu.
 function geoLayout(P) {
   const c = cropFor(), pos = {}, anchor = {};
   for (const id of Object.keys(P)) {
@@ -77,10 +78,20 @@ function geoLayout(P) {
     if (!pt) continue;
     const im = toImage(pt.lat, pt.lon);
     anchor[id] = { x: (im.x - c.x) / c.w * 1000, y: (im.y - c.y) / c.h * 600 };
-    pos[id] = { ...anchor[id] };
   }
-  const ids = Object.keys(pos).filter((id) => pos[id].x > -10 && pos[id].x < 1010 && pos[id].y > -10 && pos[id].y < 610);
-  // Szerokość podpisu w jednostkach mapy (~8 na znak pogrubionej nazwy), wysokość pinezki z podpisem ~72.
+  const ids = Object.keys(anchor);
+  const key = `${geo.view.z.toFixed(4)}|${ids.map((id) => `${id}:${P[id].nazwa}`).join(',')}`;
+  if (geo.offsets?.key !== key) geo.offsets = { key, off: spreadPins(ids, anchor, P) };
+  for (const id of ids) {
+    const o = geo.offsets.off[id];
+    pos[id] = { x: anchor[id].x + o.dx, y: anchor[id].y + o.dy };
+  }
+  return { pos, anchor };
+}
+
+// Rozpychanie podpisów: szerokość w jednostkach mapy (~8 na znak pogrubionej nazwy), wysokość pinezki z podpisem ~72.
+function spreadPins(ids, anchor, P) {
+  const pos = Object.fromEntries(ids.map((id) => [id, { ...anchor[id] }]));
   const half = Object.fromEntries(ids.map((id) => [id, Math.max(50, (P[id].nazwa || id).length * 4 + 10)]));
   for (let it = 0; it < 120; it++) {
     for (let i = 0; i < ids.length; i++) {
@@ -92,23 +103,20 @@ function geoLayout(P) {
         else { const m = (dy >= 0 ? 1 : -1) * oy / 2; a.y -= m; b.y += m; }
       }
     }
-    for (const id of ids) {
-      pos[id].x = Math.min(1000 - half[id], Math.max(half[id], pos[id].x));
-      pos[id].y = Math.min(570, Math.max(70, pos[id].y));
-    }
   }
-  return { pos, anchor };
+  return Object.fromEntries(ids.map((id) => [id, { dx: pos[id].x - anchor[id].x, dy: pos[id].y - anchor[id].y }]));
 }
 
 function renderBasemap(on) {
   const map = $('map'), img = $('basemap');
   map.classList.toggle('geo', on);
-  for (const id of ['basemap', 'layer-btn', 'map-scale', 'map-zoom']) $(id).hidden = !on;
+  for (const id of ['basemap', 'basemap-detal', 'layer-btn', 'map-scale', 'map-zoom']) $(id).hidden = !on;
   if (!on) { $('map-note').textContent = 'Mapa poglądowa: układ uproszczony, odległości nie w skali'; return; }
   const c = cropFor(), [W, H] = BASEMAP.size, layer = BASEMAP.warstwy[geo.layer];
   if (img.getAttribute('src') !== layer.src) img.setAttribute('src', layer.src);
   img.className = `basemap ${geo.layer}`;
   img.style.cssText = `width:${W / c.w * 100}%;height:${H / c.h * 100}%;left:${-c.x / c.w * 100}%;top:${-c.y / c.h * 100}%`;
+  renderDetail(layer.detal, c);
   const other = geo.layer === 'zwykla' ? 'satelita' : 'zwykla';
   $('layer-btn').textContent = `Warstwa: ${BASEMAP.warstwy[other].label}`;
   $('map-note').textContent = `Gmina ${BASEMAP.gmina} · ${layer.note} · stany ćwiczeniowe`;
@@ -119,6 +127,19 @@ function renderBasemap(on) {
   const km = [0.5, 1, 2, 5, 10].find((k) => (k * 1000 / mpp) / c.w > 0.08) || 10;
   $('map-scale').style.width = `${km * 1000 / mpp / c.w * 100}%`;
   $('map-scale-txt').textContent = km < 1 ? `${km * 1000} m` : `${km} km`;
+}
+
+// Ostrzejszy wycinek warstwy (detal) nad podkładem całej gminy: przeliczamy jego zasięg EPSG:3857 na piksele podkładu.
+function renderDetail(detal, c) {
+  const img = $('basemap-detal');
+  img.hidden = !detal;
+  if (!detal) return;
+  const [minx, miny, maxx, maxy] = BASEMAP.epsg3857, [W, H] = BASEMAP.size, [ex0, ey0, ex1, ey1] = detal.epsg3857;
+  const x = (ex0 - minx) / (maxx - minx) * W, y = (maxy - ey1) / (maxy - miny) * H;
+  const w = (ex1 - ex0) / (maxx - minx) * W, hgt = (ey1 - ey0) / (maxy - miny) * H;
+  if (img.getAttribute('src') !== detal.src) img.setAttribute('src', detal.src);
+  img.className = `basemap ${geo.layer}`;
+  img.style.cssText = `width:${w / c.w * 100}%;height:${hgt / c.h * 100}%;left:${(x - c.x) / c.w * 100}%;top:${(y - c.y) / c.h * 100}%`;
 }
 
 // Zoom wokół punktu (fx, fy: ułamek szerokości i wysokości ramki), przesuwanie o ułamek kadru.

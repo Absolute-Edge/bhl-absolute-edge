@@ -25,6 +25,20 @@
     "satelita.jpg": {
       "zrodlo": "Ortofotomapa GUGiK, WMS PZGIK/ORTO/StandardResolution, jedno zapytanie GetMap",
       "licencja": "Dane otwarte PZGiK, źródło: Główny Urząd Geodezji i Kartografii"
+    },
+    "satelita_detal.jpg": {
+      "zrodlo": "Ortofotomapa GUGiK, WMS PZGIK/ORTO/StandardResolution, 9 zapytań GetMap po 2048 px sklejonych w jeden obraz; 5 m Web Mercator na piksel (~3,1 m w terenie)",
+      "zasieg_epsg3857": [
+        2595970,
+        6635457,
+        2620465,
+        6656752
+      ],
+      "rozmiar_px": [
+        4899,
+        4259
+      ],
+      "licencja": "Dane otwarte PZGiK, źródło: Główny Urząd Geodezji i Kartografii"
     }
   },
   "pobrano": "2026-12-06"

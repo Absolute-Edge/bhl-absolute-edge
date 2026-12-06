@@ -10,7 +10,9 @@ const BASEMAP = {
   epsg3857: [2592743.999, 6623727.123, 2631879.758, 6672646.821],
   warstwy: {
     zwykla: { label: 'Mapa', src: 'mapa/chelm/osm.svg', note: '© OpenStreetMap contributors (ODbL)' },
-    satelita: { label: 'Satelita', src: 'mapa/chelm/satelita.jpg', note: 'Ortofotomapa: GUGiK' },
+    // detal: ostrzejsza ortofotomapa (~3 m/px) obszaru z punktami, nakładana na całą gminę (~12 m/px).
+    satelita: { label: 'Satelita', src: 'mapa/chelm/satelita.jpg', note: 'Ortofotomapa: GUGiK',
+      detal: { src: 'mapa/chelm/satelita_detal.jpg', epsg3857: [2595970, 6635457, 2620465, 6656752] } },
   },
   punkty: {
     gmina: { nazwa: 'Urząd Gminy Chełm (sztab)', lat: 51.11333, lon: 23.45911, miejsce: 'Pokrówka' },
