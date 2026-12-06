@@ -162,7 +162,8 @@ def municipality_status(ctx: ToolContext, args: Any, now: datetime | None = None
         for ev in newest.values():
             when = ev.value.get("czas_pomiaru")
             stamp = f" (pomiar {_show(when, now)})" if when else ""
-            lines.append(f"Stan {node}{stamp}: {_fields(ev, now, ('czas_pomiaru',))}; {prov.words(ev)} {cite(ev.id)}")
+            label = f"{names[node]} ({node})" if names.get(node) else node
+            lines.append(f"Stan {label}{stamp}: {_fields(ev, now, ('czas_pomiaru',))}; {prov.words(ev)} {cite(ev.id)}")
             state_ids.append(ev.id)
         for row in (r for r in rows if r["node"] == node):
             lines.append(_stock_line(row, now))
