@@ -63,22 +63,24 @@ PLACOWKI_COLUMNS = ["id", "nazwa", "typ", "x", "y", "klasa", "ludzie", "ludzie_l
                     "kanal_kontaktu"]
 # Klasa wg §3.2: A życie zależne od prądu lub opieki, B usługi dla wielu ludzi, C reszta.
 PLACOWKI = [
-    ("gmina", "Sztab gminy i zakład komunalny", "gmina", 100, 100, "B", 15, 0, None, "na miejscu"),
+    ("gmina", "Sztab gminy i zakład komunalny", "gmina", 100, 100, "B", 25, 0, None, "na miejscu"),
     ("stacja-orlik", "Stacja paliw Orlik", "stacja_paliw", 120, 92, "B", 0, 0, 4, "patrol"),
     ("stacja-bor", "Stacja paliw Bór", "stacja_paliw", 42, 150, "C", 0, 0, 6, "patrol"),
     # Ludzi wodociągu liczymy w osiedlach (graf Z1/Z2 → osiedle), żeby nie liczyć ich dwa razy.
     ("wodociag", "Wodociąg gminny", "wodociag", 150, 70, "B", 0, 0, 4, "radio"),
-    ("dps-lesna", "DPS Leśna", "dps", 165, 120, "A", 38, 4, 4, "patrol"),
-    ("apteka-lipowa", "Apteka przy ul. Lipowej", "apteka", 96, 104, "A", 60, 0, 4, "telefon"),
+    ("dps-lesna", "DPS Leśna", "dps", 165, 120, "A", 86, 22, 4, "patrol"),
+    ("apteka-lipowa", "Apteka przy ul. Lipowej", "apteka", 96, 104, "A", 140, 0, 4, "telefon"),
     ("sklep-rynek", "Sklep i hurtownia przy rynku", "sklep", 98, 108, "C", 0, 0, 8, "patrol"),
     ("budowlana-polna", "Firma budowlana Polna", "firma_sprzet", 70, 84, "C", 0, 0, 8, "telefon"),
     ("gosp-brzozowa", "Gospodarstwo Brzozowa", "rolnik", 30, 170, "C", 0, 0, 12, "patrol"),
     # Szpital nie wysyła pakietów: jego stan przychodzi meldunkami radiowymi (meldunki.xlsx), więc bez progu.
-    ("szpital-pow", "Szpital powiatowy (poza gminą)", "szpital", 220, 40, "A", 120, 6, None, "radio"),
+    # 750 = ok. 450 pacjentów i personel zmiany. Kolejka sortuje po ludziach, a stacja Orlik (osiedle Leśne, DPS,
+    # sztab, szpital) musi zostać przed Z1 (1450 osób) jak w złotej prawdzie (#180).
+    ("szpital-pow", "Szpital powiatowy (poza gminą)", "szpital", 220, 40, "A", 750, 40, None, "radio"),
     # Odbiorcy bez własnego węzła: nie meldują (puste oczekiwany_meldunek_h), ale niosą ludzi do analizy skutków.
-    ("os-lesne", "Osiedle Leśne", "osiedle", 160, 60, "B", 1200, 0, None, None),
-    ("os-rynek", "Osiedle Rynek", "osiedle", 95, 112, "B", 800, 0, None, None),
-    ("szkola-2", "Szkoła nr 2 (punkt pomocy)", "punkt_pomocy", 102, 116, "B", 150, 0, None, None),
+    ("os-lesne", "Osiedle Leśne", "osiedle", 160, 60, "B", 700, 0, None, None),
+    ("os-rynek", "Osiedle Rynek", "osiedle", 95, 112, "B", 1100, 0, None, None),
+    ("szkola-2", "Szkoła nr 2 (punkt pomocy)", "punkt_pomocy", 102, 116, "B", 210, 0, None, None),
 ]
 
 ZALEZNOSCI_COLUMNS = ["od", "do", "rodzaj", "bufor_h", "opis"]
@@ -91,13 +93,13 @@ ZALEZNOSCI = [
     ("stacja-orlik", "AGR-SZP-POW", "paliwo", 0, "ON do szpitala przez OSP, objazdem D-7"),
     ("AGR-P3", "P3", "prad", 0, "pompownia P3"),
     ("P3", "Z2", "woda", 5, "zbiornik Z2 wytrzyma 5 h bez pompowni"),
-    ("Z2", "os-lesne", "woda", 0, "osiedle Leśne, 1200 osób"),
+    ("Z2", "os-lesne", "woda", 0, "osiedle Leśne, 700 osób"),
     ("Z2", "dps-lesna", "woda", 0, "woda dla DPS"),
     ("AGR-SZTAB", "gmina", "prad", 0, "sztab gminy"),
     ("AGR-DPS", "dps-lesna", "prad", 0, "prąd dla DPS"),
-    ("AGR-SZP-POW", "szpital-pow", "prad", 0, "6 pacjentów zależnych od prądu"),
+    ("AGR-SZP-POW", "szpital-pow", "prad", 0, "18 pacjentów zależnych od prądu"),
     ("SUW-1", "Z1", "woda", 6, "stacja uzdatniania bez agregatu, potrzeba ≥ 25 kW"),
-    ("Z1", "os-rynek", "woda", 0, "osiedle Rynek, 800 osób"),
+    ("Z1", "os-rynek", "woda", 0, "osiedle Rynek, 1100 osób"),
     ("Z1", "apteka-lipowa", "woda", 0, "woda dla apteki"),
     ("Z1", "szkola-2", "woda", 0, "Szkoła nr 2, punkt pomocy"),
     ("SIEC", "apteka-lipowa", "chlod", 4, "lodówka z insuliną bez prądu, chłód ok. 4 h"),
@@ -136,7 +138,7 @@ AGREGATY = [
     ("AGR-SZTAB", "Sztab gminy", "gmina", "Gmina Leśna", 10, 20, 80, 4, "TAK", "NIE"),
     ("AGR-DPS", "DPS Leśna", "dps-lesna", "DPS Leśna", 8, 18, 60, 3, "TAK", "NIE"),
     ("AGR-ZK", "Zakład komunalny", "gmina", "Gmina Leśna", 30, 60, 100, 7, "NIE", "TAK"),
-    ("AGR-SZP-POW", "Szpital powiatowy", "szpital-pow", "Szpital powiatowy", 60, 53, 400, 10, "TAK", "NIE"),
+    ("AGR-SZP-POW", "Szpital powiatowy", "szpital-pow", "Szpital powiatowy", 600, 530, 4000, 100, "TAK", "NIE"),
     ("AGR-OSP", "OSP Leśna", "osp-lesna", "OSP Leśna", 12, 20, 40, 3, "NIE", "TAK"),
 ]
 
@@ -146,14 +148,14 @@ MELDUNKI_COLUMNS = ["czas_pomiaru", "jednostka", "typ", "kanal", "przekazal", "p
 MELDUNKI = [
     ("07:40", "szpital-pow", "stan_szpitala", "radio", "dyżurny", "prad_sieciowy", "NIE", None),
     ("07:40", "szpital-pow", "stan_szpitala", "radio", "dyżurny", "agregat_dziala", "TAK", None),
-    ("07:40", "szpital-pow", "stan_szpitala", "radio", "dyżurny", "paliwo_l", 53, "l"),
-    ("07:40", "szpital-pow", "stan_szpitala", "radio", "dyżurny", "pacjenci_zalezni_od_pradu", 6, None),
-    ("07:45", "szpital-pow", "stan_szpitala", "telefon", "administracja", "paliwo_l", 60, "l"),
+    ("07:40", "szpital-pow", "stan_szpitala", "radio", "dyżurny", "paliwo_l", 530, "l"),
+    ("07:40", "szpital-pow", "stan_szpitala", "radio", "dyżurny", "pacjenci_zalezni_od_pradu", 18, None),
+    ("07:45", "szpital-pow", "stan_szpitala", "telefon", "administracja", "paliwo_l", 600, "l"),
     ("07:50", "kpp", "droga", "patrol", "patrol KPP-1", "D-12", "zablokowana", None),
     ("07:55", "osp-lesna", "droga", "radio", "dowódca zmiany", "D-12", "zablokowana", None),
     ("07:55", "osp-lesna", "zasoby_sluzby", "radio", "dowódca zmiany", "agregat_kw", 12, "kW"),
     ("07:55", "osp-lesna", "zasoby_sluzby", "radio", "dowódca zmiany", "agregat_dostepny", "TAK", None),
-    ("07:55", "osp-lesna", "zasoby_sluzby", "radio", "dowódca zmiany", "transport_paliwa_l", 300, "l"),
+    ("07:55", "osp-lesna", "zasoby_sluzby", "radio", "dowódca zmiany", "transport_paliwa_l", 1000, "l"),
     ("08:00", "kpp", "kurier", "radio", "dyżurny KPP", "dostepny", "TAK", None),
     ("08:00", "kpp", "kurier", "radio", "dyżurny KPP", "wyjazd", "09:00", None),
     ("08:00", "kpp", "kurier", "radio", "dyżurny KPP", "powrot", "11:00", None),
@@ -174,7 +176,7 @@ POJAZDY_COLUMNS = ["id", "rodzaj", "ladownosc", "jm", "dostepny_od", "dostepny_d
 CARDS: dict[str, dict[str, list[tuple]]] = {
     "stacja-orlik": {
         "Stany": [
-            ("paliwo_on_litry", 8000, "l", "07:30"), ("paliwo_pb_litry", 5000, "l", "07:30"),
+            ("paliwo_on_litry", 25000, "l", "07:30"), ("paliwo_pb_litry", 18000, "l", "07:30"),
             ("dystrybutor_dziala", "NIE", None, "07:30"), ("terminal_platniczy_dziala", "NIE", None, "07:30"),
             ("przylacze_agregatu", "TAK", None, "07:30"), ("moc_przylacza_kw", 20, "kW", "07:30"),
             ("cena_on", 6.89, "zł/l", "07:30"), ("obroty_dzien", 48210, "zł", "07:30"),
@@ -182,7 +184,7 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
     },
     "stacja-bor": {
         "Stany": [
-            ("paliwo_on_litry", 3000, "l", "07:30"), ("paliwo_pb_litry", 0, "l", "07:30"),
+            ("paliwo_on_litry", 12000, "l", "07:30"), ("paliwo_pb_litry", 0, "l", "07:30"),
             ("dystrybutor_dziala", "NIE", None, "07:30"), ("terminal_platniczy_dziala", "NIE", None, "07:30"),
             ("przylacze_agregatu", "NIE", None, "07:30"), ("cena_on", 6.95, "zł/l", "07:30"),
         ],
@@ -193,10 +195,10 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
             ("suw_dziala", "NIE", None, "07:30"), ("agregat_podlaczony", "NIE", None, "07:30"),
             ("moc_wymagana_kw", 25, "kW", "07:30"), ("cena_m3", 4.12, "zł/m3", "07:30"),
         ],
-        # Z1: 560 m3 przy 100 m3/h (pusty 12:06–14:30); Z2: poziom nieznany (czujnik bez prądu) → „?”, nigdy 0.
+        # Z1: 168 m3 przy 30 m3/h (pusty 12:06–14:30); Z2: poziom nieznany (czujnik bez prądu) → „?”, nigdy 0.
         "Zapasy": [
-            ("Z1", 560, "m3", 100, None, "TAK", "07:30"),
-            ("Z2", None, "m3", 60, None, "TAK", "07:30"),
+            ("Z1", 168, "m3", 30, None, "TAK", "07:30"),
+            ("Z2", None, "m3", 18, None, "TAK", "07:30"),
         ],
         "Potrzeby": [("agregat", 1, "szt", 25, "12:00", "SUW-1 stoi od 23:10, odbiorcy z ul. Rynek dzwonią")],
     },
@@ -204,8 +206,8 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
         # Ostatni meldunek z 01:15: o 08:15 to 7 h, więc DPS trafia do mapy niewiedzy.
         "Stany": [
             ("prad_z_sieci", "NIE", None, "01:15"), ("woda_dziala", "TAK", None, "01:15"),
-            ("ludzie", 38, "os.", "01:15"), ("ludzie_lezacy", 4, "os.", "01:15"),
-            ("wolne_miejsca", 2, "miejsca", "01:15"), ("opiekunowie", 3, "os.", "01:15"),
+            ("ludzie", 86, "os.", "01:15"), ("ludzie_lezacy", 22, "os.", "01:15"),
+            ("wolne_miejsca", 2, "miejsca", "01:15"), ("opiekunowie", 9, "os.", "01:15"),
         ],
         "Potrzeby": [("ON", 40, "l", None, "12:00", "agregat AGR-DPS, pani Zofia z pokoju 4 na koncentratorze tlenu")],
     },
@@ -217,16 +219,16 @@ CARDS: dict[str, dict[str, list[tuple]]] = {
         # Chłód: tylko zgłoszona autonomia (4,5 h od 07:30 = 12:00), bez zużycia.
         "Zapasy": [
             ("chlod", None, None, None, 4.5, "TAK", "07:30"),
-            ("insulina", 60, "op.", None, None, "NIE", "07:30"),
+            ("insulina", 140, "op.", None, None, "NIE", "07:30"),
         ],
-        "Potrzeby": [("agregat", 1, "szt", 1, "12:00", "lodówka z insuliną dla 60 pacjentów")],
+        "Potrzeby": [("agregat", 1, "szt", 1, "12:00", "lodówka z insuliną dla 140 pacjentów")],
     },
     "sklep-rynek": {
         "Stany": [("prad_z_sieci", "NIE", None, "07:30"), ("chlodnia_dziala", "NIE", None, "07:30"),
                   ("sklep_otwarty", "TAK", None, "07:30")],
-        "Zapasy": [("woda_butelkowana", 2400, "l", None, None, "NIE", "07:30")],
-        # Oferta = stan − rezerwa − zobowiązania = 2400 − 900 − 0 = 1500 l (liczy kod, nie placówka).
-        "Oferta": [("woda_butelkowana", 2400, 900, 0, "l", None, "08:00", None, "odbiór własny")],
+        "Zapasy": [("woda_butelkowana", 6000, "l", None, None, "NIE", "07:30")],
+        # Oferta = stan − rezerwa − zobowiązania = 6000 − 1500 − 0 = 4500 l (liczy kod, nie placówka).
+        "Oferta": [("woda_butelkowana", 6000, 1500, 0, "l", None, "08:00", None, "odbiór własny")],
     },
     "budowlana-polna": {
         "Stany": [("prad_z_sieci", "NIE", None, "07:30")],

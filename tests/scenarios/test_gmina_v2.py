@@ -97,7 +97,7 @@ def test_eight_facility_bundles_carry_no_private_values(lesna):
 def test_offer_leaves_facility_without_own_reserve(lesna):
     offers = {(e.node, e.value["zasob"]): e.value for e in lesna["gmina"].all(subject="oferta")}
 
-    assert offers[("sklep-rynek", "woda_butelkowana")]["ilosc_oferowana"] == 1500  # 2400 − 900 rezerwy
+    assert offers[("sklep-rynek", "woda_butelkowana")]["ilosc_oferowana"] == 4500  # 6000 − 1500 rezerwy
     agregat = offers[("budowlana-polna", "agregat")]
     assert agregat["moc_kw"] == 30
     expected = lesna["teraz"] + timedelta(minutes=minutes("16:00"))
@@ -127,7 +127,7 @@ def test_blocked_stations_orlik_with_connector_bor_without(lesna):
 
     assert blocked["stacja-orlik"].przylacze_agregatu and blocked["stacja-orlik"].moc_przylacza_kw == 20
     assert not blocked["stacja-bor"].przylacze_agregatu
-    assert blocked["stacja-bor"].fuel["on"] == 3000
+    assert blocked["stacja-bor"].fuel["on"] == 12000
 
 
 def test_dps_is_a_blind_spot_after_seven_hours(lesna):
@@ -173,7 +173,7 @@ def test_service_reports_merge_channels(lesna):
     facts = {(f["jednostka"], f["pole"]): f for f in merge_reports(lesna["gmina"]).data["fakty"]}
 
     fuel = facts[("szpital-pow", "paliwo_l")]
-    assert fuel["status"] == "sprzeczne" and fuel["wartosc"] == 53  # wariant pesymistyczny, oba cytowane
+    assert fuel["status"] == "sprzeczne" and fuel["wartosc"] == 530  # wariant pesymistyczny, oba cytowane
     d12 = next(f for (_, pole), f in facts.items() if pole == "D-12")
     assert d12["status"] == "potwierdzone 2 kanałami" and d12["wartosc"] == "zablokowana"
 
@@ -199,5 +199,5 @@ def test_queue_matches_golden_truth(lesna):
     orlik, z1 = kolejka[0], kolejka[1]
     assert {"AGR-P3", "AGR-SZTAB", "AGR-DPS", "AGR-SZP-POW", "os-lesne"} <= set(orlik["odblokowuje"])
     assert orlik["termin_min"] == (lesna["teraz"] + timedelta(minutes=minutes("10:36"))).isoformat()
-    assert z1["czynnosc"].startswith("Uruchom SUW-1") and z1["ludzie"] == 1010
+    assert z1["czynnosc"].startswith("Uruchom SUW-1") and z1["ludzie"] == 1450
     assert sorted(z1["odblokowuje"]) == ["apteka-lipowa", "os-rynek", "szkola-2"]

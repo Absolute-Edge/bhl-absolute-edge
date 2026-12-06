@@ -27,13 +27,13 @@ def gmina(tmp_path_factory):
 def test_station_fuel_by_short_name(gmina):
     text = municipality_status(gmina, NodeInput(node="Orlik")).summary
     assert "Stan stacja-orlik" in text
-    assert "paliwo_on_litry=8000" in text and "paliwo_pb_litry=5000" in text and "dystrybutor_dziala=NIE" in text
+    assert "paliwo_on_litry=25000" in text and "paliwo_pb_litry=18000" in text and "dystrybutor_dziala=NIE" in text
     assert "_pochodzi_z" not in text and "stacja-bor" not in text
 
 
 def test_stock_without_burn_rate_still_shows_amount(gmina):
     text = municipality_status(gmina, NodeInput(node="apteka lipowa")).summary
-    assert "insulina (apteka-lipowa): 60 op., do kiedy wystarczy: ?" in text
+    assert "insulina (apteka-lipowa): 140 op., do kiedy wystarczy: ?" in text
     assert "chlod (apteka-lipowa): wystarczy do" in text and "Potrzeba apteka-lipowa:" in text
 
 
