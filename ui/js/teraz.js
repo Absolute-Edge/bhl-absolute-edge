@@ -43,6 +43,8 @@ function statusOf(p, P) {
   return p.stan === 'dziala' ? 'ok' : 'unk';
 }
 
+const TAGGED = new Set(['red', 'amber', 'blocked']); // „skutek od” widać w popupie i w kolejce
+
 function tagOf(p, st, P) {
   const s = state.snap;
   const item = (s.kolejka || []).find((k) => owner(k.node, P) === p.id && k.termin_min);
@@ -159,7 +161,8 @@ function renderMap() {
   const NS = 'http://www.w3.org/2000/svg';
   for (const l of links(P)) {
     const A = pos[l.a], B = pos[l.b];
-    if (!A || !B) continue;
+    // Domyślnie bez sieci powiązań (zaśmieca mapę): tylko linie wybranej placówki, chyba że włączono „Powiązania”.
+    if (!A || !B || (!LAYERS.powiazania && ![l.a, l.b].includes(state.sel))) continue;
     const mx = (A.x + B.x) / 2 - (B.y - A.y) * 0.12, my = (A.y + B.y) / 2 + (B.x - A.x) * 0.12;
     const st = LINE[l.rodzaj] || LINE.transport;
     const path = document.createElementNS(NS, 'path');
@@ -170,7 +173,7 @@ function renderMap() {
     path.setAttribute('stroke-linecap', 'round');
     path.setAttribute('vector-effect', 'non-scaling-stroke');
     if (st.dash) path.setAttribute('stroke-dasharray', st.dash);
-    path.setAttribute('opacity', state.sel && ![l.a, l.b].includes(state.sel) ? 0.25 : 0.85);
+    path.setAttribute('opacity', state.sel && ![l.a, l.b].includes(state.sel) ? 0.2 : 0.85);
     svg.append(path);
   }
   drawRoutes(svg, pins, s, P, pos, onMap); // trasy.js: trasy patroli i pojazdów, drogi zablokowane
@@ -188,7 +191,8 @@ function renderMap() {
   }
   const count = { red: 0, unk: 0, hit: 0 };
   for (const [id, xy] of Object.entries(pos)) {
-    const p = P[id], st = statusOf(p, P), tag = tagOf(p, st, P);
+    // Podpis pod nazwą tylko tam, gdzie trzeba działać: pilne, uwaga, zablokowane (i wybrana placówka).
+    const p = P[id], st = statusOf(p, P), tag = TAGGED.has(st) || state.sel === id ? tagOf(p, st, P) : '';
     if (st in count) count[st]++;
     const ring = STATUS[st].ring;
     pins.append(h('button', {

@@ -11,6 +11,9 @@ const ROUTE = {
 };
 const ROAD_BAD = { zablokowana: { color: '#d50000', dash: '6 5' }, ograniczona: { color: '#ff8f00', dash: '6 5' } };
 
+// Warstwy mapy włączane przyciskami nad mapą (zapamiętane w przeglądarce). Domyślnie trasy tak, sieć powiązań nie.
+const LAYERS = { powiazania: false, trasy: true, ...JSON.parse(localStorage.getItem('golab-mapa-warstwy') || '{}') };
+
 const isPatrol = (t) => String(t.pojazd || '').startsWith('patrol');
 const geoNode = (id) => (typeof BASEMAP === 'undefined' ? null : BASEMAP.punkty[id] || BASEMAP.wezly?.[id] || null);
 
@@ -74,37 +77,38 @@ function svgLine(svg, pts, attrs, title) {
 function drawBadRoads(svg, pins, s) {
   if (typeof ODCINKI === 'undefined') return;
   for (const d of s.drogi || []) {
-    const st = ROAD_BAD[d.stan], line = ODCINKI[d.odcinek];
+    const st = d.stan === 'zablokowana' ? ROAD_BAD.zablokowana : null, line = ODCINKI[d.odcinek]; // ograniczone tylko w popupie trasy
     if (!st || !line) continue;
     const pts = line.map(([la, lo]) => toMap(la, lo));
     svgLine(svg, pts, { stroke: st.color, 'stroke-width': 3, 'stroke-dasharray': st.dash, opacity: 0.9 }, `${d.odcinek}: ${d.stan}`);
     const mid = pts[Math.floor(pts.length / 2)];
     pins.append(h('span', { class: `road-x ${d.stan}`, style: `left:${mid.x / 10}%;top:${mid.y / 6}%`, title: `${d.odcinek} ${d.stan}` },
-      d.stan === 'zablokowana' ? '×' : '!', h('small', {}, `${d.odcinek} ${d.stan}`)));
+      '×', h('small', {}, d.odcinek)));
   }
 }
 
 // Wywoływane z renderMap (teraz.js) po liniach powiązań, przed pinezkami.
 function drawRoutes(svg, pins, s, P, pos, onMap) {
-  if (onMap) drawBadRoads(svg, pins, s);
   const trasy = s.trasy || [];
   if (state.route && !trasy.some((t) => t.pojazd === state.route)) state.route = null;
+  if (!LAYERS.trasy && !state.route) return;
+  if (onMap) drawBadRoads(svg, pins, s);
   for (const t of trasy) {
+    if (state.route && state.route !== t.pojazd) continue; // wybrana trasa z Misji: pozostałe znikają
     const { pts, stops, base } = routeGeometry(t, s, P, pos, onMap);
     if (pts.length < 2) continue;
-    const st = ROUTE[isPatrol(t) ? 'patrol' : 'pojazd'], dim = state.route && state.route !== t.pojazd;
+    const st = ROUTE[isPatrol(t) ? 'patrol' : 'pojazd'];
     const bold = state.route === t.pojazd ? 1.5 : 0;
     const name = `${routeName(t)}: wyjazd ${hhmm(t.wyjazd)}, ${t.czas_min} min`;
-    svgLine(svg, pts, { stroke: '#fff', 'stroke-width': st.width + bold + 3, opacity: dim ? 0.15 : 0.9 });
-    svgLine(svg, pts, { stroke: st.color, 'stroke-width': st.width + bold, 'stroke-dasharray': st.dash, opacity: dim ? 0.25 : 1 }, name);
-    if (dim) continue;
+    svgLine(svg, pts, { stroke: '#fff', 'stroke-width': st.width + bold + 3, opacity: 0.9 });
+    svgLine(svg, pts, { stroke: st.color, 'stroke-width': st.width + bold, 'stroke-dasharray': st.dash }, name);
     const g = geoNode(t.baza);
     if (base && g?.skrot && !P[t.baza]) {
       pins.append(h('span', { class: 'route-base', style: `left:${base.x / 10}%;top:${base.y / 6}%;--c:${st.color}`, title: g.nazwa }, g.skrot));
     }
     for (const p of stops) {
       pins.append(h('span', { class: 'route-stop', style: `left:${p.x / 10}%;top:${p.y / 6}%;--c:${st.color}`, title: `${routeName(t)}, przystanek ${p.n}: ${p.co || ''}` },
-        h('b', {}, String(p.n)), h('small', {}, hhmm(p.czas))));
+        h('b', {}, String(p.n)), state.route ? h('small', {}, hhmm(p.czas)) : null));
     }
   }
   if (state.route) {
@@ -118,4 +122,17 @@ function showRoute(t) {
   state.route = t.pojazd;
   location.hash = 'mapa';
   renderMap();
+}
+
+// Przyciski „Powiązania” i „Trasy” nad mapą.
+for (const key of Object.keys(LAYERS)) {
+  const btn = document.getElementById(`lyr-${key}`);
+  if (!btn) continue;
+  btn.setAttribute('aria-pressed', String(LAYERS[key]));
+  btn.addEventListener('click', () => {
+    LAYERS[key] = !LAYERS[key];
+    btn.setAttribute('aria-pressed', String(LAYERS[key]));
+    localStorage.setItem('golab-mapa-warstwy', JSON.stringify(LAYERS));
+    renderMap();
+  });
 }
