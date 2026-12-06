@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from golab.acp.base import ToolContext, ToolError
 from golab.acp.bundles import node_profile
+from golab.acp.provenance import Provenance, show
 from golab.planning.fuel import cite, fmt, freshness_warnings
 from golab.planning.stock import SUBJECT as STOCK_SUBJECT
 from golab.planning.stock import _clock, _describe, forecast_stock, stock_rows
@@ -108,19 +109,27 @@ def _registry(own: list[Event]) -> dict[str, Event]:
     return {e.value["id"]: e for e in own if e.subject == REGISTRY_SUBJECT and e.value.get("id")}
 
 
-def _no_bundle(node: str, reg: Event | None, own: list[Event], now: datetime) -> tuple[list[str], list[str]]:
-    """Placówka z rejestru bez pakietu: „?” i meldunki przez radio/telefon (ostatni na każde pole)."""
+def _no_bundle(node: str, reg: Event | None, prov: Provenance, now: datetime) -> tuple[list[str], list[str]]:
+    """Placówka z rejestru bez pakietu: „?” i meldunki po złączeniu kanałów, z pochodzeniem i sprzecznymi wersjami."""
     name = f"{reg.value.get('nazwa', node)} ({node})" if reg else node
     channel = f", kanał kontaktu: {reg.value['kanal_kontaktu']}" if reg and reg.value.get("kanal_kontaktu") else ""
     lines = [f"Brak pakietu z {name}: stan ?{channel}" + (f" {cite(reg.id)}" if reg else "")]
     ids = [reg.id] if reg else []
-    reports = {e.value["pole"]: e for e in own if e.value.get("jednostka") == node and "pole" in e.value}
-    for field, ev in reports.items():
-        v = ev.value
-        unit = f" {v['jm']}" if v.get("jm") else ""
-        who = ", ".join(str(v[k]) for k in ("kanal", "przekazal") if v.get(k))
-        lines.append(f"Meldunek {node} ({who}, pomiar {_show(v.get('czas_pomiaru'), now)}): {field}={_show(v.get('wartosc'), now)}{unit} {cite(ev.id)}")
-        ids.append(ev.id)
+    for f in (f for f in prov.facts() if f["jednostka"] == node):
+        events = [e for e in map(prov.store.get, f["event_ids"]) if e is not None]
+        if not events:
+            continue
+        newest = max(events, key=lambda e: (e.value.get("czas_pomiaru") or "", e.seq))
+        unit = f" {f['jm']}" if f.get("jm") else ""
+        head = f"Meldunek {node} (pomiar {_show(newest.value.get('czas_pomiaru'), now)}): {f['pole']}={show(f['wartosc'])}{unit}"
+        if f["status"] == "sprzeczne":
+            lines.append(f"{head}. {prov.conflict(newest.id)}")
+            used = [w["event_id"] for w in f["wersje"]]
+        else:
+            used = [w["event_id"] for w in f["wersje"]] or [newest.id]
+            also = f", potwierdzone kanałami: {', '.join(f['kanaly'])}" if len(f["wersje"]) > 1 else ""
+            lines.append(f"{head}, {prov.words(prov.store.get(used[0]))}{also} " + " ".join(cite(i) for i in used))
+        ids += used
     return lines, ids
 
 
@@ -140,10 +149,11 @@ def municipality_status(ctx: ToolContext, args: Any, now: datetime | None = None
     if not chosen:
         raise ToolError(f"Nie znam placówki „{args.node}”. Placówki gminy: {', '.join(names) or 'brak'}.")
     rows = [r for r in stock_rows(ctx.store, now)[0] if r["node"] in chosen]
+    prov = Provenance(ctx.store)
     lines, ids, state_ids = [], [], []
     for node in chosen:
         if node not in nodes:
-            more, more_ids = _no_bundle(node, registry.get(node), own, now)
+            more, more_ids = _no_bundle(node, registry.get(node), prov, now)
             lines += more
             ids += more_ids
             continue
@@ -152,7 +162,7 @@ def municipality_status(ctx: ToolContext, args: Any, now: datetime | None = None
         for ev in newest.values():
             when = ev.value.get("czas_pomiaru")
             stamp = f" (pomiar {_show(when, now)})" if when else ""
-            lines.append(f"Stan {node}{stamp}: {_fields(ev, now, ('czas_pomiaru',))} {cite(ev.id)}")
+            lines.append(f"Stan {node}{stamp}: {_fields(ev, now, ('czas_pomiaru',))}; {prov.words(ev)} {cite(ev.id)}")
             state_ids.append(ev.id)
         for row in (r for r in rows if r["node"] == node):
             lines.append(_stock_line(row, now))

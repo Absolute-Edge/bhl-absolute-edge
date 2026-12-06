@@ -31,6 +31,7 @@ _TITLES: dict[str, str] = {
     "export_bundle": "Pakiet do gminy",
     "audit_log": "Sprawdzam czarną skrzynkę",
     "show_source": "Szukam źródła: {ref}",
+    "explain_event": "Wyjaśniam wpis {ref}",
     "facility_status": "Sprawdzam stan placówki",
     "read_photo": "Czytam zdjęcie {path}",
 }
