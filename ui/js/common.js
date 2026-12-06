@@ -165,6 +165,7 @@ function showView(name) {
   if (!VIEWS[name]) name = 'mapa';
   current = name;
   const top = VIEWS[name].group || name;
+  document.body.dataset.view = top; // kolor podstrony (style.css)
   for (const [key, v] of Object.entries(VIEWS)) {
     $(`view-${key}`).hidden = key !== name;
     if (key === name) document.title = `gołąb.ai · ${v.title}`;
