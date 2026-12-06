@@ -25,6 +25,9 @@ COLD = {"chlod", "chłód"}
 CHILLED = {"insulina", "szczepionki", "leki_chlodzone", "leki chłodzone"}
 KLASA_ORDER = {"A": 0, "B": 1, "C": 2}
 FAR = "9999-12-31T00:00:00+00:00"
+# Źródła wyniku = źródła porad w kolejności kolejki, nie cała migawka (#225: 78 pozycji i 72 s na Bieliku).
+# Cytaty dalszych porad zostają w tekście, a walidator uznaje id cytowane w wyniku narzędzia.
+MAX_SOURCES = 15
 
 
 def _clean(v: dict) -> dict:
@@ -278,7 +281,9 @@ def advise(store, now: datetime | None = None) -> ToolResult:
             nazwa = s.get("nazwa") or s["node"]
             porady.append(_porada("brak_danych", s["node"], f"Zdobądź dane od {nazwa} → {s['akcja']}", s["opis"],
                                   "rachunki dla tej placówki zostają z „?”", s["zrodla"], place=places.get(s["node"])))
-    ids = list(dict.fromkeys(cited + match.event_ids))
+    by_short = {_ev(i): i for i in cited + match.event_ids}
+    shown = dict.fromkeys(z for p in porady for z in p["zrodla"])
+    ids = [by_short[z] for z in shown if z in by_short][:MAX_SOURCES]
     lines = [f"{n}. {p['co']} — {p['dlaczego']}. Jeśli nic: {p['jesli_nic']}. "
              + " ".join(f"[{z}]" for z in p["zrodla"]) for n, p in enumerate(porady, 1)]
     summary = "Porady: " + (" ".join(lines) if lines else "brak, bo w danych nie ma terminów, potrzeb ani luk.")
