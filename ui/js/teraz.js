@@ -159,7 +159,7 @@ function renderMap() {
   const NS = 'http://www.w3.org/2000/svg';
   for (const l of links(P)) {
     const A = pos[l.a], B = pos[l.b];
-    if (!A || !B) continue;
+    if (!A || !B || !linkShown(l.rodzaj)) continue; // warstwy.js
     const mx = (A.x + B.x) / 2 - (B.y - A.y) * 0.12, my = (A.y + B.y) / 2 + (B.x - A.x) * 0.12;
     const st = LINE[l.rodzaj] || LINE.transport;
     const path = document.createElementNS(NS, 'path');
@@ -205,6 +205,7 @@ function renderMap() {
 }
 
 const onMapPlace = (id) => (typeof BASEMAP !== 'undefined' ? BASEMAP.punkty[id]?.miejsce : null);
+const placeInfo = (id) => (typeof BASEMAP !== 'undefined' ? BASEMAP.punkty[id] || {} : {});
 
 function renderPopup(P, pos) {
   const box = $('popup'), id = state.sel, p = P[id], xy = pos[id];
@@ -232,6 +233,8 @@ function renderPopup(P, pos) {
     h('button', { class: 'x', 'aria-label': 'Zamknij', onclick: () => select(null) }, '×'),
     h('span', { class: 'badge', style: badgeStyle }, d.word),
     h('h3', {}, p.nazwa),
+    placeInfo(id).opis ? h('p', { class: 'opis' }, placeInfo(id).opis) : null,
+    placeInfo(id).zasoby ? h('p', { class: 'opis' }, h('b', {}, 'W ćwiczeniu: '), placeInfo(id).zasoby) : null,
     h('p', { class: 'muted' }, [p.typ, p.klasa && `klasa ${p.klasa}`, p.ludzie ? `${p.ludzie} osób${p.ludzie_lezacy ? `, ${p.ludzie_lezacy} leżących` : ''}` : null].filter(Boolean).join(' · ')),
     ...items.map((k) => h('p', {}, h('b', {}, k.czynnosc), h('br'), h('span', { class: 'muted' }, k.skutek))),
     ...rows.map(([a, b]) => h('div', { class: 'row' }, h('span', {}, a), h('span', {}, b))),

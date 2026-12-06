@@ -72,14 +72,15 @@
       <span><span class="ring ring-hit"></span>Dotknięta skutkiem</span>
       <span><span class="ring ring-unk"></span>Brak danych</span>
       <span class="sep"></span>
-      <span><span class="ln ln-paliwo"></span>paliwo</span>
-      <span><span class="ln ln-woda"></span>woda</span>
-      <span><span class="ln ln-prad"></span>prąd</span>
-      <span><span class="ln ln-chlod"></span>chłód</span>
+      <i class="muted" title="Placówki są zawsze widoczne. Linie i trasy klikasz, żeby je pokazać albo ukryć.">pokaż (kliknij):</i>
+      <button type="button" data-layer="paliwo"><span class="ln ln-paliwo"></span>paliwo</button>
+      <button type="button" data-layer="woda"><span class="ln ln-woda"></span>woda</button>
+      <button type="button" data-layer="prad"><span class="ln ln-prad"></span>prąd</button>
+      <button type="button" data-layer="chlod"><span class="ln ln-chlod"></span>chłód</button>
       <span class="sep"></span>
-      <span><span class="ln ln-patrol"></span>trasa patrolu</span>
-      <span><span class="ln ln-pojazd"></span>trasa pojazdu</span>
-      <span><span class="ln ln-zablok"></span>droga zablokowana</span>
+      <button type="button" data-layer="patrol"><span class="ln ln-patrol"></span>trasa patrolu</button>
+      <button type="button" data-layer="pojazd"><span class="ln ln-pojazd"></span>trasa pojazdu</button>
+      <button type="button" data-layer="drogi"><span class="ln ln-zablok"></span>drogi zablokowane</button>
     </div>
   </section>
 
@@ -184,6 +185,7 @@
 <script src="js/common.js"></script>
 <script src="js/mapa_chelm.js"></script>
 <script src="js/mapa.js"></script>
+<script src="js/warstwy.js"></script>
 <script src="js/mapa_odcinki.js"></script>
 <script src="js/trasy.js"></script>
 <script src="js/teraz.js"></script>

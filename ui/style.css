@@ -219,3 +219,8 @@ body.drag .map-area { outline: 4px dashed var(--blue); outline-offset: -8px; }
 .road-x small { font-size: 11px; font-weight: 600; }
 .route-chip { position: absolute; left: 8px; top: 8px; z-index: 3; padding: 4px 10px; border-radius: 6px; border: 2px solid #c2185b; background: var(--bg); color: var(--ink); font-weight: 700; cursor: pointer; }
 
+.legend button[data-layer] { display: inline-flex; align-items: center; gap: 6px; font: inherit; color: inherit; background: none; border: 0; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.legend button[data-layer]:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.legend button[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
+.popup .opis { margin: 4px 0; font-size: 13px; line-height: 1.35; }
+.legend i.muted { font-style: normal; font-size: 12px; }
