@@ -316,6 +316,7 @@ async function poll() {
     const snap = renameSnapshot(await r.json());
     const changed = snap.wersja !== state.wersja || Date.now() - state.rendered > 60000 || state.online !== true;
     state.online = true;
+    if (changed) await loadAirPatrol(); // trasy.js: patrol zatwierdzony w Air
     if (changed) { state.snap = snap; state.wersja = snap.wersja; render(); } else renderFooter();
   } catch {
     state.online = false;
