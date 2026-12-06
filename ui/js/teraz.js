@@ -17,7 +17,7 @@ const STATUS = {
 };
 const POZIOM = { PILNE: 'red', UWAGA: 'amber', BRAK_DANYCH: 'unk', NORMALNE: 'none' };
 
-const state = { snap: null, wersja: null, sel: null, route: null, online: null, rendered: 0, chat: [] };
+const state = { snap: null, wersja: null, sel: null, svc: null, route: null, online: null, rendered: 0, chat: [] };
 
 // --- Dane ze snapshotu -------------------------------------------------------------------------------------
 
@@ -174,6 +174,7 @@ function renderMap() {
     svg.append(path);
   }
   drawRoutes(svg, pins, s, P, pos, onMap); // trasy.js: trasy patroli i pojazdów, drogi zablokowane
+  drawServices(pins, s, P, pos, onMap); // mapa.js: bazy służb
   // Pinezka odsunięta od prawdziwego miejsca (gęste skupisko): cienka linka i kropka w miejscu na mapie.
   for (const [id, a] of Object.entries(anchor)) {
     const b = pos[id];
@@ -232,7 +233,7 @@ function renderPopup(P, pos) {
   box.replaceChildren(
     h('button', { class: 'x', 'aria-label': 'Zamknij', onclick: () => select(null) }, '×'),
     h('span', { class: 'badge', style: badgeStyle }, d.word),
-    h('h3', {}, p.nazwa),
+    h('h3', {}, p.nazwa, ' ', originBadge(p.id)),
     placeInfo(id).opis ? h('p', { class: 'opis' }, placeInfo(id).opis) : null,
     placeInfo(id).zasoby ? h('p', { class: 'opis' }, h('b', {}, 'W ćwiczeniu: '), placeInfo(id).zasoby) : null,
     h('p', { class: 'muted' }, [p.typ, p.klasa && `klasa ${p.klasa}`, p.ludzie ? `${p.ludzie} osób${p.ludzie_lezacy ? `, ${p.ludzie_lezacy} leżących` : ''}` : null].filter(Boolean).join(' · ')),
@@ -262,14 +263,14 @@ function renderQueue() {
       qSym(k.poziom),
       h('span', {}, h('span', { class: 't' }, k.termin_min ? `do ${span(k.termin_min, k.termin_max)}` : 'bez terminu'), ' ', h('b', {}, k.czynnosc),
         h('span', { class: 's' }, k.skutek),
-        h('span', { class: 'src' }, `${(k.zrodla || []).join(', ')} · dane ${age(k.wiek_min)}`))));
+        h('span', { class: 'src' }, id ? [originBadge(id), ` ${nameOf(id)} · `] : null, `${(k.zrodla || []).join(', ')} · dane ${age(k.wiek_min)}`))));
   }
   const inQueue = new Set(kol.filter((k) => k.poziom === 'BRAK_DANYCH').map((k) => k.node));
   const nie = (s.niewiedza || []).filter((n) => !inQueue.has(n.node));
   if (nie.length) out.push(h('p', { class: 'qh' }, 'Czego nie wiemy'));
   for (const n of nie) {
     out.push(h('button', { class: `qi${n.node === state.sel ? ' sel' : ''}`, onclick: () => P[n.node] && select(n.node) },
-      h('span', { class: 'ring ring-unk' }, '?'), h('span', {}, h('b', {}, P[n.node]?.nazwa || n.node), h('span', { class: 's' }, `${n.opis}. ${n.akcja}`))));
+      h('span', { class: 'ring ring-unk' }, '?'), h('span', {}, h('b', {}, P[n.node]?.nazwa || n.node), ' ', originBadge(n.node), h('span', { class: 's' }, `${n.opis}. ${n.akcja}`))));
   }
   const roads = (s.drogi || []).filter((d) => d.stan && d.stan !== 'przejezdna');
   if (roads.length) out.push(h('p', { class: 'qh' }, 'Drogi'));
@@ -415,7 +416,10 @@ $('urgent').addEventListener('click', () => {
   const u = urgentItem(); const id = u && owner(u.node, places());
   if (id) { location.hash = '#mapa'; select(id); }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.sel) select(null); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.svc) { state.svc = null; renderMap(); }
+  if (e.key === 'Escape' && state.sel) select(null);
+});
 
 renderHeader();
 renderFooter();

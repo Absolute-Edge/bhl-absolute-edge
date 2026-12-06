@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from golab.audit.blackbox import BlackBox
+from golab.events.store import EventStore
+from golab.ingest.excel import ingest_source
 from test_api import OCTET, _bundle, _port, _req, _station_db, start  # noqa: F401 (start to fixture)
+
+AGREGATY = Path(__file__).resolve().parents[2] / "data/gmina_v2/agregaty.xlsx"
 
 
 def test_ewidencja_empty_ledger_has_both_parts(start):
@@ -93,3 +99,39 @@ def test_zdarzenia_rejects_bad_type_and_n(start):
 
 def test_unknown_get_is_still_404(start):
     assert _req(_port(start()), "GET", "/api/nie-ma")[0] == 404
+
+
+def test_sprzet_empty_then_generators_with_origin(start):
+    srv = start()
+    status, _, data = _req(_port(srv), "GET", "/api/sprzet")
+    assert status == 200
+    assert data["sprzet"] == [] and data["teraz"] and data["podsumowanie"]
+
+    store = EventStore(srv.db, "gmina")
+    try:
+        ingest_source(store, str(AGREGATY))
+    finally:
+        store.close()
+
+    data = _req(_port(srv), "GET", "/api/sprzet")[2]
+    assert data["sprzet"] and data["podsumowanie"]
+    for row in data["sprzet"]:
+        assert row["skad"]["kategoria"] in {"placowka", "sluzba", "gmina"}
+        assert row["skad"]["jak"] == "rejestr"
+        assert row["zrodla"] and all(z.startswith("ev:") for z in row["zrodla"])
+    assert any(r["id"] in {"AGR-ZK", "AGR-SZTAB"} and r["kategoria"] == "gmina" for r in data["sprzet"])
+
+
+def test_zdarzenia_rows_carry_origin(tmp_path, start):
+    port = _port(start())
+    raw = _bundle(tmp_path).read_bytes()
+    _req(port, "POST", "/api/import?plik=p.golab", raw, OCTET)
+
+    rows = _req(port, "GET", "/api/zdarzenia")[2]["zdarzenia"]
+    station = next(e for e in rows if e["node"] == "stacja-orlik")
+    gmina = next(e for e in rows if e["node"] == "gmina")
+    assert station["skad"]["jak"] == "pakiet"
+    assert station["skad"]["kto"] == "stacja-orlik"
+    assert station["skad"]["kategoria"] == "placowka"
+    assert gmina["skad"]["kto"] == "gmina"
+    assert gmina["skad"]["kategoria"] == "gmina"

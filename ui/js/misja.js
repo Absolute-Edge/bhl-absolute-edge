@@ -7,7 +7,7 @@ const nazwa = (id) => places()[id]?.nazwa || geoNode(id)?.nazwa || id;
 
 function routeCard(t) {
   return h('div', { class: 'card' },
-    h('h3', {}, `${routeName(t)}: wyjazd ${hhmm(t.wyjazd)} z ${nazwa(t.baza)} · ${t.czas_min} min `,
+    h('h3', {}, `${routeName(t)}: wyjazd ${hhmm(t.wyjazd)} z ${nazwa(t.baza)} `, originBadge(t.baza), ` · ${t.czas_min} min `,
       h('button', { class: 'btn', onclick: () => showRoute(t) }, 'Pokaż na mapie')),
     table([
       { label: 'Przyjazd', get: (p) => h('b', {}, hhmm(p.przyjazd)) },
@@ -50,7 +50,7 @@ async function loadMisja() {
     trasy.length ? trasy.map(routeCard) : h('p', { class: 'empty' }, 'Brak kursów: karty tras powstają, gdy asystent zaproponuje plan (zatwierdza się go w Air).'),
     h('h3', { class: 'sec' }, 'Po pakiety: gdzie brakuje danych'),
     table([
-      { label: 'Jednostka', get: (n) => h('b', {}, nazwa(n.node)) },
+      { label: 'Jednostka', get: (n) => h('span', {}, h('b', {}, nazwa(n.node)), ' ', originBadge(n.node)) },
       { label: 'Ostatni pakiet', get: (n) => dayTime(n.ostatni) },
       { label: 'Brak od', num: true, get: (n) => (n.wiek_h == null ? 'nigdy' : num(n.wiek_h, 'h')) },
       { label: 'Co zrobić', get: (n) => n.akcja },
@@ -60,7 +60,7 @@ async function loadMisja() {
     res.ok ? table([
       { label: 'Kto', get: (c) => h('b', {}, c.kto) },
       { label: 'Rodzaj', get: (c) => c.rodzaj || '?' },
-      { label: 'Baza', get: (c) => nazwa(c.baza) },
+      { label: 'Baza', get: (c) => h('span', {}, nazwa(c.baza), ' ', originBadge(c.baza)) },
       { label: 'Dostępny', get: (c) => (c.dostepny === false ? h('span', { class: 'bad-txt' }, 'nie') : c.od ? `od ${hhmm(c.od)}${c.do ? ` do ${hhmm(c.do)}` : ''}` : 'tak') },
       { label: 'Ładowność', num: true, get: (c) => c.ladownosc || '—' },
       { label: 'Źródło', get: (c) => evRef(c.id) },

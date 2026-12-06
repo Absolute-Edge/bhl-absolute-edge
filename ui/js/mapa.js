@@ -148,6 +148,42 @@ function renderDetail(detal, c) {
   img.style.cssText = `width:${w / c.w * 100}%;height:${hgt / c.h * 100}%;left:${(x - c.x) / c.w * 100}%;top:${(y - c.y) / c.h * 100}%`;
 }
 
+// Bazy służb (#192): kwadrat z literą rodzaju (P, S, R, W), inny niż pinezka placówki. Służba, która jest też
+// placówką rejestru (szpital), ma już pinezkę. Położenie: punkt bazy z podkładu, bez podkładu pinezka placówki-bazy.
+function servicePoint(r, pos, onMap) {
+  if (!onMap) return pos[r.baza] || null;
+  const g = geoNode(r.baza) || geoNode(r.id);
+  return g ? toMap(g.lat, g.lon) : null;
+}
+
+function drawServices(pins, s, P, pos, onMap) {
+  for (const r of s.sluzby || []) {
+    if (!LAYERS.sluzby && state.svc !== r.id) continue; // warstwy.js; wybraną z karty Służby pokazujemy zawsze
+    const xy = !P[r.id] && servicePoint(r, pos, onMap);
+    if (!xy) continue;
+    const o = ORIGIN[originKind(r.id)] || ORIGIN.sluzba, sel = state.svc === r.id;
+    pins.append(h('button', {
+      class: `svc${sel ? ' sel' : ''}`, type: 'button', style: `left:${xy.x / 10}%;top:${xy.y / 6}%`,
+      'aria-label': `${o.label}: ${nameOf(r.id)}`, title: `${nameOf(r.id)} (${o.label})`,
+      onclick: () => { state.svc = sel ? null : r.id; renderMap(); },
+    }, h('span', { class: `svc-sq ob-${o.cls}` }, o.letter || '?'),
+    sel ? h('span', { class: 'name' }, nameOf(r.id)) : null)); // podpis tylko po wybraniu: kwadrat stoi między pinezkami
+  }
+}
+
+// Jednostki › Służby: klik w kartę pokazuje bazę na mapie i przybliża do niej (służba-placówka: jej pinezka).
+function showService(id) {
+  if (places()[id]) { showOnMap(id); return; }
+  const r = (state.snap?.sluzby || []).find((x) => x.id === id), g = r && (geoNode(r.baza) || geoNode(r.id));
+  location.hash = '#mapa';
+  state.svc = id;
+  if (g && geoReady(places())) {
+    const im = toImage(g.lat, g.lon);
+    geo.view = { cx: im.x, cy: im.y, z: Math.max(geo.view?.z || 1, 2) };
+  } else if (!places()[r?.baza]) toast(`${nameOf(id)}: baza nie ma położenia na mapie (brak w rejestrze służb).`);
+  renderMap();
+}
+
 // Zoom wokół punktu (fx, fy: ułamek szerokości i wysokości ramki), przesuwanie o ułamek kadru.
 function zoomAt(factor, fx = 0.5, fy = 0.5) {
   const before = cropFor(), v = geo.view;

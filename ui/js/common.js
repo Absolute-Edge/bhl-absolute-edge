@@ -31,6 +31,53 @@ function inTime(iso) {
 const age = (min) => (min == null ? 'nigdy' : min < 60 ? `${min} min temu` : `${(min / 60).toFixed(1).replace('.', ',')} h temu`);
 const num = (x, jm) => (x == null ? '?' : `${String(Math.round(x * 100) / 100).replace('.', ',')}${jm ? ' ' + jm : ''}`);
 const evRef = (id) => (id ? h('span', { class: 'ev', title: id }, `ev:${id.slice(0, 8)}`) : null);
+// „07:40, 2 h temu”: godzina zegarowa i wiek.
+// Odmiana po liczbie: „1 nowy wpis”, „3 nowe wpisy”, „5 nowych wpisów” (12–14 i 0 jak 5).
+const plural = (n, one, few, many) => `${n} ${n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
+const when = (iso) => (iso ? `${hhmm(iso)}, ${age(Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)))}` : '?');
+
+// Pochodzenie faktu (#187): placówka, gmina albo służba według rodzaju. Litera to znacznik bazy służby na mapie,
+// a klasa ob-* daje ten sam kolor plakietce i znacznikowi (style.css), więc legenda mapy tłumaczy oba.
+const ORIGIN = {
+  placowka: { label: 'Placówka', cls: 'placowka' }, gmina: { label: 'Gmina', cls: 'gmina' },
+  sluzba: { label: 'Służba', cls: 'sluzba', letter: '?' },
+  policja: { label: 'Policja', cls: 'policja', letter: 'P' }, psp: { label: 'Straż', cls: 'straz', letter: 'S' },
+  osp: { label: 'Straż', cls: 'straz', letter: 'S' }, sar: { label: 'SAR', cls: 'sar', letter: 'R' },
+  wojsko: { label: 'Wojsko', cls: 'wojsko', letter: 'W' }, szpital: { label: 'Szpital', cls: 'szpital' },
+};
+
+// Rodzaj z migawki (sluzby[].rodzaj, placowki[].kategoria) jest dokładniejszy niż kategoria z API; bez migawki kategoria.
+function originKind(id, kategoria) {
+  const s = typeof state === 'undefined' ? null : state.snap;
+  const svc = (s?.sluzby || []).find((r) => r.id === id), p = (s?.placowki || []).find((r) => r.id === id);
+  if (svc?.rodzaj) return svc.rodzaj;
+  if (p?.typ === 'szpital') return 'szpital';
+  if (svc) return 'sluzba';
+  return p?.kategoria || kategoria || null;
+}
+
+function originBadge(id, kategoria) {
+  const o = ORIGIN[originKind(id, kategoria)];
+  return o ? h('span', { class: `ob ob-${o.cls}` }, o.label) : null;
+}
+
+// Nazwa dla człowieka: placówka, służba, punkt z podkładu mapy; id tylko, gdy nic nie wiemy.
+function nameOf(id) {
+  const s = typeof state === 'undefined' ? null : state.snap;
+  const svc = (s?.sluzby || []).find((r) => r.id === id);
+  return (s?.placowki || []).find((p) => p.id === id)?.nazwa || (svc && svc.nazwa !== id ? svc.nazwa : null)
+    || (typeof geoNode === 'function' ? geoNode(id)?.nazwa : null) || id || '?';
+}
+
+// „Wyjaśnij” (#191): pytanie o wpis trafia do czatu na mapie (ask z teraz.js); pochodzenie w odpowiedzi daje backend.
+function explain(id) {
+  location.hash = '#mapa';
+  ask(`Wyjaśnij wpis ev:${String(id).replace(/^ev:/, '').slice(0, 8)}`);
+}
+const explainBtn = (id) => (id ? h('button', { class: 'btn mini', type: 'button', onclick: () => explain(id) }, 'Wyjaśnij') : null);
+
+// Surowe pola (JSON, subject, id węzłów, seq) są dla technika: zwinięte pod jednym przyciskiem.
+const techDetails = (...kids) => h('details', { class: 'tech' }, h('summary', {}, 'Szczegóły dla technika'), ...kids);
 
 // GET z API. Zwraca {ok, status, data}; brak połączenia to status 0. Nie rzuca wyjątków.
 async function getJson(path) {
@@ -99,8 +146,8 @@ let current = null;
 // Nowy widok: plik ui/js/<widok>.js z VIEWS.<widok> = { title, group, load }, sekcja <main id="view-<widok>">
 // w index.html i para [widok, etykieta] tutaj. Pierwsza para to widok samej zakładki górnej.
 const SUBTABS = {
-  jednostki: [['jednostki', 'Lista'], ['placowka', 'Przekazania']],
-  baza: [['baza', 'Dziennik zdarzeń'], ['skrzynka', 'Czarna skrzynka']],
+  jednostki: [['jednostki', 'Placówki'], ['sluzby', 'Służby'], ['placowka', 'Przekazania']],
+  baza: [['baza', 'Dziennik'], ['sprzet', 'Sprzęt i zasoby'], ['skrzynka', 'Czarna skrzynka']],
   decyzje: [['decyzje', 'Do decyzji'], ['ewidencja', 'Ewidencja wydań']],
   misja: [['misja', 'Trasy i patrole'], ['pakiety', 'Pakiety']],
 };
