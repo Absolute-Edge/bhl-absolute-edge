@@ -173,6 +173,17 @@ def _solve(out: dict[str, list[Edge]], own: dict[str, datetime], pomiar: dict[st
     return dist, src
 
 
+def dependents(out: dict[str, list[Edge]], roots) -> set[str]:
+    """Wszystkie węzły osiągalne krawędziami zależności z `roots` (bez nich samych)."""
+    seen, stack = set(), list(roots)
+    while stack:
+        for e in out.get(stack.pop(), []):
+            if e.do not in seen:
+                seen.add(e.do)
+                stack.append(e.do)
+    return seen - set(roots)
+
+
 def _chain(src: dict, n: str) -> tuple[list[str], list[Edge]]:
     """Ścieżka przyczyny od korzenia do n wraz z krawędziami (wzdłuż poprzedników)."""
     nodes, edges = [n], []
@@ -212,17 +223,26 @@ def impact_analysis(store, now: datetime | None = None, own=None, co_jesli=()) -
     hyp = tuple(n for n in hyp if n in nodes)
     # Bez co_jesli start hipotetyczny jest pusty, więc nic nie wypada wcześniej niż w bazie.
     after, after_src = _solve(out, _starts(terms, "min", now, hyp=hyp), pomiar)
-    changed = sorted((n for n in after if n not in base or after[n] < base[n]), key=lambda n: (after[n], n))
+    earlier = {n for n in after if n not in base or after[n] < base[n]}
+    # Zależni od hipotetycznych węzłów też są dotknięci, nawet gdy własny termin (Z1 już schodzi) jest wcześniejszy.
+    hit = earlier | set(hyp) | dependents(out, hyp)
+    changed = sorted(hit, key=lambda n: (n not in after, after.get(n, now), n))
 
     rows, segs = [], []
     for n in changed:
-        nodes_p, es = _chain(after_src, n)
+        nodes_p, es = _chain(after_src, n) if n in after else ([n], [])
         v = _val(reg, n)
         rows.append({"id": n, "nazwa": v.get("nazwa"), "klasa": v.get("klasa"), "ludzie": _num(v.get("ludzie")),
-                     "termin_przed": _iso(base.get(n)), "termin_po": _iso(after[n]), "przyczyna": nodes_p})
-        was = _hm(base[n], now) if n in base else "nigdy"
+                     "termin_przed": _iso(base.get(n)), "termin_po": _iso(after.get(n)), "przyczyna": nodes_p,
+                     "wczesniej": n in earlier})
+        if n not in after:
+            was = "termin ?"
+        elif n in earlier:
+            was = "było " + (_hm(base[n], now) if n in base else "nigdy")
+        else:
+            was = "bez zmian"
         cites = _cites([_ref(i) for i in _path_ids(terms, reg, nodes_p, es)])
-        segs.append(f"{n} o {_hm(after[n], now)} (było {was}) {cites}")
+        segs.append(f"{n} o {_hm(after[n], now) if n in after else '?'} ({was}) {cites}")
     total = sum(r["ludzie"] or 0 for r in rows)
 
     placowki = []
