@@ -98,10 +98,14 @@ def _edges(store, now: datetime, warnings: list[str]) -> list[Edge]:
     return edges
 
 
-def _stock_terms(store, now: datetime, graph: set[str]) -> dict[str, dict]:
-    """Terminy z prognozy zapasów (#94). Zasób będący węzłem grafu (Z1, AGR-P3) ma termin pod swoją nazwą, reszta idzie na placówkę."""
+def _stock_terms(store, now: datetime, graph: set[str], adjust=None) -> dict[str, dict]:
+    """Terminy z prognozy zapasów (#94). Zasób będący węzłem grafu (Z1, AGR-P3) ma termin pod swoją nazwą, reszta idzie na placówkę.
+    `adjust(row)` (podgląd planu, #183) zwraca wiersz z przesuniętym terminem albo None, gdy zasób przestaje schodzić."""
     terms: dict[str, dict] = {}
-    for row in stock_rows(store, now)[0]:  # najwcześniejsze najpierw, więc setdefault bierze najwcześniejszy termin
+    rows = stock_rows(store, now)[0]
+    if adjust:
+        rows = sorted((r for r in map(adjust, rows) if r), key=lambda r: (r["termin_min"] is None, _when(r["termin_min"], r["node"], []) or now))
+    for row in rows:  # najwcześniejsze najpierw, więc setdefault bierze najwcześniejszy termin
         if row["termin_min"] is None or row.get("krytyczny") is False:
             continue
         name = row["zasob"].removeprefix("paliwo ") if row["rodzaj"] == "agregat" else row["zasob"]
@@ -110,10 +114,10 @@ def _stock_terms(store, now: datetime, graph: set[str]) -> dict[str, dict]:
     return terms
 
 
-def _own_terms(store, now: datetime, own, graph: set[str], warnings: list[str]) -> dict[str, dict]:
+def _own_terms(store, now: datetime, own, graph: set[str], warnings: list[str], adjust=None) -> dict[str, dict]:
     """Własne terminy od wołającego albo z prognozy zapasów per węzeł grafu (#94)."""
     if own is None:
-        own = _stock_terms(store, now, graph)
+        own = _stock_terms(store, now, graph, adjust)
     terms = {}
     for n, d in (own or {}).items():
         if not isinstance(d, dict):
@@ -131,12 +135,12 @@ def _own_terms(store, now: datetime, own, graph: set[str], warnings: list[str]) 
     return terms
 
 
-def _scene(store, now: datetime, own, warnings: list[str]):
+def _scene(store, now: datetime, own, warnings: list[str], adjust=None):
     edges = _edges(store, now, warnings)
     out: dict[str, list[Edge]] = {}
     for e in edges:
         out.setdefault(e.od, []).append(e)
-    terms = _own_terms(store, now, own, {n for e in edges for n in (e.od, e.do)}, warnings)
+    terms = _own_terms(store, now, own, {n for e in edges for n in (e.od, e.do)}, warnings, adjust)
     # Pomiar już uwzględnia awarię: propagacja nie cofa terminu węzła, który ma późniejszy pomiar (pomiar > T[u]).
     # Liczy się tylko prawdziwy czas pomiaru; czas wczytania pliku nic nie mówi o awarii.
     meas = {n: [m for z in d["zrodla"] if (m := measured_at(store.get(z)))[1]] for n, d in terms.items()}
@@ -171,6 +175,17 @@ def _solve(out: dict[str, list[Edge]], own: dict[str, datetime], pomiar: dict[st
                 dist[e.do], src[e.do] = nt, e
                 heapq.heappush(heap, (nt, e.do))
     return dist, src
+
+
+def dependents(out: dict[str, list[Edge]], roots) -> set[str]:
+    """Wszystkie węzły osiągalne krawędziami zależności z `roots` (bez nich samych)."""
+    seen, stack = set(), list(roots)
+    while stack:
+        for e in out.get(stack.pop(), []):
+            if e.do not in seen:
+                seen.add(e.do)
+                stack.append(e.do)
+    return seen - set(roots)
 
 
 def _chain(src: dict, n: str) -> tuple[list[str], list[Edge]]:
@@ -212,17 +227,26 @@ def impact_analysis(store, now: datetime | None = None, own=None, co_jesli=()) -
     hyp = tuple(n for n in hyp if n in nodes)
     # Bez co_jesli start hipotetyczny jest pusty, więc nic nie wypada wcześniej niż w bazie.
     after, after_src = _solve(out, _starts(terms, "min", now, hyp=hyp), pomiar)
-    changed = sorted((n for n in after if n not in base or after[n] < base[n]), key=lambda n: (after[n], n))
+    earlier = {n for n in after if n not in base or after[n] < base[n]}
+    # Zależni od hipotetycznych węzłów też są dotknięci, nawet gdy własny termin (Z1 już schodzi) jest wcześniejszy.
+    hit = earlier | set(hyp) | dependents(out, hyp)
+    changed = sorted(hit, key=lambda n: (n not in after, after.get(n, now), n))
 
     rows, segs = [], []
     for n in changed:
-        nodes_p, es = _chain(after_src, n)
+        nodes_p, es = _chain(after_src, n) if n in after else ([n], [])
         v = _val(reg, n)
         rows.append({"id": n, "nazwa": v.get("nazwa"), "klasa": v.get("klasa"), "ludzie": _num(v.get("ludzie")),
-                     "termin_przed": _iso(base.get(n)), "termin_po": _iso(after[n]), "przyczyna": nodes_p})
-        was = _hm(base[n], now) if n in base else "nigdy"
+                     "termin_przed": _iso(base.get(n)), "termin_po": _iso(after.get(n)), "przyczyna": nodes_p,
+                     "wczesniej": n in earlier})
+        if n not in after:
+            was = "termin ?"
+        elif n in earlier:
+            was = "było " + (_hm(base[n], now) if n in base else "nigdy")
+        else:
+            was = "bez zmian"
         cites = _cites([_ref(i) for i in _path_ids(terms, reg, nodes_p, es)])
-        segs.append(f"{n} o {_hm(after[n], now)} (było {was}) {cites}")
+        segs.append(f"{n} o {_hm(after[n], now) if n in after else '?'} ({was}) {cites}")
     total = sum(r["ludzie"] or 0 for r in rows)
 
     placowki = []
@@ -292,3 +316,26 @@ def what_unblocks(store, now: datetime | None = None, own=None, actions: dict[st
         data={"teraz": now.isoformat(), "dzialania": positions, "ostrzezenia": warnings},
         event_ids=list(dict.fromkeys(ids)),
     )
+
+
+def compare_terms(store, now: datetime | None = None, adjust=None) -> dict:
+    """Terminy węzłów przed i po korekcie wierszy zapasu (`adjust`, jak w `_stock_terms`): kto zyskuje albo traci czas.
+    Wiersz zmiany: id, nazwa, klasa, ludzie, termin_przed, termin_po (None = brak terminu w danych), przyczyna, zrodla."""
+    now = _now(now)
+    warnings: list[str] = []
+    edges, out, reg, terms, pomiar = _scene(store, now, None, warnings)
+    base, src = _solve(out, _starts(terms, "min", now), pomiar)
+    terms_po = _scene(store, now, None, [], adjust)[3]
+    after, after_src = _solve(out, _starts(terms_po, "min", now), pomiar)
+    moved = sorted((n for n in set(base) | set(after) if base.get(n) != after.get(n)),
+                   key=lambda n: (n not in base, base.get(n, now), n))
+    rows = []
+    for n in moved:
+        nodes_p, es = _chain(src if n in base else after_src, n)
+        po, es_po = _chain(after_src, n) if n in after else ([], [])
+        ids = _path_ids(terms, reg, nodes_p, es) + (_path_ids(terms_po, reg, po, es_po) if po else [])
+        v = _val(reg, n)
+        rows.append({"id": n, "nazwa": v.get("nazwa"), "klasa": v.get("klasa"), "ludzie": _num(v.get("ludzie")),
+                     "termin_przed": _iso(base.get(n)), "termin_po": _iso(after.get(n)), "przyczyna": nodes_p,
+                     "przyczyna_po": po, "zrodla": [_ref(i) for i in dict.fromkeys(ids)]})
+    return {"zmiany": rows, "ostrzezenia": warnings, "event_ids": list(dict.fromkeys(_all_ids(edges, reg, terms)))}

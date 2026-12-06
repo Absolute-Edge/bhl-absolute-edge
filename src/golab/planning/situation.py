@@ -22,6 +22,8 @@ POZIOM_ORDER = {"PILNE": 0, "UWAGA": 1, "BRAK_DANYCH": 2, "NORMALNE": 3}
 KLASA_ORDER = {"A": 0, "B": 1, "C": 2}
 SYMBOL = {"PILNE": "▲", "UWAGA": "◆", "BRAK_DANYCH": "?", "NORMALNE": "●"}
 NOT_OWN = "rejestr gminy prowadzi gmina"
+# Misja (#183) sortuje po klasie, dzieli patrol/radio i pokazuje ev:, więc tych pól nie wycinamy.
+NIEWIEDZA_KEYS = ("node", "nazwa", "klasa", "ostatni", "wiek_h", "akcja", "akcja_typ", "opis", "rodzaj", "zrodla")
 # Klucze zasobów z kart są bez polskich znaków; w zdaniach dla człowieka piszemy je po polsku.
 ZASOB_NAZWA = {"chlod": "chłód"}
 
@@ -358,7 +360,7 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
             for r in sorted(roads.values(), key=lambda r: r.value["odcinek"])
         ],
         "niewiedza": [
-            {k: s[k] for k in ("node", "ostatni", "wiek_h", "akcja", "opis", "rodzaj")} for s in spots.data["niewiedza"]
+            {k: s.get(k) for k in NIEWIEDZA_KEYS} for s in spots.data["niewiedza"]
         ],
         **_plan(store),
     }

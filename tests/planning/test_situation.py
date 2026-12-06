@@ -197,6 +197,15 @@ def test_unknowns_come_from_blind_spot_map(lesna):
     assert dps["wiek_h"] == 7.0 and dps["akcja"]
 
 
+def test_unknowns_keep_class_action_type_and_sources_for_mission_tab(lesna):
+    """#183: Misja sortuje po klasie, dzieli patrol/radio i pokazuje ev:, więc migawka nie gubi tych pól."""
+    dps = next(n for n in situation_snapshot(lesna, NOW)["niewiedza"] if n["node"] == "dps-lesna")
+
+    assert dps["klasa"] == "A" and dps["nazwa"] == "dps-lesna"
+    assert dps["akcja_typ"] == "patrol"
+    assert dps["zrodla"] and all(z.startswith("ev:") for z in dps["zrodla"])
+
+
 def test_overview_summary_speaks_queue_with_citations(lesna):
     result = situation_overview(lesna, NOW)
 

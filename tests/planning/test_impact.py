@@ -132,6 +132,24 @@ def test_what_if_node_down_now(tmp_path):
     assert "Jeśli SUW-1 padnie teraz" in res.summary
 
 
+def test_what_if_reports_dependents_even_when_their_own_term_is_earlier(tmp_path):
+    """v2: Z1 schodzi już przez SUW-1 bez prądu (własny termin), więc „SUW-1 pada teraz” nic nie przyspiesza.
+    Pytanie „co zależy od SUW-1” ma jednak dać osiedle i szkołę z terminem, a nie 0 ludzi."""
+    store = EventStore(tmp_path / "g.db", "gmina")
+    reg(store, "os-rynek", klasa="B", ludzie=800)
+    reg(store, "szkola-2", klasa="C", ludzie=150)
+    edge(store, "SUW-1", "Z1", 6, "woda")
+    edge(store, "Z1", "os-rynek", 0, "woda")
+    edge(store, "Z1", "szkola-2", 0, "woda")
+    res = impact_analysis(store, NOW, own={"Z1": dl(NOW + 2 * H, NOW + 3 * H)}, co_jesli=["SUW-1"])
+    rows = rows_by_id(res.data["dotkniete"])
+    assert set(rows) == {"SUW-1", "Z1", "os-rynek", "szkola-2"}
+    assert res.data["ludzie_dotknieci"] == 950
+    assert rows["os-rynek"]["termin_po"] == (NOW + 2 * H).isoformat()
+    assert rows["os-rynek"]["wczesniej"] is False and rows["SUW-1"]["wczesniej"] is True
+    assert f"os-rynek o {(NOW + 2 * H):%H:%M} (bez zmian)" in res.summary
+
+
 def test_what_unblocks_ranks_actions_by_people(tmp_path):
     store = EventStore(tmp_path / "g.db", "gmina")
     reg(store, "os-rynek", klasa="B", ludzie=800)
