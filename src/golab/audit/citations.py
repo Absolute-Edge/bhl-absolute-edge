@@ -32,6 +32,9 @@ _EPS = 1e-6
 # Twierdzenie = zdanie albo linia. Liczby dziesiętne („3.75”) nie mają spacji po kropce, więc ich nie tniemy.
 _CLAIM_SPLIT = re.compile(r"\n+|(?<=[.!?])\s+")
 _ONLY_PUNCT = re.compile(r"[\s.,;:()\-–]+")
+# Odpowiedź „nie wiem” nie stwierdza faktu, więc nie potrzebuje źródła (#224).
+_NO_DATA = re.compile(r"brak (danych|informacji|wpisów)|nie (mam|ma|znalazłem|znaleziono) (żadnych )?(danych|informacji|wpisów)|nie wiem", re.I)
+UNCITED = "brak źródła: narzędzie zwróciło błąd, a odpowiedź nie cytuje żadnego [ev:…]"
 
 
 def _to_float(raw: str) -> float:
@@ -85,6 +88,8 @@ class Validation:
     foreign_refs: list[str] = field(default_factory=list)
     # Liczby obecne w wynikach tury, ale nie w źródle zacytowanym w tym samym zdaniu.
     misattributed: list[str] = field(default_factory=list)
+    # Odpowiedź stwierdza fakt, a narzędzia tury nie zwróciły żadnego zdarzenia (np. zwróciły błąd, #224).
+    uncited: bool = False
 
     @property
     def problems(self) -> list[str]:
@@ -93,6 +98,7 @@ class Validation:
             + [f"ev:{r}" for r in self.unknown_refs]
             + [f"ev:{r} spoza tej tury" for r in self.foreign_refs]
             + self.misattributed
+            + ([UNCITED] if self.uncited else [])
         )
 
 
@@ -140,7 +146,14 @@ class _Turn:
         return nums.union(*(known_numbers([r]) for r, ids in self.results if event_id in ids))
 
 
-def validate_answer(text: str, results: Iterable[ToolResult], store, allowed: Iterable[float] = ()) -> Validation:
+def _states_no_data(text: str) -> bool:
+    return not _ONLY_PUNCT.sub("", text.replace("?", "")) or bool(_NO_DATA.search(text))
+
+
+def validate_answer(
+    text: str, results: Iterable[ToolResult], store, allowed: Iterable[float] = (), tool_errors: Iterable[str] = ()
+) -> Validation:
+    """`tool_errors`: błędy narzędzi z tej tury; odpowiedź oparta tylko na nich musi cytować źródło albo mówić „brak danych”."""
     results = list(results)
     operator = {round(float(a), 6) for a in allowed}
     known = known_numbers(results) | operator
@@ -166,7 +179,9 @@ def validate_answer(text: str, results: Iterable[ToolResult], store, allowed: It
             elif sources and not _is_known(value, operator) and not any(_is_known(value, turn.numbers_for(s)) for s in sources):
                 refs = ", ".join(f"ev:{s[:8]}" for s in dict.fromkeys(sources))
                 v.misattributed.append(f"{raw} w zdaniu „{_short(claim)}” nie pochodzi z {refs}")
-    v.ok = not (v.unknown_numbers or v.unknown_refs or v.foreign_refs or v.misattributed)
+    # Narzędzie zwróciło błąd, a odpowiedź i tak stwierdza fakt bez źródła: sekcja Źródła byłaby pusta (#224).
+    v.uncited = bool(list(tool_errors)) and not (_refs(text) or turn.ids or _states_no_data(text))
+    v.ok = not (v.unknown_numbers or v.unknown_refs or v.foreign_refs or v.misattributed or v.uncited)
     return v
 
 
@@ -180,6 +195,8 @@ def feedback_for(v: Validation) -> str:
         parts.append(f"zdarzenia {', '.join('ev:' + r for r in v.foreign_refs)} nie pochodzą z wyników narzędzi z tej tury – cytuj tylko id zwrócone teraz")
     if v.misattributed:
         parts.append("; ".join(v.misattributed) + " – przy liczbie cytuj zdarzenie, z którego ona pochodzi")
+    if v.uncited:
+        parts.append("narzędzie zwróciło błąd, a odpowiedź nie cytuje żadnego źródła – nie podawaj faktów bez [ev:…], napisz „brak danych”")
     return (
         "Popraw odpowiedź: " + "; ".join(parts) + ". Używaj wyłącznie liczb z wyników narzędzi "
         "i cytuj źródła jako [ev:<pierwsze 8 znaków id>]. Nie licz niczego samodzielnie."
@@ -221,14 +238,15 @@ def finalize_answer(
     store,
     allowed: Iterable[float] = (),
     now: datetime | None = None,
+    tool_errors: Iterable[str] = (),
 ) -> Answer:
     """`generate(None)` daje pierwszą odpowiedź, `generate(feedback)` poprawioną (jedna próba)."""
-    allowed = list(allowed)
+    allowed, tool_errors = list(allowed), list(tool_errors)
     text = generate(None)
-    v = validate_answer(text, results, store, allowed)
+    v = validate_answer(text, results, store, allowed, tool_errors)
     if not v.ok:
         text = generate(feedback_for(v))
-        v = validate_answer(text, results, store, allowed)
+        v = validate_answer(text, results, store, allowed, tool_errors)
 
     body = text.rstrip()
     if not v.ok:

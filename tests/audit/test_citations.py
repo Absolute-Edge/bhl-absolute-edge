@@ -133,3 +133,40 @@ def test_one_bad_citation_in_a_list_is_flagged_alone(store, results):
     station_id, _ = _ids(store)
     v = validate_answer(f"8000 l [ev:{station_id[:8]}, ev:wynik].", results, store)
     assert not v.ok and v.unknown_refs == ["wynik"] and v.cited_ids == [station_id]
+
+
+# #224: zielony znaczek przy odpowiedzi bez żadnego źródła podważa zasadę „każdy fakt ma źródło”.
+ERR = ["Nie ma wpisu ev:276c154d"]
+
+
+def test_fact_without_sources_after_failed_tool_is_unverified(store):
+    answer = finalize_answer(lambda f: "Lodówka w aptece nie działa, bo nie ma prądu.", [], store, now=NOW, tool_errors=ERR)
+    assert not answer.verified
+    assert any("brak źródła" in p for p in answer.problems)
+    assert "Źródła: brak" in answer.text
+
+
+def test_retry_after_failed_tool_can_admit_no_data(store):
+    answers = iter(["Lodówka w aptece nie działa.", "Brak danych o lodówce w aptece."])
+    feedback = []
+    answer = finalize_answer(lambda f: feedback.append(f) or next(answers), [], store, now=NOW, tool_errors=ERR)
+    assert answer.verified
+    assert "brak danych" in feedback[1]
+
+
+def test_answer_without_tool_errors_needs_no_citation(store):
+    # Np. „Gotowe.” po udanym narzędziu albo potwierdzenie liczb wpisanych przez operatora.
+    assert finalize_answer(lambda f: "Gotowe.", [], store, now=NOW).verified
+
+
+def test_failed_tool_next_to_tool_with_events_keeps_them_as_sources(store, results):
+    v = validate_answer("Dystrybutor na stacji nie działa.", results, store, tool_errors=ERR)
+    assert v.ok
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Brak danych o wolnych łóżkach w szpitalu.", "?", "Nie mam danych o tym.", "Nie ma informacji o łóżkach szpitala."],
+)
+def test_no_data_answer_after_failed_tool_stays_verified(store, text):
+    assert finalize_answer(lambda f: text, [], store, now=NOW, tool_errors=ERR).verified
