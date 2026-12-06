@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from golab.acp.base import Approval
+from golab.acp.plan import Step
 from golab.profiles import load_profile
 from golab.sync.okno import Okno
 
@@ -89,3 +90,16 @@ def test_strona_glowna_ze_stanem_bez_wstrzykniecia(okno):
     assert status == 200 and headers["Content-Type"].startswith("text/html")
     assert "Zgoda" in html and "Apteka Lipowa" in html
     assert "alert(1)" in html and "<script>alert(1)" not in html
+
+
+def test_kroki_po_kolei_i_zamkniete_po_turze(okno):
+    o, _ = okno
+    check = Step("Sprawdzę cytaty [ev:…] w odpowiedzi")
+    o.plan([Step("Wczytuję Excel węzła", "completed"), check])
+    assert o.state()["kroki"][-1]["start"] is None  # czeka, więc bez godziny
+    o.plan([Step("Wczytuję Excel węzła", "completed"), Step("Model analizuje pytanie", "in_progress"),
+            Step("Sprawdzam cytaty [ev:…]", "in_progress")])
+    o.finished("Gotowe.", 1.0)
+    kroki = o.state()["kroki"]
+    assert all(k["status"] == "completed" and k["start"] and k["koniec"] for k in kroki)
+    assert [k["start"] for k in kroki] == sorted(k["start"] for k in kroki)

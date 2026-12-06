@@ -166,10 +166,12 @@ class Okno:
             for i, s in enumerate(steps):
                 slot: int | str = "ostatni" if i == len(steps) - 1 else i  # ostatni krok ma stałe miejsce
                 czas = self._czasy.setdefault(slot, {})
-                czas.setdefault("start", now)
+                # Godzina od chwili, gdy krok ruszył: „Sprawdzę cytaty” czeka na końcu listy od początku tury.
+                if s.status != "pending":
+                    czas.setdefault("start", now)
                 if s.status == "completed":
                     czas.setdefault("koniec", now)
-                kroki.append({"tytul": s.content, "status": s.status, "start": czas["start"], "koniec": czas.get("koniec")})
+                kroki.append({"tytul": s.content, "status": s.status, "start": czas.get("start"), "koniec": czas.get("koniec")})
             self._kroki = kroki
             if self._faza not in _KONCOWE_FAZY:
                 self._faza = "mysli"
@@ -215,6 +217,12 @@ class Okno:
         with self._lock:
             self._odpowiedz = text
             self._czas_s = round(seconds, 1)
+            # Tura skończona: żaden krok nie może zostać otwarty na ekranie.
+            now = _teraz()
+            for k in self._kroki:
+                if k["status"] != "completed":
+                    k["start"] = k["start"] or now
+                    k["status"], k["koniec"] = "completed", k["koniec"] or now
             if self._faza not in ("zapisano", "odmowa"):
                 self._faza = "koniec"
 
