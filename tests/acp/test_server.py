@@ -122,6 +122,9 @@ def test_export_asks_owner_over_stdio(tmp_path):
     assert tool_call.status == "pending"
     assert "cena_on" in tool_call.content[0].content.text.split("Zostają w placówce")[1]
     assert [o.kind for o in options] == ["allow_once", "reject_once"]
+    card, *_, answer = client.chunks
+    assert card == f"**{tool_call.title}**\n\n{tool_call.content[0].content.text}\n\n"
+    assert answer.startswith("Gotowe.")
     assert [u.status for u in client.tool_updates] == ["completed", "in_progress", "completed", "completed"]
     assert len(list((root / "var/outbox").glob("*.golab"))) == 1
 
@@ -233,7 +236,7 @@ def test_cancel_at_permission_closes_open_tool_call(tmp_path):
     assert [(u.tool_call_id, u.status) for u in client.tool_updates][-1] == (export, "failed")
     assert client.tool_updates[-1].content[0].content.text == "Przerwane przez operatora."
     assert sum(u.tool_call_id == export for u in client.tool_updates) == 1
-    assert client.chunks == []
+    assert client.chunks == [f"**{tool_call.title}**\n\n{tool_call.content[0].content.text}\n\n"]
     assert not (root / "var/outbox").exists()
 
 
