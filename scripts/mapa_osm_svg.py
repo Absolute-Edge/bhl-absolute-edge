@@ -1,4 +1,4 @@
-"""Mapa zwykła gminy Chełm (data/mapy/chelm/osm.svg) z danych OpenStreetMap, bez punktów (#173).
+"""Mapa zwykła gminy Chełm (ui/mapa/chelm/osm.svg) z danych OpenStreetMap, bez punktów (#173).
 
 Wejście: JSON z Overpass API (`out geom`) dla bboxa (51.013755, 23.291016, 51.289406, 23.642578): highway (motorway…track),
 railway=rail, waterway (river|stream|canal|ditch), natural=water|wood|wetland, landuse (forest|residential|industrial|
@@ -6,7 +6,7 @@ farmyard|meadow|cemetery), node place (city…hamlet) i relation 2654076 (granic
 Zasięg EPSG:3857 jest ten sam co ortofotomapy `satelita.jpg` (WMS GUGiK PZGIK/ORTO/StandardResolution, LAYERS=Raster,
 CRS=EPSG:3857, BBOX jak MINX…MAXY niżej, 2048×2560, image/jpeg), więc warstwy się pokrywają.
 
-Użycie: python scripts/mapa_osm_svg.py overpass.json data/mapy/chelm/osm.svg
+Użycie: python scripts/mapa_osm_svg.py overpass.json ui/mapa/chelm/osm.svg
 """
 import json
 import math

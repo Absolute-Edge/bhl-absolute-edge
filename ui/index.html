@@ -45,18 +45,21 @@
 <main class="main" id="view-mapa">
   <section class="panel map-panel" aria-label="Mapa gminy">
     <div class="panel-bar">
-      <h2>Mapa gminy</h2>
+      <h2 id="map-title">Mapa gminy</h2>
       <span id="map-summary" class="muted"></span>
       <span class="spacer"></span>
+      <button id="layer-btn" class="btn" type="button" hidden>Warstwa: Satelita</button>
       <label class="btn" for="pkg-file">Wczytaj pakiet z pendrive'a</label>
       <input id="pkg-file" type="file" accept=".golab" hidden>
     </div>
     <div class="map-area" id="map-area">
       <div class="map" id="map">
+        <img id="basemap" class="basemap" alt="" hidden>
         <svg id="links" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div id="pins"></div>
         <div id="popup" class="popup" hidden></div>
-        <span class="map-note">Mapa poglądowa: układ uproszczony, odległości nie w skali</span>
+        <span id="map-note" class="map-note">Mapa poglądowa: układ uproszczony, odległości nie w skali</span>
+        <span id="map-scale" class="map-scale" hidden><span>2 km</span><i id="map-scale-bar"></i></span>
       </div>
       <div id="map-empty" class="map-empty" hidden></div>
     </div>
@@ -173,6 +176,8 @@
 <div id="toast" class="toast" role="status" hidden></div>
 </div>
 <script src="js/common.js"></script>
+<script src="js/mapa_chelm.js"></script>
+<script src="js/mapa.js"></script>
 <script src="js/teraz.js"></script>
 <script src="js/jednostki.js"></script>
 <script src="js/baza.js"></script>
