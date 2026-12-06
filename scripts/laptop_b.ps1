@@ -33,7 +33,7 @@ Copy-Item "$KEYS/$NODE.pub" $PEN
 # Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
 uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out "$BASE/gmina"
 Test-Uv
-foreach ($plik in 'placowki', 'agregaty', 'zaleznosci', 'drogi', 'meldunki') {
+foreach ($plik in 'placowki', 'agregaty', 'zaleznosci', 'drogi', 'meldunki', 'sluzby') {
     uv run golab ingest --db $DB --node $NODE "$BASE/gmina/$plik.xlsx"
     Test-Uv
 }
