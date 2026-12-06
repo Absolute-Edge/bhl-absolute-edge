@@ -6,12 +6,8 @@
 // na węźle bez profilu (gmina) API zwraca 400 i ta część znika.
 
 const show = (v) => (v == null ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-// Służby nie są placówkami rejestru, więc nie ma ich w migawce.
-const SLUZBY = { 'osp-lesna': 'OSP (jednostka gminy)', kpp: 'Policja, patrol KPP' };
-const kto = (id) => places()[id]?.nazwa || SLUZBY[id] || id || '?';
+const ktoBadge = (id) => h('span', {}, nameOf(id), ' ', originBadge(id));
 const przek = { filtr: '' };
-// 1 przekazanie, 2–4 przekazania, 5+ (i 12–14) przekazań
-const odm = (n, one, few, many) => `${n} ${n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
 
 function fieldList(obj) {
   const entries = Object.entries(obj || {}).filter(([k]) => !k.startsWith('_'));
@@ -35,7 +31,7 @@ function transferTable(rows) {
   return table([
     { label: 'Stan', get: (t) => (t.dostawa ? h('span', { class: 'st ok' }, 'dostarczono') : h('span', { class: 'st road' }, 'w drodze')) },
     { label: 'Co', get: (t) => h('b', {}, `${t.zasob} · ${num(t.ilosc, t.jm)}`) },
-    { label: 'Skąd → dokąd', get: (t) => h('span', {}, kto(t.od), h('span', { class: 'muted' }, ' → '), h('b', {}, kto(t.do))) },
+    { label: 'Skąd → dokąd', get: (t) => h('span', {}, ktoBadge(t.od), h('span', { class: 'muted' }, ' → '), h('b', {}, ktoBadge(t.do))) },
     { label: 'Pojazd', get: (t) => t.pojazd || 'odbiór własny' },
     { label: 'Na polecenie', get: (t) => t.zlecil },
     { label: 'Wyjazd', get: (t) => (t.wyjazd ? hhmm(t.wyjazd) : '—') },
@@ -45,9 +41,9 @@ function transferTable(rows) {
 }
 
 function filterSelect(all) {
-  const ids = [...new Set(all.flatMap((t) => [t.od, t.do]))].sort((a, b) => kto(a).localeCompare(kto(b), 'pl'));
+  const ids = [...new Set(all.flatMap((t) => [t.od, t.do]))].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'pl'));
   const sel = $('placowka-filtr');
-  fill(sel, h('option', { value: '' }, 'Wszystkie placówki'), ...ids.map((id) => h('option', { value: id }, kto(id))));
+  fill(sel, h('option', { value: '' }, 'Wszystkie placówki'), ...ids.map((id) => h('option', { value: id }, nameOf(id))));
   sel.value = ids.includes(przek.filtr) ? przek.filtr : '';
   sel.hidden = !ids.length;
 }
@@ -83,9 +79,9 @@ async function loadPrzekazania() {
   const f = przek.filtr, rows = f ? all.filter((t) => t.od === f || t.do === f) : all;
   const road = all.filter((t) => !t.dostawa).length;
   const n = all.length - road;
-  $('placowka-summary').textContent = `${odm(all.length, 'przekazanie', 'przekazania', 'przekazań')} · ${odm(n, 'dostarczone', 'dostarczone', 'dostarczonych')} · ${road} w drodze`;
+  $('placowka-summary').textContent = `${plural(all.length, 'przekazanie', 'przekazania', 'przekazań')} · ${plural(n, 'dostarczone', 'dostarczone', 'dostarczonych')} · ${road} w drodze`;
   fill(body,
-    f ? h('p', { class: 'note' }, h('b', {}, kto(f)), `: wysłała ${rows.filter((t) => t.od === f).length}, dostała ${rows.filter((t) => t.do === f).length}.`) : null,
+    f ? h('p', { class: 'note' }, h('b', {}, nameOf(f)), `: wysłała ${rows.filter((t) => t.od === f).length}, dostała ${rows.filter((t) => t.do === f).length}.`) : null,
     transferTable(rows),
     preview);
 }

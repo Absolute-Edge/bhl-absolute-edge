@@ -34,7 +34,7 @@ function renderJednostki() {
     `${rows.length} jednostek · ${n('red')} pilne · ${n('hit')} dotknięte skutkiem · ${n('blocked')} zablokowane · ${n('unk')} bez danych`;
   body.replaceChildren(table([
     { label: 'Stan', get: (r) => statusCell(r.st) },
-    { label: 'Jednostka', get: (r) => h('span', {}, h('b', {}, r.nazwa || r.id), h('br'), h('span', { class: 'muted' }, `${r.typ || '?'} · klasa ${r.klasa || '?'}`)) },
+    { label: 'Jednostka', get: (r) => h('span', {}, h('b', {}, r.nazwa || r.id), ' ', originBadge(r.id, r.kategoria), h('br'), h('span', { class: 'muted' }, `${r.typ || '?'} · klasa ${r.klasa || '?'}`)) },
     { label: 'Ludzie', num: true, get: (r) => (r.ludzie_lezacy ? `${r.ludzie} (leżący ${r.ludzie_lezacy})` : r.ludzie ?? '?') },
     { label: 'Działa do', get: (r) => (r.najwczesniej_min
       ? h('span', {}, h('b', {}, span(r.najwczesniej_min, r.najwczesniej_max)), h('br'), h('span', { class: 'muted' }, inTime(r.najwczesniej_min)))

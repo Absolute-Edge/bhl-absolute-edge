@@ -81,6 +81,8 @@
       <button type="button" data-layer="patrol"><span class="ln ln-patrol"></span>trasa patrolu</button>
       <button type="button" data-layer="pojazd"><span class="ln ln-pojazd"></span>trasa pojazdu</button>
       <button type="button" data-layer="drogi"><span class="ln ln-zablok"></span>drogi zablokowane</button>
+      <span class="sep"></span>
+      <button type="button" data-layer="sluzby">bazy służb: <span class="svc-sq ob-policja">P</span>policja <span class="svc-sq ob-straz">S</span>straż <span class="svc-sq ob-sar">R</span>SAR <span class="svc-sq ob-wojsko">W</span>wojsko</button>
     </div>
   </section>
 
@@ -108,7 +110,7 @@
 
 <section class="view" id="view-jednostki" hidden>
   <div class="panel">
-    <div class="panel-bar"><h2>Jednostki gminy</h2><span id="jednostki-summary" class="muted"></span>
+    <div class="panel-bar"><h2>Placówki</h2><span id="jednostki-summary" class="muted"></span>
       <span class="spacer"></span><span class="muted">Kliknij wiersz, żeby pokazać jednostkę na mapie.</span></div>
     <div id="jednostki-body" class="view-body"></div>
   </div>
@@ -121,6 +123,14 @@
       <label class="sr-only" for="baza-typ">Typ zdarzenia</label><select id="baza-typ" class="btn"></select>
       <label class="sr-only" for="baza-wezel">Węzeł</label><select id="baza-wezel" class="btn"></select></div>
     <div id="baza-body" class="view-body"></div>
+  </div>
+</section>
+
+<section class="view" id="view-sluzby" hidden>
+  <div class="panel">
+    <div class="panel-bar"><h2>Służby</h2><span id="sluzby-summary" class="muted"></span>
+      <span class="spacer"></span><span class="muted">Kliknij kartę, żeby pokazać bazę służby na mapie.</span></div>
+    <div id="sluzby-body" class="view-body"></div>
   </div>
 </section>
 
@@ -183,6 +193,7 @@
 <div id="toast" class="toast" role="status" hidden></div>
 </div>
 <script src="js/common.js"></script>
+<script src="js/etykiety.js"></script>
 <script src="js/mapa_chelm.js"></script>
 <script src="js/mapa.js"></script>
 <script src="js/warstwy.js"></script>
@@ -190,6 +201,7 @@
 <script src="js/trasy.js"></script>
 <script src="js/teraz.js"></script>
 <script src="js/jednostki.js"></script>
+<script src="js/sluzby.js"></script>
 <script src="js/baza.js"></script>
 <script src="js/decyzje.js"></script>
 <script src="js/misja.js"></script>
