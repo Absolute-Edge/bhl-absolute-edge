@@ -213,3 +213,38 @@ def test_ingest_source_recognises_service_reports_sheet(store, tmp_path):
     assert sorted(e.subject for e in store.all()) == ["droga", "stan_szpitala"]
     assert all(e.author == "ingest_meldunki" for e in store.all())
     assert "Meldunki!A4" in result.summary and "spoza listy" in result.summary
+
+
+SERVICES = {
+    "Sluzby": [
+        ["id", "nazwa", "rodzaj", "baza", "kanal_kontaktu"],
+        ["kpp", "Policja, KPP", "policja", "W2", "radio"],
+        ["wot", "Wojsko, pododdział WOT", "Wojsko", "W5", "radio"],
+        ["xyz", "Nieznana", "ochrona", "W1", "telefon"],
+    ],
+}
+
+
+def test_services_registry_on_gmina(store, tmp_path):
+    """#189: sluzby.xlsx → status/sluzba_rejestr na wiersz, ze źródłem; rodzaj z zamkniętej listy."""
+    result = ingest_source(store, xlsx(tmp_path / "sluzby.xlsx", SERVICES))
+
+    rows = {e.value["id"]: e for e in store.all(subject="sluzba_rejestr")}
+    assert rows["kpp"].value == {"id": "kpp", "nazwa": "Policja, KPP", "rodzaj": "policja", "baza": "W2",
+                                 "kanal_kontaktu": "radio"}
+    assert rows["kpp"].source.locator == "Sluzby!A2:E2"
+    assert rows["wot"].value["rodzaj"] == "wojsko"
+    assert "xyz" not in rows
+    assert any("Sluzby!A4" in w and "ochrona" in w for w in result.data["warnings"])
+
+
+def test_services_registry_is_read_only_on_gmina(apteka, tmp_path):
+    ingest_source(apteka, xlsx(tmp_path / "sluzby.xlsx", SERVICES))
+
+    assert apteka.all(subject="sluzba_rejestr") == []
+
+
+def test_vehicles_sheet_is_not_taken_for_services(store, tmp_path):
+    ingest_source(store, xlsx(tmp_path / "karta.xlsx", {"Pojazdy": CARD["Pojazdy"]}))
+
+    assert store.all(subject="sluzba_rejestr") == [] and len(store.all(subject="pojazd")) == 1
