@@ -10,6 +10,7 @@ from golab.logistics.plan import (
     approve_operational_plan,
     describe_operational_plan,
     load_operational_plan,
+    patrol_preview,
     propose_operational_plan,
     reject_operational_plan,
 )
@@ -248,6 +249,37 @@ def test_no_patrol_without_kurier_reports(store):
     plan = propose_operational_plan(store, NOW).data["plan"]
 
     assert not [t for t in plan["trasy"] if t["pojazd"].startswith("patrol")]
+
+
+def test_patrol_preview_visits_stale_facility(store):
+    _stale_station(store)
+    _kurier(store)
+
+    r = patrol_preview(store, NOW)
+
+    [card] = [t for t in r.data["trasy"] if t["pojazd"] == "patrol kpp"]
+    assert "dps-lesna" in [s["node"] for s in card["przystanki"]]
+    assert "patrol kpp: " in r.summary
+    assert "dps-lesna [ev:" in r.summary
+
+
+def test_patrol_preview_without_kurier_has_no_routes(store):
+    _stale_station(store)
+
+    r = patrol_preview(store, NOW)
+
+    assert r.data["trasy"] == []
+    assert r.summary == "brak dostępnego patrolu"
+
+
+def test_patrol_preview_writes_no_event(store):
+    _stale_station(store)
+    _kurier(store)
+    before = len(store.all())
+
+    patrol_preview(store, NOW)
+
+    assert len(store.all()) == before
 
 
 def test_describe_has_sections_and_cited_przydzial(store):
