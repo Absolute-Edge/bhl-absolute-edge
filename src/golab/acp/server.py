@@ -34,6 +34,8 @@ from acp.schema import (
     ToolCallUpdate,
 )
 
+from golab.acp.base import GMINA
+from golab.acp.bundles import wants_export
 from golab.acp.loop import run_turn
 from golab.acp.plan import ALLOW, CANCELLED, REJECT, Step, tool_title
 from golab.acp.tools import Approval, Tool, ToolContext, operator_name, tools_for
@@ -245,7 +247,11 @@ class GolabAgent(Agent):
                 store=store, node=self.node, root=root, operator=self.operator, box=box, keys_dir=self.keys_dir, source=self.source,
             )
             history = [m for t in self._history.get(session_id, []) for m in t]
-            return run_turn(self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled, on_plan=emitter.plan)
+            # Ta sama ścieżka co golab placowka (#221): podgląd, zgoda i zapis robi kod w jednym kroku, model tylko streszcza.
+            forced = ("export_bundle", {}) if self.node != GMINA and "export_bundle" in self.tools and wants_export(text) else None
+            return run_turn(
+                self.llm, self.tools, ctx, box, session_id, history, text, emitter, cancelled, on_plan=emitter.plan, forced=forced,
+            )
         finally:
             box.close()
             store.close()

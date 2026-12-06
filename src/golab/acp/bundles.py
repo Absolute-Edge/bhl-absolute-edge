@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -28,6 +29,23 @@ if TYPE_CHECKING:
 BUNDLE_DIRS = ("var/inbox", "var/outbox")
 # Katalog, do którego export_bundle zapisuje pakiet, np. pendrive (#139). Względna ścieżka liczy się od katalogu projektu.
 OUTBOX_ENV = "GOLAB_OUTBOX"
+
+
+# Polecenia, po których placówka od razu woła export_bundle: qwen3.5:4b sam układał kroki eksportu niestabilnie (#222).
+# Tylko tryb rozkazujący i bezokolicznik, żeby „czy wysłaliśmy pakiet?” albo „co wyjdzie w pakiecie?” szły do modelu.
+_EXPORT_VERBS = frozenset({
+    "przygotuj", "przygotować", "przygotowac", "wyślij", "wyslij", "wysłać", "wyslac", "zapisz", "zapisać", "zapisac",
+    "eksportuj", "wyeksportuj", "wyeksportować", "wyeksportowac", "zrób", "zrob", "zrobić", "zrobic", "utwórz", "utworz",
+    "spakuj", "wygeneruj",
+})
+_PREVIEW_WORDS = frozenset({"podgląd", "podglad", "pokaż", "pokaz", "wyjdzie", "wyjdą", "wyjda"})
+
+
+def wants_export(text: str) -> bool:
+    words = set(re.findall(r"\w+", text.lower()))
+    return (
+        any(w.startswith("pakiet") for w in words) and bool(words & _EXPORT_VERBS) and not words & _PREVIEW_WORDS
+    )
 
 
 def outbox_dir(ctx: ToolContext) -> Path:
@@ -149,7 +167,7 @@ def export_tool(ctx: ToolContext, args: NoInput) -> Approval:
         )
 
     return Approval(
-        title=f"Wysłać pakiet do {bundle.to_node}?",
+        title="Wysłać pakiet do gminy?",
         text=text,
         details={
             "bundle_id": bundle.id, "to_node": bundle.to_node, "fields": preview.data["fields"], "kept": kept,

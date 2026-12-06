@@ -104,10 +104,8 @@ def _station_root(tmp_path) -> Path:
     return root
 
 
-EXPORT_SCRIPT = [
-    {"tool_calls": [{"name": "export_bundle", "arguments": {}}]},
-    {"content": "Gotowe."},
-]
+# „wyślij pakiet” wywołuje export_bundle bez decyzji modelu (#222): model dostaje już wynik i tylko streszcza.
+EXPORT_SCRIPT = [{"content": "Gotowe."}]
 
 
 def test_export_asks_owner_over_stdio(tmp_path):
@@ -217,7 +215,7 @@ def test_cancel_during_llm_call_returns_without_waiting_for_model(tmp_path):
 
 def test_cancel_at_permission_closes_open_tool_call(tmp_path):
     root = _station_root(tmp_path)
-    llm = ScriptedLLM([Reply(content="", tool_calls=[ToolCall("export_bundle", {})]), Reply(content="Gotowe.")])
+    llm = ScriptedLLM([Reply(content="Gotowe.")])
 
     async def scenario():
         agent = GolabAgent("stacja-orlik", tmp_path / "stacja.db", llm=llm)
