@@ -53,7 +53,8 @@ Zmienne można też podać jednemu wpisowi w `~/.jetbrains/acp.json` (pole `"env
 |---|---|---|
 | `GOLAB_MODEL` | model z `ollama list` | `SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M` |
 | `GOLAB_CHAT_TEMPLATE` | `chatml`: prompt składa kod zamiast szablonu modelu w Ollamie | `chatml` (bez tego Bielik nie wywołuje narzędzi) |
-| `GOLAB_NUM_CTX` | długość kontekstu; domyślnie ustawienie Ollamy | nie trzeba (Bielik ma 32768) |
+| `GOLAB_NUM_CTX` | długość kontekstu; domyślnie ustawienie Ollamy | `16384`. Bez tego niektóre instalacje Ollamy biorą 4096 i przycinają rozmowę (w logu „truncating input prompt”), a porady tracą trafność. Sprawdzisz w kolumnie CONTEXT w `ollama ps` |
+| `GOLAB_V2_TOOLS` | `1` włącza narzędzia gminy v2 z #104: `situation_overview`, `impact_analysis`, `propose_operational_plan` | `1` (na Bieliku bez spadku trafności, 4B dostaje je tylko po zielonym benchu) |
 | `GOLAB_LLM_TIMEOUT` | limit jednej odpowiedzi modelu w sekundach, domyślnie 300 | zostaw 300 (najdłuższa tura z poradami ok. 115 s) |
 | `GOLAB_KEEP_ALIVE` | jak długo model zostaje w pamięci po pytaniu, domyślnie `30m` | domyślne |
 
