@@ -157,9 +157,10 @@ function renderMap() {
   $('map-empty').hidden = Object.keys(pos).length > 0;
   $('map-empty').textContent = 'Brak placówek z położeniem. Wczytaj rejestr gminy (placowki.xlsx) albo pakiet z pendrive\'a.';
   const NS = 'http://www.w3.org/2000/svg';
+  const hidden = (id) => P[id] && LAYERS[statusOf(P[id], P)] === false && state.sel !== id;
   for (const l of links(P)) {
     const A = pos[l.a], B = pos[l.b];
-    if (!A || !B) continue;
+    if (!A || !B || !linkShown(l.rodzaj) || hidden(l.a) || hidden(l.b)) continue; // warstwy.js
     const mx = (A.x + B.x) / 2 - (B.y - A.y) * 0.12, my = (A.y + B.y) / 2 + (B.x - A.x) * 0.12;
     const st = LINE[l.rodzaj] || LINE.transport;
     const path = document.createElementNS(NS, 'path');
@@ -177,6 +178,7 @@ function renderMap() {
   // Pinezka odsunięta od prawdziwego miejsca (gęste skupisko): cienka linka i kropka w miejscu na mapie.
   for (const [id, a] of Object.entries(anchor)) {
     const b = pos[id];
+    if (hidden(id)) continue;
     if (Math.hypot(a.x - b.x, (a.y - b.y) * 1.6) < 12) continue;
     const ln = document.createElementNS(NS, 'path');
     ln.setAttribute('d', `M${a.x} ${a.y}L${b.x} ${b.y}`);
@@ -190,6 +192,7 @@ function renderMap() {
   for (const [id, xy] of Object.entries(pos)) {
     const p = P[id], st = statusOf(p, P), tag = tagOf(p, st, P);
     if (st in count) count[st]++;
+    if (LAYERS[st] === false && state.sel !== id) continue; // stan ukryty w legendzie
     const ring = STATUS[st].ring;
     pins.append(h('button', {
       class: `pin${state.sel === id ? ' sel' : ''}`, style: `left:${xy.x / 10}%;top:${xy.y / 6}%`,

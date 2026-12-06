@@ -86,10 +86,11 @@ function drawBadRoads(svg, pins, s) {
 
 // Wywoływane z renderMap (teraz.js) po liniach powiązań, przed pinezkami.
 function drawRoutes(svg, pins, s, P, pos, onMap) {
-  if (onMap) drawBadRoads(svg, pins, s);
+  if (onMap && LAYERS.drogi) drawBadRoads(svg, pins, s);
   const trasy = s.trasy || [];
   if (state.route && !trasy.some((t) => t.pojazd === state.route)) state.route = null;
   for (const t of trasy) {
+    if (state.route !== t.pojazd && !LAYERS[isPatrol(t) ? 'patrol' : 'pojazd']) continue; // warstwy.js
     const { pts, stops, base } = routeGeometry(t, s, P, pos, onMap);
     if (pts.length < 2) continue;
     const st = ROUTE[isPatrol(t) ? 'patrol' : 'pojazd'], dim = state.route && state.route !== t.pojazd;
@@ -109,7 +110,7 @@ function drawRoutes(svg, pins, s, P, pos, onMap) {
   }
   if (state.route) {
     const t = trasy.find((x) => x.pojazd === state.route);
-    pins.append(h('button', { class: 'route-chip', onclick: () => { state.route = null; renderMap(); } }, `Trasa: ${routeName(t)} · pokaż wszystkie ✕`));
+    pins.append(h('button', { class: 'route-chip', onclick: () => { state.route = null; renderMap(); } }, `Trasa: ${routeName(t)} · zamknij ✕`));
   }
 }
 
