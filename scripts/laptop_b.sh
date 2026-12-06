@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Laptop B (gmina): tworzy klucze, ufa aptece, importuje rejestr gminy i pakiety z pendrive'a, pokazuje status.
+# Laptop B (gmina): tworzy klucze, ufa aptece, importuje rejestr gminy (tylko w pierwszym przebiegu) i pakiety z pendrive'a, pokazuje status.
 # Użycie: scripts/laptop_b.sh <katalog_pendrive>
 # Kolejność: B (klucz gminy na pendrive), A (eksport), B (import). Opis: docs/test_2_laptopy.md
 set -euo pipefail
@@ -25,11 +25,17 @@ if [[ ! -f "$KEYS/$NODE.key" ]]; then
 fi
 cp "$KEYS/$NODE.pub" "$PEN/"
 
-# Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
-uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out "$BASE/gmina"
-for PLIK in placowki agregaty zaleznosci drogi meldunki sluzby; do
-  uv run golab ingest --db "$DB" --node "$NODE" "$BASE/gmina/$PLIK.xlsx"
-done
+# Rejestr gminy wczytujemy raz: --teraz daje nowe godziny, więc ponowne wczytanie dopisałoby te same rejestry jako nowe zdarzenia (#226).
+if [[ -f "$DB" ]] && uv run python -c "import sys; from golab.events.store import EventStore; sys.exit(0 if EventStore(sys.argv[1], 'gmina').all(subject='placowka_rejestr') else 1)" "$DB"; then
+  echo "Rejestr gminy jest już w $DB: pomijam generowanie i wczytanie, tylko trust i import pakietów."
+else
+  echo "Pierwszy przebieg: generuję rejestr gminy i wczytuję go do $DB."
+  # Dane z godzinami od teraz: pliki z repo mają czas dnia demo, więc w inny dzień byłyby „nieaktualne” albo „z przyszłości”.
+  uv run python scripts/gen_gmina_v2.py --teraz --tylko gmina --out "$BASE/gmina"
+  for PLIK in placowki agregaty zaleznosci drogi meldunki sluzby; do
+    uv run golab ingest --db "$DB" --node "$NODE" "$BASE/gmina/$PLIK.xlsx"
+  done
+fi
 
 if [[ -f "$PEN/apteka-lipowa.pub" ]]; then
   uv run golab trust --node apteka-lipowa --pub "$PEN/apteka-lipowa.pub" --keys-dir "$KEYS"
