@@ -10,7 +10,7 @@ Na obu laptopach:
 
 1. Sklonuj repo i wejdź do katalogu.
 2. `uv sync`
-3. Zainstaluj Ollamę i pobierz model. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+3. Zainstaluj Ollamę i pobierz model: na placówce `ollama pull qwen3.5:4b`, w gminie Bielik 11B (`SpeakLeash/bielik-11b-v3.1-instruct:Q4_K_M`, przy małej pamięci `GOLAB_NUM_CTX=16384`). Zrób to przed wyłączeniem Wi-Fi.
 
 ```bash
 ollama pull qwen3.5:4b          # laptop A (placówka)
@@ -94,15 +94,17 @@ curl -s -H 'Content-Type: application/octet-stream' --data-binary @<pendrive>/ap
 
   Pakiet poprawny daje 200 `{"plik": ..., "dodane": 4, "duplikaty": 0, "podpisany": true, "od": "apteka-lipowa"}`. Zły pakiet daje 400 `{"blad": "...", "odrzucony": true}`.
 
-- Pytania do AI: `POST /api/zapytaj` albo Air (`golab acp --node gmina --db ...`, wzór `config/acp.json`). **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+- Pytania do AI: `POST /api/zapytaj` albo Air (`golab acp --node gmina --db ...`, wzór `config/acp.json`). Sprawdzone w rundzie 3 na Bieliku 11B (§9, #139).
 - Pytania do sprawdzenia, gdy model będzie gotowy:
   - „Która placówka straci chłodzenie leków najwcześniej?”
   - „Skąd wiadomo, że lodówka w aptece nie działa?”
   - „Co dostaliśmy od apteki?”
 - Oczekiwany wynik: każda liczba ma cytat `[ev:...]` i plik `apteka-lipowa.xlsx`.
-- Czas odpowiedzi większego modelu: **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+- Czas odpowiedzi większego modelu: Bielik 11B na Macu z Apple GPU 11,7–71,9 s na pytanie (runda 3, §9).
 
-Uwaga dla Air: `golab acp --keys-dir var/laptop_X/keys --source <karta>` używa kluczy i karty ze skryptu bez kopiowania (#161). Wzór apteki to wpis „GołąbAI – Apteka Lipowa” w `config/acp.json`. Pakiety z Air trafiają do katalogu z `GOLAB_OUTBOX` (#214), więc dopisz w `env` agenta placówki `"GOLAB_OUTBOX": "<pendrive>"`. Bez tej zmiennej pakiet ląduje w `var/outbox` i trzeba go przenieść ręcznie. Gdy pendrive nie jest wpięty, narzędzie zgłasza błąd jeszcze przed oknem zgody i nie tworzy katalogu. Apteka ma własne narzędzia (`facility_status`: prąd, lodówka, chłód, potrzeby) zamiast narzędzi stacji. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+Uwaga dla Air: `golab acp --keys-dir var/laptop_X/keys --source <karta>` używa kluczy i karty ze skryptu bez kopiowania (#161). Wzór apteki to wpis „GołąbAI – Apteka Lipowa” w `config/acp.json`. Pakiety z Air trafiają do katalogu z `GOLAB_OUTBOX` (#214), więc dopisz w `env` agenta placówki `"GOLAB_OUTBOX": "<pendrive>"`. Bez tej zmiennej pakiet ląduje w `var/outbox` i trzeba go przenieść ręcznie. Gdy pendrive nie jest wpięty, narzędzie zgłasza błąd jeszcze przed oknem zgody i nie tworzy katalogu. Apteka ma własne narzędzia (`facility_status`: prąd, lodówka, chłód, potrzeby) zamiast narzędzi stacji. Polecenie „Przygotuj pakiet dla gminy” od razu woła `export_bundle` z kodu (#222).
+
+Laptop A bez Air (#218): `golab placowka --node apteka-lipowa --db var/laptop_a/golab.db --keys-dir var/laptop_a/keys --source var/laptop_a/karta/apteka-lipowa.xlsx --outbox <pendrive>` wczytuje kartę, pokazuje okno zgody w terminalu (`Zgoda? [t/N]`) i zapisuje pakiet na pendrive. `--okno` pokazuje to samo w przeglądarce (127.0.0.1): Excel placówki, co wychodzi, co zostaje i przycisk zgody.
 
 ### Demo na kilku laptopach z modelem na innej maszynie
 
@@ -154,16 +156,18 @@ W przebiegu odrzucenie jednego pakietu nie przerywa `laptop_b.sh`. Status i tak 
 
 ## 8. Do dokończenia
 
-- Pobranie modeli i pomiar większego modelu na laptopie B. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
-- Pytania do AI przez `/api/zapytaj` i przez Air. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
-- Air na węźle apteki: narzędzia są (#161), rozmowa z modelem jeszcze niesprawdzona. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
-- Skrypty `.ps1` na Windowsie: nieprzetestowane.
-- Test na dwóch fizycznych laptopach z prawdziwym pendrive'em.
+- Skrypty `.ps1` na Windowsie: nieprzetestowane (brak pwsh na laptopach testowych).
+- Zrobione w rundach 2 i 3 (§9): modele na obu laptopach, pytania do AI przez `/api/zapytaj` (Bielik), placówka na qwen3.5:4b (prototyp terminalowy, dziś `golab placowka`), dwa fizyczne laptopy z prawdziwym pendrive'em.
 
 ## 9. Przebiegi
 
 | Data | Laptopy | Model | Czas | Wynik |
 |---|---|---|---|---|
-| 2026-12-05 | 1 komputer (Linux), przebieg na sucho, pendrive = katalog tymczasowy | brak (bez modelu) | B→A→B ok. 3 s | OK: klucze, eksport z pytaniem i z `--yes`, import, duplikaty, status, API snapshot/import, 7 przypadków błędów. Pytania do AI: **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone** |
+| 2026-12-05 | 1 komputer (Linux), przebieg na sucho, pendrive = katalog tymczasowy | brak (bez modelu) | B→A→B ok. 3 s | OK: klucze, eksport z pytaniem i z `--yes`, import, duplikaty, status, API snapshot/import, 7 przypadków błędów. Pytania do AI: w rundzie 3. |
+
+| 2026-12-06 | Runda 2, laptop A (Linux, CPU, bez GPU), pendrive FAT | qwen3.5:4b | apteka 267 s od polecenia do pakietu | OK: jedno polecenie „Przygotuj pakiet dla gminy”, pakiety apteki (4 zdarzenia) i stacji (1) zapisane na pendrive przez `GOLAB_OUTBOX`, nic spoza białej listy. Model stacji drugi raz wołał `ingest_source` i pominął podgląd, poprawione w #221 i #222. Szczegóły: #217 |
+| 2026-12-06 | Runda 3, laptop B (Mac, Apple GPU), pendrive z rundy 2 | Bielik 11B Q4_K_M | pytania 11,7–71,9 s | OK: import „dodane 4 / 1, duplikaty 0”, dashboard, prywatność (`PRZYNĘTY: brak`), 3 testy błędów. 7 z 8 pytań poprawnych, wszystkie zweryfikowane. „Skąd wiadomo…” brało ID z przykładu, poprawione w #229. Szczegóły: #139 |
+| 2026-12-06 | 1 komputer (Linux), `laptop_b.sh` dwa razy pod rząd | brak | — | OK po #226: drugi przebieg pomija rejestr gminy, import „dodane 4, duplikaty 0”, zepsuta baza przerywa skrypt |
+| 2026-12-06 | 1 komputer (Linux, CPU, `num_gpu=0`) | qwen3.5:4b | ok. 45 s na turę | OK: `golab placowka` (#221), pakiet na pendrive zaraz po zgodzie, model tylko streszcza |
 
 Dopisz wiersz po każdym przebiegu.
