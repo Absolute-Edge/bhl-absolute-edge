@@ -327,11 +327,20 @@ def _plan(store) -> dict:
     return {"plan": plan, "trasy": plan.pop("trasy", None) or []}
 
 
+def _roads(store, now: datetime) -> tuple[list[dict], list[str]]:
+    """Drogi po meldunkach służb (`effective_roads`, #182/#183): stan, czas pomiaru i ev: wiersza albo meldunku."""
+    from golab.logistics.roads import effective_roads  # logistics importuje planning: import w funkcji
+
+    drogi = sorted(effective_roads(store, now), key=lambda r: r["odcinek"])
+    full = {_ev(ev.id): ev.id for ev in store.all(type=EventType.status, subject="droga")}
+    return drogi, [full[z] for d in drogi for z in d["zrodla"] if z in full]
+
+
 def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
     warnings: list[str] = []
     registry = _own_rows(store, "placowka_rejestr", lambda e: e.value.get("id") or None, warnings)
     deps = list(_own_rows(store, "zaleznosc", lambda e: (e.value.get("od"), e.value.get("do")), warnings).values())
-    roads = _own_rows(store, "droga", lambda e: e.value.get("odcinek") or None, warnings)
+    drogi, road_ids = _roads(store, now)
     swiezosc_rows, _ = _freshness(store, registry, now)
     fresh = {w["node"]: w for w in swiezosc_rows}
     deadlines, impact_ids = _deadlines(store, now, registry, warnings)
@@ -355,17 +364,14 @@ def _snapshot(store, now: datetime) -> tuple[dict, list[str], list[str]]:
         "kolejka": kolejka,
         "placowki": sorted(places.values(), key=lambda p: p["id"]),
         "zaleznosci": zaleznosci,
-        "drogi": [
-            {k: r.value.get(k) for k in ("od", "do", "odcinek", "czas_min", "stan")} | {"zrodla": [_ev(r.id)]}
-            for r in sorted(roads.values(), key=lambda r: r.value["odcinek"])
-        ],
+        "drogi": drogi,
         "niewiedza": [
             {k: s.get(k) for k in NIEWIEDZA_KEYS} for s in spots.data["niewiedza"]
         ],
         **_plan(store),
     }
     warnings += spots.data["ostrzezenia"]
-    cited = [r.id for r in registry.values()] + [d.id for d in deps] + [r.id for r in roads.values()] + spots.event_ids
+    cited = [r.id for r in registry.values()] + [d.id for d in deps] + road_ids + spots.event_ids
     cited += [eid for b in blocked.values() for eid in b.event_ids] + [e for d in deadlines.values() for e in d["zrodla"]]
     cited += impact_ids
     return snapshot, list(dict.fromkeys(warnings)), list(dict.fromkeys(cited))
