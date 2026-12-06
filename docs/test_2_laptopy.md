@@ -102,7 +102,7 @@ curl -s -H 'Content-Type: application/octet-stream' --data-binary @<pendrive>/ap
 - Oczekiwany wynik: każda liczba ma cytat `[ev:...]` i plik `apteka-lipowa.xlsx`.
 - Czas odpowiedzi większego modelu: **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
 
-Uwaga dla Air: `golab acp --keys-dir var/laptop_X/keys --source <karta>` używa kluczy i karty ze skryptu bez kopiowania (#161). Wzór apteki to wpis „GołąbAI – Apteka Lipowa” w `config/acp.json`. Pakiety z Air trafiają do `var/outbox`, więc na pendrive przenieś je ręcznie. Apteka ma własne narzędzia (`facility_status`: prąd, lodówka, chłód, potrzeby) zamiast narzędzi stacji. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
+Uwaga dla Air: `golab acp --keys-dir var/laptop_X/keys --source <karta>` używa kluczy i karty ze skryptu bez kopiowania (#161). Wzór apteki to wpis „GołąbAI – Apteka Lipowa” w `config/acp.json`. Pakiety z Air trafiają do katalogu z `GOLAB_OUTBOX` (#214), więc dopisz w `env` agenta placówki `"GOLAB_OUTBOX": "<pendrive>"`. Bez tej zmiennej pakiet ląduje w `var/outbox` i trzeba go przenieść ręcznie. Gdy pendrive nie jest wpięty, narzędzie zgłasza błąd jeszcze przed oknem zgody i nie tworzy katalogu. Apteka ma własne narzędzia (`facility_status`: prąd, lodówka, chłód, potrzeby) zamiast narzędzi stacji. **⏳ do dokończenia: wymaga modelu (Ollama), nie sprawdzone**
 
 ### Demo na kilku laptopach z modelem na innej maszynie
 
